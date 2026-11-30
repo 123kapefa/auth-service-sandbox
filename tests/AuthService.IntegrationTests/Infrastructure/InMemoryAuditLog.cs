@@ -16,10 +16,16 @@ public sealed class InMemoryAuditLog : IAuditLog
     public void Reset()
     {
         _entries.Clear();
+        _events.Clear();
         Broken = false;
     }
 
-    public Task RecordAsync(AuditEntry entry, CancellationToken cancellationToken)
+    /// <summary>События, записанные вместе с записями журнала (outbox): по ним тесты проверяют, что действие записало событие.</summary>
+    public IReadOnlyList<OutboxEvent> Events => [.. _events];
+
+    private readonly ConcurrentQueue<OutboxEvent> _events = new();
+
+    public Task RecordAsync(AuditEntry entry, IReadOnlyList<OutboxEvent> events, CancellationToken cancellationToken)
     {
         if (Broken)
         {
@@ -27,6 +33,11 @@ public sealed class InMemoryAuditLog : IAuditLog
         }
 
         _entries.Enqueue(entry);
+        foreach (OutboxEvent outboxEvent in events)
+        {
+            _events.Enqueue(outboxEvent);
+        }
+
         return Task.CompletedTask;
     }
 

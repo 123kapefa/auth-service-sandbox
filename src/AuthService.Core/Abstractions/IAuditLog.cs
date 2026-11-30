@@ -5,7 +5,12 @@ namespace AuthService.Core.Abstractions;
 /// <summary>Журнал действий сотрудников (таблица auth.audit_entries).</summary>
 public interface IAuditLog
 {
-    Task RecordAsync(AuditEntry entry, CancellationToken cancellationToken);
+    Task RecordAsync(AuditEntry entry, CancellationToken cancellationToken) => RecordAsync(entry, [], cancellationToken);
+
+    /// <summary>
+    /// Запись журнала и события для доставки (outbox, 14.1) — в одной транзакции: либо есть и запись, и события, либо ничего. События потом доставляются фоном, с повторами.
+    /// </summary>
+    Task RecordAsync(AuditEntry entry, IReadOnlyList<OutboxEvent> events, CancellationToken cancellationToken);
 
     /// <summary>Записи по фильтру, новые сверху; на одну больше pageSize не берётся — вместо счётчика hasMore.</summary>
     Task<AuditPage> SearchAsync(AuditQuery query, CancellationToken cancellationToken);

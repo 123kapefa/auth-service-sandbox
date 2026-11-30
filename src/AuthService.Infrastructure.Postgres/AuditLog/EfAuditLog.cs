@@ -1,16 +1,43 @@
 using AuthService.Core.Abstractions;
 using AuthService.Domain.AuditLog;
+using AuthService.Domain.Outbox;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace AuthService.Infrastructure.Postgres.AuditLog;
 
 /// <summary>Журнал в таблице auth.audit_entries.</summary>
 internal sealed class EfAuditLog(AuthDbContext db) : IAuditLog
 {
-    public async Task RecordAsync(AuditEntry entry, CancellationToken cancellationToken)
+    public async Task RecordAsync(AuditEntry entry, IReadOnlyList<OutboxEvent> events, CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(entry);
+        ArgumentNullException.ThrowIfNull(events);
+
         db.AuditEntries.Add(entry);
+        if (events.Count == 0)
+        {
+            await db.SaveChangesAsync(cancellationToken);
+            return;
+        }
+
+        // Журнал и события — одна транзакция: либо есть всё, либо ничего. Порядок событий одного ключа: номер (sequence) выдаёт база при вставке, а коммиты двух
+        // параллельных транзакций могут пойти в обратном порядке, и доставка увидела бы большее событие раньше меньшего. Поэтому перед вставкой транзакция берёт
+        // блокировку по ключу (до конца транзакции): писатели одного ключа идут по очереди, и порядок номеров совпадает с порядком коммитов.
+        // Ключи берутся по возрастанию: два события разных ключей в двух транзакциях не заблокируют друг друга намертво.
+        await using IDbContextTransaction transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        foreach (string key in events.Select(outboxEvent => outboxEvent.Key).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({key}, 0))", cancellationToken);
+        }
+
+        foreach (OutboxEvent outboxEvent in events)
+        {
+            db.OutboxMessages.Add(OutboxMessage.Create(entry.OccurredAt, outboxEvent.Type, outboxEvent.Key, outboxEvent.PayloadJson));
+        }
+
         await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
     }
 
     public async Task<AuditPage> SearchAsync(AuditQuery query, CancellationToken cancellationToken)

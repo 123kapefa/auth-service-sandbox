@@ -1,6 +1,7 @@
 using AuthService.Core.Abstractions;
 using AuthService.Infrastructure.Postgres.AuditLog;
 using AuthService.Infrastructure.Postgres.DataProtection;
+using AuthService.Infrastructure.Postgres.Outbox;
 using AuthService.Infrastructure.Postgres.ServiceKeys;
 using AuthService.Infrastructure.Postgres.Sessions;
 using Microsoft.AspNetCore.DataProtection;
@@ -25,6 +26,7 @@ public static class DependencyInjectionExtensions
             options.UseSnakeCaseNamingConvention();
         });
         services.AddScoped<IAuditLog, EfAuditLog>();
+        services.AddScoped<IOutboxStore, EfOutboxStore>();
         services.AddScoped<IServiceKeyStore, EfServiceKeyStore>();
         services.AddScoped<ILoginDeviceStore, EfLoginDeviceStore>();
         IDataProtectionBuilder dataProtection = services.AddDataProtection()

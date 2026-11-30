@@ -30,7 +30,8 @@ public sealed partial class AdminAudit(IAuditLog log, CurrentUser actor, TimePro
         string? objectName,
         object changes,
         CancellationToken cancellationToken,
-        string? app = null)
+        string? app = null,
+        IReadOnlyList<OutboxEvent>? events = null)
     {
         AuditEntry entry = AuditEntry.Create(
             timeProvider.GetUtcNow(),
@@ -46,10 +47,11 @@ public sealed partial class AdminAudit(IAuditLog log, CurrentUser actor, TimePro
             app);
         try
         {
-            await log.RecordAsync(entry, cancellationToken);
+            await log.RecordAsync(entry, events ?? [], cancellationToken);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
+            AuthMetrics.AuditWriteFailed();
             LogNotRecorded(logger, action, objectId, exception);
         }
     }

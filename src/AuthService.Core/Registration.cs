@@ -1,3 +1,4 @@
+using AuthService.Core.Abstractions;
 using AuthService.Core.Features.Admin;
 using AuthService.Core.Features.Admin.Catalog;
 using AuthService.Core.Features.Admin.UseCases.AppAccess;
@@ -15,6 +16,7 @@ using AuthService.Core.Features.Admin.UseCases.SetRole;
 using AuthService.Core.Features.Admin.UseCases.SignInCodes;
 using AuthService.Core.Features.Admin.UseCases.UserCredentials;
 using AuthService.Core.Features.Auth.Cookies;
+using AuthService.Core.Features.Outbox;
 using AuthService.Core.Features.Auth.UseCases.BackchannelLogout;
 using AuthService.Core.Features.Auth.ReturnUrls;
 using AuthService.Core.Features.Auth.UseCases.Callback;
@@ -29,6 +31,7 @@ using FluentValidation;
 using Framework.Endpoints;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace AuthService.Core;
 
@@ -76,6 +79,9 @@ public static class Registration
         services.AddScoped<CredentialsHandler>();
         services.AddScoped<SignInMethodsHandler>();
         services.AddHostedService<PermissionCatalogSync>();
+        services.Configure<OutboxOptions>(configuration.GetSection(OutboxOptions.SECTION_NAME));
+        services.TryAddSingleton<IOutboxObserver, NoOutboxObserver>();
+        services.AddHostedService<OutboxDispatcher>();
         services.AddScoped<SessionsHandler>();
         services.AddScoped<LoginDevices>();
         services.AddScoped<LoginDeviceRecorder>();

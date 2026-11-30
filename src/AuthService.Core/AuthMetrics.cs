@@ -6,7 +6,7 @@ namespace AuthService.Core;
 /// Метрики сервиса входа (встроенные <see cref="Meter"/> .NET; в Prometheus их отдаёт порт метрик сервиса). Имена в Prometheus:
 /// <c>auth_logins_started_total</c>, <c>auth_logins_total{result}</c>, <c>auth_refreshes_total{result}</c>,
 /// <c>auth_logouts_total{result}</c>, <c>auth_backchannel_logouts_total{result}</c>, <c>auth_keycloak_requests_total{target,outcome}</c>,
-/// <c>auth_keycloak_request_duration_seconds{target}</c>, <c>auth_rate_limited_total{policy}</c>, <c>auth_catalog_cache_total{result}</c>. В метках — только короткие перечисления
+/// <c>auth_keycloak_request_duration_seconds{target}</c>, <c>auth_rate_limited_total{policy}</c>, <c>auth_catalog_cache_total{result}</c>, <c>auth_outbox_messages_total{result}</c>, <c>auth_audit_write_failed_total</c>. В метках — только короткие перечисления
 /// исхода: ни адресов, ни кодов, ни идентификаторов людей и сессий. Проверка токенов и отзыв — <c>PlatformAuthMetrics</c>
 /// (пакет Platform.Authentication), ответы Keycloak — здесь же (<see cref="KeycloakRequested"/>).
 /// </summary>
@@ -51,6 +51,13 @@ public static class AuthMetrics
         description: "Кэш каталога приложений (13.7): hit — взято из кэша; miss — прочитано из Keycloak; skipped — прочитано, но не запомнено (каталог менялся во время чтения); "
             + "invalidated — сообщение о сбросе кэша приложения обработано (изменение здесь или на другой реплике; на одно изменение здесь — два: своё и полученное по Redis).");
 
+    private static readonly Counter<long> _outbox = _meter.CreateCounter<long>(
+        "outbox_messages",
+        description: "Очередь доставки событий (14.1): delivered — доставлено; retry — не вышло, повторим позже; dead — не вышло после последней попытки, остаётся в базе для разбора.");
+
+    private static readonly Counter<long> _auditWriteFailed = _meter.CreateCounter<long>(
+        "audit_write_failed", description: "Запись журнала и событий не удалась (база недоступна): действие выполнено, записи нет — смотрите журнал сервиса.");
+
     private static readonly Histogram<double> _keycloakDuration = _meter.CreateHistogram<double>(
         "keycloak_request_duration_seconds", unit: "s", description: "Время ответа Keycloak на запросы сервиса.");
 
@@ -94,6 +101,12 @@ public static class AuthMetrics
             _rateLimited.Add(0, new KeyValuePair<string, object?>("policy", policy));
         }
 
+        foreach (string result in new[] { "delivered", "retry", "dead" })
+        {
+            _outbox.Add(0, Result(result));
+        }
+
+        _auditWriteFailed.Add(0);
         foreach (string result in new[] { "hit", "miss", "skipped", "invalidated" })
         {
             _catalogCache.Add(0, Result(result));
@@ -111,6 +124,10 @@ public static class AuthMetrics
     public static void RateLimited(string policy) => _rateLimited.Add(1, new KeyValuePair<string, object?>("policy", policy));
 
     public static void CatalogCache(string result) => _catalogCache.Add(1, Result(result));
+
+    public static void OutboxResult(string result) => _outbox.Add(1, Result(result));
+
+    public static void AuditWriteFailed() => _auditWriteFailed.Add(1);
 
     public static void LoginStarted() => _loginsStarted.Add(1);
 

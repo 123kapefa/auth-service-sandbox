@@ -1,3 +1,5 @@
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using AuthService.Core.Abstractions;
 using AuthService.Core;
 using PlatformAuth;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
@@ -52,6 +54,8 @@ public static class MetricsConfiguration
                 options.Predicate = registration => registration.Tags.Contains("ready");
             });
             services.AddSingleton<IHealthCheckPublisher, DependencyHealthMetrics>();
+            // Состояние очереди доставки (14.1) — метрики вместо наблюдателя по умолчанию.
+            services.Replace(ServiceDescriptor.Singleton<IOutboxObserver, PrometheusOutboxObserver>());
             services.AddSingleton<PrometheusMeterBridge>(provider => new PrometheusMeterBridge(
                 _ownMeters,
                 provider.GetRequiredService<ILogger<PrometheusMeterBridge>>(),
