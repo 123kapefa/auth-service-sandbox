@@ -14,9 +14,11 @@ Keycloak отвечает за вход (пароль, почта, телефо�
 обновлением и выходом, проверяет токены и пускает к эндпоинтам по ролям, режимам и правам приложений. Способы входа:
 телефон или почта с паролем, коды (звонок, SMS, письмо), сброс пароля, 2FA, ключи доступа, Яндекс ID и Госуслуги.
 Есть своя админка, личный кабинет и оформление под проект. Демо-страница — http://localhost:8080. Сервис собирается
-и проверяется в CI, выпускается тегом и ставится через Docker Compose или в Kubernetes.
+и проверяется в CI, выпускается тегом и ставится через Docker Compose или в Kubernetes. В бою за ним следят: метрики и дашборд,
+сквозной идентификатор трассы в логах, оповещения, лимиты запросов, резервные копии с проверкой восстановления; сколько он держит — измерено.
 
-Что умеет и как пользоваться — [docs/overview.md](docs/overview.md), запуск — [docs/getting-started.md](docs/getting-started.md).
+Что умеет и как пользоваться — [docs/overview.md](docs/overview.md), запуск — [docs/getting-started.md](docs/getting-started.md),
+что смотреть и что делать по оповещениям — [docs/operations.md](docs/operations.md).
 
 Встроить сервис входа в свой проект — [руководство «Как встроить»](docs/embedding-guide.md).
 
@@ -81,6 +83,7 @@ dotnet test --filter "Category!=Infrastructure"    # быстрые, без Dock
 `AuthService.InfrastructureTests` сами поднимают Postgres, Redis и Keycloak (наш образ из `infra/keycloak/Dockerfile`
 с realm из `infra/keycloak/realm`) через Testcontainers. Образ Keycloak тесты собирают сами (`docker build`, повторно — из
 кэша слоёв); готовый можно дать переменной `KEYCLOAK_TEST_IMAGE`. Остальные тесты работают на подделках.
+Ссылки в документации (файлы и якоря заголовков) проверяет `scripts/ci/check-docs-links.py` — и в CI на каждом PR.
 
 ## Живые проверки стенда
 
