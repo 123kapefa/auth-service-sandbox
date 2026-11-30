@@ -183,7 +183,7 @@ Back-channel logout: Keycloak сообщает сервису о сессиях,
 ## Инфраструктура
 
 CI на каждый PR (сборка с анализаторами, тесты, админка, тема, плагин, уязвимые пакеты, gitleaks, модель EF против
-миграций); живые проверки стенда и Kubernetes — ночью и на тег; релиз тегом `vX.Y.Z` — образы в GHCR, пакеты в GitHub
+миграций); живые проверки стенда, Kubernetes и копий — ночью, на тег и на PR по метке `run-heavy` (один раз, когда ветка готова); релиз тегом `vX.Y.Z` — образы в GHCR, пакеты в GitHub
 Packages, версия одна на всё (`scripts/package/check-version.sh`). Секреты — Infisical ([ADR 0011](adr/0011-secrets-infisical.md)),
 миграции — EF вперёд и нумерованные миграции realm ([ADR 0012](adr/0012-realm-migrations.md)), Kubernetes — Helm
 ([ADR 0013](adr/0013-release-ghcr-helm.md)). Порядок развёртывания: мигратор базы → раскатка → мигратор realm.

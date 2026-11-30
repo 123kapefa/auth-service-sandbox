@@ -1,0 +1,29 @@
+name: Поднять стенд
+description: >-
+  Стенд песочницы на раннере для живых проверок scripts/keycloak/check-*.sh: место на диске, .NET (check-migration и магазин собирают пакеты),
+  docker compose up со сборкой образов, разрешение на регистрацию клиентов (ключи сервисов). Нужен checkout до этого шага.
+runs:
+  using: composite
+  steps:
+    # Образы стенда и магазина не помещаются в свободное место раннера рядом с предустановленными SDK.
+    - name: Место на диске
+      shell: bash
+      run: |
+        sudo rm -rf /usr/local/lib/android /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL
+        df -h /
+
+    - uses: actions/setup-dotnet@v5
+      with:
+        global-json-file: global.json
+
+    - name: Поднять стенд
+      shell: bash
+      run: |
+        mkdir -p stand-logs
+        cp .env.example .env
+        docker compose up -d --build --wait --wait-timeout 600
+
+    # Разрешение на регистрацию клиентов живёт в Keycloak: на новом стенде — выдать и перезапустить сервис.
+    - name: Разрешение на регистрацию клиентов
+      shell: bash
+      run: scripts/keycloak/registration-token.sh --write-env

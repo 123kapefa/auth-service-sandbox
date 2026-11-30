@@ -1,7 +1,7 @@
 # Ежемесячная проверка резервных копий (13.5): снять копию обеих баз настоящим скриптом, «потерять» базы вместе с томами, восстановить
 # из копии и прогнать check-stand.sh. Копии, из которых ни разу не восстанавливались, — не копии. Тот же сценарий идёт и в ночном
 # прогоне «Стенд» (последним шагом); здесь он отдельно, на чистом стенде, с оповещением о падении письмом GitHub и
-# с запуском вручную перед выкатом версии. Упало — в артефакте backup-logs вывод скрипта и логи контейнеров.
+# с запуском вручную перед выкатом версии и по метке `run-heavy` на PR (один раз, когда ветка готова). Упало — в артефакте backup-logs вывод скрипта и логи контейнеров.
 name: Проверка копий
 
 on:
@@ -9,13 +9,13 @@ on:
     - cron: "0 2 1 * *" # 1-го числа, 05:00 по Москве
   workflow_dispatch:
   pull_request:
-    paths: [.github/workflows/backup-restore.yml, deploy/backup/**, scripts/backup/**, scripts/keycloak/check-backup.sh]
+    types: [labeled]
 
 permissions:
   contents: read
 
 concurrency:
-  group: backup-restore-${{ github.ref }}
+  group: backup-restore-${{ github.ref }}-${{ github.event.label.name }}
   cancel-in-progress: true
 
 env:
@@ -28,6 +28,7 @@ defaults:
 jobs:
   backup-restore:
     name: Копия и восстановление на стенде
+    if: ${{ github.event_name != 'pull_request' || github.event.label.name == 'run-heavy' }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
