@@ -206,6 +206,13 @@ check "pg_restore читает обе копии (таблицы с данным
 check "last-success записан" "$(sed -n 5p "$WORK/backup-inspect.log")" last-success
 k delete pod backup-inspect job/backup-check --ignore-not-found > /dev/null 2>&1
 
+echo "4б. Счётчики кодов в двух репликах Keycloak (check-code-cluster.sh)"
+if CLUSTER="$CLUSTER" NS="$NS" RELEASE="$RELEASE" "$ROOT/scripts/keycloak/check-code-cluster.sh" > "$WORK/code-cluster.log" 2>&1; then
+  ok "check-code-cluster.sh: $(tail -1 "$WORK/code-cluster.log")"
+else
+  bad "check-code-cluster.sh"; sed 's/^/    /' "$WORK/code-cluster.log"
+fi
+
 echo "5. Ingress: наружу — только realm проекта, realm master и мастер-админка закрыты"
 # Настоящий контроллер (ingress-nginx, манифест для kind): рендер чарта и спецификация Kubernetes ничего не говорят о том,
 # как контроллер сравнивает пути. Проверяется Ingress из самого чарта; хосты — тестовые, запросы идут на узел kind

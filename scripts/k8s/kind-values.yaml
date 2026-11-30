@@ -37,6 +37,12 @@ service:
   nodePort: 30080
   # Запросы с машины приходят через NodePort с адреса узла kind (сеть Docker).
   trustedNetworks: [10.0.0.0/8, 172.16.0.0/12]
+  # Лимиты запросов (RateLimiting, 13.4) на стенде высокие, как в compose.yaml: все проверки и нагрузочный прогон идут с одного адреса.
+  extraEnv:
+    - { name: RateLimiting__Login__PermitLimit, value: "100000" }
+    - { name: RateLimiting__Refresh__PermitLimit, value: "100000" }
+    - { name: RateLimiting__Services__PermitLimit, value: "100000" }
+    - { name: RateLimiting__ServicesAnonymous__PermitLimit, value: "100000" }
 
 keycloak:
   serviceType: NodePort
