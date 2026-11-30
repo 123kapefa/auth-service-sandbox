@@ -157,3 +157,14 @@ jobs:
 
       # package запускает и JUnit-тесты плагина.
       - run: mvn -B -ntp package
+
+  docs:
+    name: Документация
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+
+      # Битая ссылка или якорь в README и docs/: документ, по которому нельзя пройти, не документ (scripts/ci/check-docs-links.py).
+      - name: Ссылки в документации
+        run: scripts/ci/check-docs-links.py

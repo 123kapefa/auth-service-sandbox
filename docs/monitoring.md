@@ -123,7 +123,7 @@ docker compose logs auth-service keycloak | grep 4bf92f3577b34da6a3ce929d0e0e473
 | `AuthRefreshKeycloakErrors` | critical | ≥ 5 обновлений за 5 мин закончились ошибкой Keycloak | Keycloak: люди теряют сессию через 15 мин |
 | `AuthCodeVerifiedShareLow` | warning | введено < 40 % отправленных кодов за час (≥ 20 отправлено) | коды не доходят (провайдер) или накрутка отправок |
 | `AuthCodeBudgetNearlyExhausted` | warning | израсходовано 80 % дневного бюджета на коды | необычный расход — накрутка |
-| `AuthCodeBudgetExhausted` | critical | бюджет исчерпан: SMS и звонки отключены до полуночи | увеличить бюджет или разобраться с расходом |
+| `AuthCodeBudgetExhausted` | critical | бюджет исчерпан: SMS отключены до полуночи (звонки, почта и вход по паролю работают) | увеличить бюджет или разобраться с расходом |
 | `AuthCaptchaUnavailable` | warning | SmartCaptcha не отвечает | поведение — `captcha-on-outage` |
 | `AuthMetricsMissing` | warning | пропала метрика готовности базы или Redis (> 5 мин) | цель убрана из `prometheus.yml`, порт метрик закрыт, сервис не стартовал |
 | `AuthDependencyChecksStale` | critical | проверки готовности базы и Redis не выполнялись > 2 мин | проверка зависла: `auth_dependency_up` показывает старое значение; перезапуск сервиса |

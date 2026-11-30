@@ -19,6 +19,7 @@
 
 | Тема | Документ |
 |---|---|
+| что смотреть, что делать по оповещениям, сколько держит сервис, чек-листы «перед боем» и «после выката» | [operations.md](operations.md) |
 | выпустить версию и поставить её (Compose, Kubernetes) | [release.md](release.md) |
 | окружения и что где хранится | [environments.md](environments.md) |
 | секреты | [secrets.md](secrets.md) |

@@ -1,0 +1,196 @@
+# Эксплуатация: что смотреть и что делать
+
+Документ для того, кто дежурит по сервису входа: как понять, что всё работает, что делать, когда пришло оповещение, сколько нагрузки сервис держит и что проверить
+перед боем. Подробности по каждой теме — в документах, на которые стоят ссылки; здесь они собраны в порядок действий.
+
+Что поставлено на этапе «Эксплуатация»: метрики и дашборд, единые логи и сквозная трассировка, оповещения, лимиты запросов, резервные копии с проверкой восстановления,
+нагрузочный прогон, кэш каталога приложений. Всё это включается настройками и проверяется скриптами `scripts/keycloak/check-*.sh` (как повторить — [в конце](#как-повторить-проверки-этапа)).
+
+## 1. Что измеряем
+
+| Вопрос | Метрика (Prometheus) | Норма |
+|---|---|---|
+| Сервис и Keycloak живы? | `up{job="auth-service"}`, `up{job="keycloak"}` | 1 |
+| База сервиса и Redis готовы? | `auth_dependency_up{dependency="database"\|"redis"}` | 1 |
+| Люди входят? | `auth_logins_total{result}` (`success`, `state_lost`, `denied`, `invalid`, `exchange_rejected`, `exchange_error`), события Keycloak `keycloak_user_events_total{event="login"}` | доля неудач < 50 %; всплеск неудач — перебор или сломанный способ входа |
+| Сессии держатся? | `auth_refreshes_total{result}` (`ok`, `no_session`, `rejected`, `error`) | `error` и `rejected` — единицы процентов |
+| Keycloak отвечает сервису? | `auth_keycloak_requests_total{target,outcome}`, `auth_keycloak_request_duration_seconds` | `5xx` и `error` — почти ноль; p95 — десятки миллисекунд |
+| Отзыв токенов работает? | `platformauth_token_checks_total{status}`, `platformauth_revocation_store_errors_total{mode,kind}` | `unavailable` и ошибки Redis — ноль |
+| Коды доходят? | `platform_code_sent_total`, `platform_code_verified_total`, `platform_code_refused_total{reason}`, `platform_code_cost_kopecks_total` | введено > 60–70 % отправленных |
+| Накрутка? | `platform_code_budget_alerts_total{percent}`, `auth_rate_limited_total{policy}` | бюджет 80 % — раз в сутки не чаще; 429 — единицы |
+| Кэш каталога работает? | `auth_catalog_cache_total{result}` | `hit` много больше `miss` |
+
+Полный перечень меток и пример запросов — [monitoring.md](monitoring.md#метрики-сервиса-входа). Порты метрик (`:9100` сервис, `:9000` Keycloak) наружу не публикуются.
+
+## 2. Как смотреть дашборд
+
+Grafana → папка «Сервис входа» → дашборд «Сервис входа» (на стенде — http://localhost:3030; в бою — [импорт JSON](monitoring.md#в-бою)). Переменная вверху — **проект (realm)**:
+она фильтрует панели Keycloak и кодов; панели сервиса общие.
+
+Читать сверху вниз:
+
+1. **Вход и отказы (сервис).** Верхняя строка: входов и отказов за час, доля отказов за 15 минут, не принятые refresh, сбои Keycloak, ошибки Redis. Любая красная — повод
+   открыть ниже. В графиках «Возвраты со страницы входа» растущий `exchange_error` — Keycloak недоступен или отвечает ошибкой, `invalid` и `denied` — люди отменяют вход
+   или приходят не по ссылке; `state_lost` — потерянная метка входа (не отказ).
+2. **Keycloak: события входа.** Причины отказа: `invalid_user_credentials` — неверный пароль или код, `user_temporarily_disabled` — человека заблокировала защита от перебора,
+   `expired_code` — вернулись по старой ссылке. Много `invalid_user_credentials` с одного IP — перебор.
+3. **Токены, отзыв, Redis.** `unavailable` в проверках токена — Redis недоступен при режиме «закрыто»; ошибки хранилища: `connection` — Redis недоступен, `server` — отказ ACL или пароль.
+4. **Коды входа.** Доля введённых за час (норма — больше 60–70 %), расход за сутки, отказы в отправке по причинам (`limit`, `captcha`, `country`, `budget`, `failed`, `method-disabled`, `no_phone`), капча недоступна.
+5. **Сервис: запросы и процесс.** Коды ответов, p95 по маршрутам, память и процессор.
+
+Сначала смотрите сколько (объём), потом доля (отказы), потом причину. Один всплеск ночью при малом объёме — не авария: правила оповещений сами молчат, пока событий мало
+(пороги — в [monitoring.md](monitoring.md#оповещения)).
+
+## 3. Пришло оповещение — что делать
+
+Оповещения приходят письмом (пример маршрутов — [alertmanager.yml](../deploy/monitoring/alertmanager.yml)); **critical** — будить, **warning** — разобраться в рабочее время.
+Подавление: пока горит `AuthServiceDown` или `AuthKeycloakDown`, оповещения-следствия (ошибки refresh, доля неудачных входов) молчат — чинить нужно первичное.
+
+**Первые пять минут — всегда одни и те же:**
+
+```bash
+curl -s https://<сервис>/health/ready           # 200 — база и Redis на месте; 503 — не готов
+docker compose ps                                # Compose; в Kubernetes — kubectl -n <ns> get pods
+docker compose logs --tail 200 auth-service      # Kubernetes: kubectl logs deploy/<релиз>-service --tail 200
+docker compose logs --tail 200 auth-keycloak     # Kubernetes: kubectl logs deploy/<релиз>-keycloak --tail 200
+```
+
+Имена сервисов — в поставке `deploy/compose.yaml` (команды выше выполняют из каталога, куда подключён файл, или с `-f deploy/compose.yaml`): `auth-service`, `auth-keycloak`,
+`auth-db`, `auth-keycloak-db`, `auth-redis`. В песочнице (`compose.yaml` в корне репозитория) — `auth-service`, `keycloak`, `postgres`, `keycloak-postgres`, `redis`.
+Готовность Keycloak (`/health/ready`) — на порту управления `:9000`, наружу он не публикуется: проверяйте изнутри (`docker compose exec`, `kubectl exec`) или по `up{job="keycloak"}`.
+
+Человеку, у которого ошибка, — просить `traceId` из тела ответа или заголовок `X-Trace-Id`: по нему находятся записи сервиса и Keycloak
+([monitoring.md](monitoring.md#логи-и-сквозная-трассировка)).
+
+### Сервис или Keycloak не отвечает — `AuthServiceDown`, `AuthKeycloakDown`, `AuthMetricsMissing`
+
+- Вход и админка не работают (`AuthServiceDown`) или новые входы не проходят, а вошедшие работают до 15 минут (`AuthKeycloakDown`).
+- Проверьте: процесс или под перезапускается (`docker compose ps`; `kubectl describe pod` — `OOMKilled`), миграция упала (Kubernetes: `kubectl logs job/<релиз>-migrator`), база недоступна
+  ([`/health/ready`](#база-сервиса-недоступна--authdatabaseunavailable)). Keycloak после старта прогревается минутами; в кластере проверьте обе реплики.
+- Сделайте: исправить причину и перезапустить (`docker compose up -d auth-service` / `kubectl rollout restart deploy/<релиз>-service`). Если упало после обновления — откат
+  ([migrations.md](migrations.md#порядок-развёртывания), [release.md](release.md#новая-версия)).
+- `AuthMetricsMissing`: метрики не собираются, хотя сервис жив — цель убрана из `prometheus.yml`, порт метрик закрыт или `Metrics:Port=0`.
+
+### Ошибки Keycloak у сервиса — `AuthKeycloakErrors`, `AuthRefreshKeycloakErrors`, `AuthRefreshFailures`
+
+- Люди теряют сессию через 15 минут (токен не обновляется), вход отказывает.
+- Какая цель: `sum by (target, outcome) (rate(auth_keycloak_requests_total[5m]))` — `token`, `admin`, `keys`, `logout`, `registration`, `other`. Журнал Keycloak по `traceId`.
+- Чаще всего: Keycloak перегружен (смотрите процессор — [ёмкость](#4-сколько-держит-сервис)), его база (`keycloak-postgres` / `auth-keycloak-db`) недоступна или заканчивается диск,
+  сменили секрет клиента и не обновили (`Keycloak__ClientSecret`).
+- `AuthRefreshFailures` с `rejected` без `error`: сессии просто заканчиваются (обычно утром после выходных) — не авария, если объём обычный.
+
+### База сервиса недоступна — `AuthDatabaseUnavailable`
+
+- `/health/ready` отвечает 503; журнал входов, ключи сервисов и устройства недоступны. Вход (Keycloak) и проверка токенов продолжают работать.
+- Проверьте: `pg_isready -h <хост>`, диск и число соединений Postgres, права и пароль (`AUTH_DB_PASSWORD`).
+- База потеряна — восстановить из копии: [migrations.md](migrations.md#резервные-копии), порядок — `scripts/backup/restore.sh`.
+
+### Redis недоступен — `AuthRedisUnavailable`, `AuthRevocationStoreErrors`, `AuthTokenChecksUnavailable`
+
+- Мгновенный отзыв токенов не работает. Режим при сбое задан настройкой: **«открыто»** — токены пропускаются (заблокированный человек действует до 15 минут), **«закрыто»** —
+  сервис отвечает 503 (`auth.revocation_unavailable`, оповещение `AuthTokenChecksUnavailable`). Режимы и выбор — [environments.md](environments.md#сбои-redis-и-капчи-открыто-или-закрыто).
+- `kind=connection` — Redis недоступен или таймаут; `kind=server` — отказ ACL или пароля при «живом» Redis ([права пользователей](environments.md#redis-пользователи)).
+- Сделайте: вернуть Redis. Отметки отзыва, записанные за время сбоя, могли не дойти (`platformauth_revocation_writes_total{result="error"}`): кого блокировали или выводили
+  из систем в это время, повторите (`«выйти везде»`).
+
+### Перебор и неудачные входы — `AuthLoginFailuresSpike`, `AuthLoginFailureShareHigh`
+
+- Много неверных паролей или кодов за 5 минут (`Spike`) либо больше половины попыток неудачны (`ShareHigh`).
+- Если вместе растёт и объём — перебор: найдите IP в событиях Keycloak (`LOGIN_ERROR`, поле `ipAddress`) и закройте его на прокси (пример с `limit_req` —
+  [environments.md](environments.md#прокси-к-keycloak-что-пускать-наружу)). Keycloak сам блокирует человека после серии неудач (`user_temporarily_disabled`; в шаблоне проекта — пять неудач подряд, `failureFactor`).
+- Если объём обычный, а отказов много — сломан способ входа: письма не доходят (почта), провайдер звонков и SMS, тема входа. Проверьте на себе: войти этим способом.
+
+### Коды входа — `AuthCodeVerifiedShareLow`, `AuthCodeBudgetNearlyExhausted`, `AuthCodeBudgetExhausted`, `AuthCaptchaUnavailable`
+
+- `VerifiedShareLow`: введено меньше 40 % отправленных. Смотрите отказы по причинам `platform_code_refused_total{reason}` и расход: коды не доходят (провайдер) либо идёт накрутка отправок.
+- `BudgetNearlyExhausted` (80 %) — необычный расход: накрутка; `BudgetExhausted` (100 %) — SMS с кодами выключены до полуночи по времени проекта (звонки, коды на почту и вход по паролю работают).
+  Что сделать: разобраться с расходом; если это настоящий рост, поднять дневной бюджет (настройки проекта: [login-methods.md](login-methods.md#что-настраивает-администратор-проекта)).
+  Письма по бюджету приходят один раз (без «RESOLVED»): состояние держится до полуночи.
+- `AuthCaptchaUnavailable`: SmartCaptcha не отвечает; поведение — `captcha-on-outage` (`pass` — капча считается пройденной, лимиты действуют; `reject`).
+
+### Мониторинг сам не работает — `Watchdog`, `AuthDependencyChecksStale`
+
+- Пропал сигнал `Watchdog` у внешнего «сторожа»: упал Prometheus, Alertmanager или канал до получателя — остальные оповещения молчат. Проверьте их процессы и адрес сторожа
+  ([monitoring.md](monitoring.md#оповещения)).
+- `AuthDependencyChecksStale`: проверки готовности базы и Redis не выполняются (`auth_dependency_up` показывает старое значение). Перезапустите сервис, смотрите журнал.
+
+### Нет оповещения, но люди жалуются на 429
+
+Лимиты запросов (`/auth/login`, `/auth/refresh`, `/auth/services/*`) отвечают 429 с `Retry-After`; оповещения на них нет, цифры — `sum by (policy) (rate(auth_rate_limited_total[5m]))`.
+Если 429 получают настоящие клиенты — за прокси все видны одним адресом (не настроен `ForwardedHeaders:TrustedNetworks`) или лимит мал для вашего NAT.
+[environments.md](environments.md#лимиты-на-запросы-к-сервису).
+
+## 4. Сколько держит сервис
+
+Измерено на одной машине (8 ядер, k6 на ней же), полные таблицы и методика — [load-testing.md](load-testing.md):
+
+| Операция | Держит | Что упирается |
+|---|---|---|
+| Вход (страница, пароль, callback) | около 160 в секунду на одном Keycloak; около 120 в кластере из двух реплик на той же машине | процессор Keycloak: ≈ 34 мс на вход |
+| Обновление токена | не меньше 1000 в секунду | Keycloak, ≈ 1.1 мс |
+| Проверка токена и отзыва | не меньше 2400 в секунду | сервис, ≈ 0.15 мс |
+| API для сервисов (проверка доступа) | не меньше 1800 в секунду после кэша каталога (до него — 590) | Keycloak (3 обращения на запрос) |
+
+**Планирование:** ядра Keycloak считают по пику входов в секунду (около 4 ядер на каждые 100) и держат запас; сервис, Redis и базы не узкое место. При росте — реплики Keycloak
+со своими ядрами. Свои цифры на своём железе: `scripts/load/bench.sh login "20 40 80 160" 25s` ([load-testing.md](load-testing.md#как-запустить)).
+
+**Чего не знаем:** долгие прогоны (часы), отдельная машина для генератора, TLS и прокси, вход по коду на телефон под нагрузкой — [load-testing.md](load-testing.md#что-не-проверено).
+
+## 5. Копии и восстановление
+
+- Копии обеих баз по расписанию (раз в сутки в 03:00 по умолчанию), срок 14 дней, не меньше трёх последних — `docker compose --profile backup up -d` (Compose) или `backup.enabled` (Helm).
+  Пара файлов с общей меткой времени: копия Keycloak восстанавливается только вместе с копией сервиса.
+- **Допустимая потеря данных** — до суток по умолчанию (между копиями); чаще — расписанием или средствами Postgres. Redis не копируется.
+- **Копии вне машины — обязательны**: том рядом с базами не спасает от потери диска. Копии содержат персональные данные: шифруйте и ограничьте доступ.
+- Восстановление: `scripts/backup/restore.sh --dir <каталог> --deploy|--stand --yes` (Compose), шаги для Kubernetes — [migrations.md](migrations.md#резервные-копии).
+  **Оно стирает текущее содержимое обеих баз** и заменяет его копией (всё записанное после копии пропадает): если оно ещё нужно, сначала снимите копию текущего состояния. Сбой посередине оставляет
+  сервисы остановленными, а базы пустыми или заменёнными частично; скрипт говорит, что делать (повторить с той же меткой). Расписание — по времени контейнера (UTC). Базы снимаются одна за другой,
+  не в один момент: после восстановления проверьте список ключей сервисов в админке.
+- Проверка, что копии годятся: `scripts/keycloak/check-backup.sh` (копия, потеря баз, восстановление, `check-stand`); раз в месяц — workflow «Проверка копий». Перед обновлением версии
+  с миграциями — свежая копия (`last-success`).
+
+## 6. Перед боем
+
+- [ ] Секреты в хранилище, не в файлах ([secrets.md](secrets.md)); сертификат DataProtection; пароли баз и Redis.
+- [ ] Прокси с https, наружу только `/realms/<проект>` и `/resources` (`check-public-paths.sh`); `ForwardedHeaders:TrustedNetworks` — только свой прокси.
+- [ ] Redis с пользователями (ACL), включая права на канал `auth:catalog:changed` ([пример](../deploy/redis/redis.conf.example)).
+- [ ] Prometheus собирает `auth-service:9100` и `auth-keycloak:9000`; дашборд импортирован; правила оповещений подключены; **получатели и внешний «сторож» Watchdog настроены**
+  ([alertmanager.yml](../deploy/monitoring/alertmanager.yml) — пример, адреса ваши); порт Alertmanager наружу не открыт.
+- [ ] Коллектор OpenTelemetry (если нужны трассы) вырезает данные людей; журналы собираются; срок хранения журналов как у персональных данных.
+- [ ] Копии включены и вынесены с машины; проверка восстановления прошла у вас.
+- [ ] Лимиты запросов подобраны под нагрузку и NAT ваших клиентов; сервисы-потребители понимают 429 (`Retry-After`).
+- [ ] Режимы при сбое выбраны осознанно: Redis «открыто» или «закрыто», SmartCaptcha `pass` или `reject`; дневной бюджет на коды задан.
+- [ ] Нагрузка на вашем железе измерена (`bench.sh`), ядра Keycloak посчитаны по пику.
+- [ ] Каждое оповещение хотя бы раз проверено: остановите Redis на стенде и убедитесь, что письмо пришло (`scripts/keycloak/check-alerts.sh` делает это за вас на стенде).
+
+## 7. После выката и обновления
+
+- Сделана свежая копия обеих баз (до выката).
+- `/health/ready` сервиса и Keycloak — 200; мигратор базы и мигратор настроек проектов отработали ([migrations.md](migrations.md)).
+- Дашборд: входы идут, доля отказов обычная, `exchange_error` нет; в оповещениях ничего нового.
+- Кэш каталога: сразу после выката `miss` растёт, через полминуты `hit` преобладает. Изменение роли в админке видно сразу; изменение в обход сервиса (консоль Keycloak) — через 30 секунд.
+
+## Как повторить проверки этапа
+
+Всё, что поставлено на этапе, проверяется скриптами; новому человеку — по порядку:
+
+```bash
+cp .env.example .env && docker compose up -d --build --wait           # стенд песочницы
+scripts/keycloak/registration-token.sh --write-env                    # разрешение на ключи сервисов
+scripts/keycloak/check-stand.sh                                       # основа: вход, роли, права
+```
+
+| Что | Скрипт | Документ |
+|---|---|---|
+| метрики сервиса и Keycloak, дашборд | `check-metrics.sh` | [monitoring.md](monitoring.md) |
+| логи, идентификатор трассы, трассы без секретов | `check-tracing.sh` | [monitoring.md](monitoring.md#логи-и-сквозная-трассировка) |
+| оповещения: правила, письма, живые сбои | `check-alerts.sh` | [monitoring.md](monitoring.md#оповещения) |
+| лимиты запросов (429) | `check-rate-limits.sh` | [environments.md](environments.md#лимиты-на-запросы-к-сервису) |
+| копия, потеря баз, восстановление | `check-backup.sh` | [migrations.md](migrations.md#резервные-копии) |
+| нагрузка (дымок; предел — `scripts/load/bench.sh`) | `check-load.sh` | [load-testing.md](load-testing.md) |
+| кэш каталога приложений | `check-catalog-cache.sh` | [ADR 0021](tech/adr/0021-app-catalog-cache.md) |
+| счётчики кодов в кластере, кэш на двух репликах | `scripts/k8s/check-kind.sh` | [kubernetes.md](kubernetes.md#стенд-в-kind) |
+| развёртывание из образов | `check-deploy.sh` | [release.md](release.md) |
+
+В CI это тяжёлые проверки: ночью, на тег, вручную и на PR по метке `run-heavy` (три параллельных стенда, развёртывание, kind, копии); лёгкий CI идёт на каждый PR
+([README](../README.md#живые-проверки-стенда)). Решения этапа — [ADR 0016–0023](tech/adr/README.md).
