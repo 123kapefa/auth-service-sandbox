@@ -11,7 +11,7 @@ on:
     tags: ["v*"]
   workflow_dispatch:
   pull_request:
-    paths: [.github/workflows/stand.yml, scripts/keycloak/**, scripts/project/**, scripts/ci/**, scripts/backup/**, deploy/proxy/**, deploy/monitoring/**, deploy/backup/**]
+    paths: [.github/workflows/stand.yml, scripts/keycloak/**, scripts/project/**, scripts/ci/**, scripts/backup/**, scripts/load/**, deploy/proxy/**, deploy/monitoring/**, deploy/backup/**]
 
 permissions:
   contents: read
@@ -105,6 +105,10 @@ jobs:
       - name: check-migration
         if: ${{ !cancelled() && steps.token.outcome == 'success' }}
         run: scripts/keycloak/check-migration.sh 2>&1 | tee -a stand-logs/check-migration.log
+      # Дымок нагрузки: сценарии k6 (вход, refresh, проверка токена, API сервисов) по 8 секунд; предел стенда — scripts/load/bench.sh.
+      - name: check-load
+        if: ${{ !cancelled() && steps.token.outcome == 'success' }}
+        run: scripts/keycloak/check-load.sh 2>&1 | tee -a stand-logs/check-load.log
       # Пересоздаёт сервис и Keycloak с отправкой трасс в Jaeger и возвращает обратно: поэтому последним.
       - name: check-tracing
         if: ${{ !cancelled() && steps.token.outcome == 'success' }}
