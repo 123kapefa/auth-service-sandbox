@@ -1,6 +1,6 @@
-# Запуск в Kubernetes (этап 11.7, docs/kubernetes.md): Helm-чарт deploy/helm/platform-auth. Проверка чарта — быстро;
-# установка в kind со сборкой образов и проверками стенда — долго, поэтому на PR только при правке чарта, скриптов
-# kind или этого workflow, а ещё ночью, на тег версии и вручную.
+# Запуск в Kubernetes (этап 11.7, docs/kubernetes.md): Helm-чарт deploy/helm/platform-auth. Проверка чарта — быстро, идёт на каждый PR;
+# установка в kind со сборкой образов и проверками стенда — долго, поэтому на PR только по метке `run-heavy` (один раз, когда ветка готова),
+# а ещё ночью, на тег версии и вручную.
 # Упало — в артефакте k8s-logs ресурсы и логи всех подов.
 name: Kubernetes
 
@@ -11,20 +11,13 @@ on:
     tags: ["v*"]
   workflow_dispatch:
   pull_request:
-    paths:
-      - deploy/helm/**
-      - scripts/k8s/**
-      - scripts/keycloak/master-token.sh
-      - scripts/keycloak/check-public-paths.sh
-      - deploy/proxy/**
-      - scripts/keycloak/lib.sh
-      - .github/workflows/kubernetes.yml
+    types: [opened, synchronize, reopened, labeled]
 
 permissions:
   contents: read
 
 concurrency:
-  group: kubernetes-${{ github.ref }}
+  group: kubernetes-${{ github.ref }}-${{ github.event.label.name }}
   cancel-in-progress: true
 
 env:
@@ -81,6 +74,7 @@ jobs:
 
   kind:
     name: Установка в kind
+    if: ${{ github.event_name != 'pull_request' || github.event.label.name == 'run-heavy' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:

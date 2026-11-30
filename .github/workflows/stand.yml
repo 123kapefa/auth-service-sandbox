@@ -1,7 +1,8 @@
 # Живые проверки стенда: настоящие Keycloak, Postgres, Redis и сервис входа в Docker и скрипты scripts/keycloak/check-*.sh
-# против них. Долго (сборка образов и сотни проверок), поэтому не на каждый PR, а ночью, на тег версии и вручную.
-# Плюс PR, который меняет сам этот workflow или скрипты проверок: так правка проверяется до слияния.
-# Упало — в артефакте stand-logs логи всех контейнеров и вывод каждого скрипта.
+# против них. Долго (сборка образов и сотни проверок), поэтому НЕ на каждый PR: ночью, на тег версии, вручную (Actions → Стенд → Run workflow)
+# и по метке `run-heavy` на PR (один раз, когда ветка готова: добавили метку — прогон пошёл; чтобы повторить — снять и поставить снова).
+# Проверки разбиты на три параллельные задачи со своим стендом каждая (ждём 15–25 минут вместо 30); все три и «Развёртывание из образов» идут разом.
+# Упало — в артефакте (stand-logs-core, stand-logs-ops, stand-logs-extra, deploy-logs) вывод каждого скрипта и логи контейнеров.
 name: Стенд
 
 on:
@@ -11,13 +12,14 @@ on:
     tags: ["v*"]
   workflow_dispatch:
   pull_request:
-    paths: [.github/workflows/stand.yml, scripts/keycloak/**, scripts/project/**, scripts/ci/**, scripts/backup/**, scripts/load/**, deploy/proxy/**, deploy/monitoring/**, deploy/backup/**]
+    types: [labeled]
 
 permissions:
   contents: read
 
+# Метка в ключе: другая метка на том же PR не должна отменять уже идущий прогон.
 concurrency:
-  group: stand-${{ github.ref }}
+  group: stand-${{ github.ref }}-${{ github.event.label.name }}
   cancel-in-progress: true
 
 env:
@@ -32,102 +34,80 @@ defaults:
     shell: bash
 
 jobs:
-  stand:
-    name: Стенд песочницы
+  stand-core:
+    name: "Стенд: вход, админка, роли, ключи"
+    if: ${{ github.event_name != 'pull_request' || github.event.label.name == 'run-heavy' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
 
-      # Образы стенда и магазина не помещаются в свободное место раннера рядом с предустановленными SDK.
-      - name: Место на диске
-        run: |
-          sudo rm -rf /usr/local/lib/android /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL
-          df -h /
-
-      # check-migration запускает инструмент переноса через dotnet run, samples/shop/setup.sh собирает пакеты.
-      - uses: actions/setup-dotnet@v5
-        with:
-          global-json-file: global.json
-
-      - name: Поднять стенд
+      - uses: ./.github/actions/stand-up
         id: up
-        run: |
-          mkdir -p stand-logs
-          cp .env.example .env
-          docker compose up -d --build --wait --wait-timeout 600
 
-      # Разрешение на регистрацию клиентов живёт в Keycloak: на новом стенде — выдать и перезапустить сервис.
-      - name: Разрешение на регистрацию клиентов
-        id: token
-        run: scripts/keycloak/registration-token.sh --write-env
-
-      # Каждый скрипт — свой шаг: видно, какой упал, и следующие идут дальше. Порядок — как руками: check-admin
-      # возвращает пользователей в исходный режим, check-10 начинает с писем о бюджете на свежих сутках.
+      # Порядок как руками: check-admin возвращает пользователей в исходный режим, check-10 начинает с писем о бюджете на свежих сутках.
       - name: check-stand
-        if: ${{ !cancelled() && steps.token.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.up.outcome == 'success' }}
         run: scripts/keycloak/check-stand.sh 2>&1 | tee -a stand-logs/check-stand.log
       - name: check-api
-        if: ${{ !cancelled() && steps.token.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.up.outcome == 'success' }}
         run: scripts/keycloak/check-api.sh 2>&1 | tee -a stand-logs/check-api.log
       - name: check-login
-        if: ${{ !cancelled() && steps.token.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.up.outcome == 'success' }}
         run: scripts/keycloak/check-login.sh 2>&1 | tee -a stand-logs/check-login.log
       - name: check-admin
-        if: ${{ !cancelled() && steps.token.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.up.outcome == 'success' }}
         run: scripts/keycloak/check-admin.sh 2>&1 | tee -a stand-logs/check-admin.log
       - name: check-roles
-        if: ${{ !cancelled() && steps.token.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.up.outcome == 'success' }}
         run: scripts/keycloak/check-roles.sh 2>&1 | tee -a stand-logs/check-roles.log
       - name: check-service-keys
-        if: ${{ !cancelled() && steps.token.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.up.outcome == 'success' }}
         run: scripts/keycloak/check-service-keys.sh 2>&1 | tee -a stand-logs/check-service-keys.log
-      # Откатывает realm песочницы к виду «до этапа 6б» и применяет миграции заново: после него realm как из шаблона.
       - name: check-realm-migrations
-        if: ${{ !cancelled() && steps.token.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.up.outcome == 'success' }}
         run: scripts/keycloak/check-realm-migrations.sh 2>&1 | tee -a stand-logs/check-realm-migrations.log
-      - name: check-6b
-        if: ${{ !cancelled() && steps.token.outcome == 'success' }}
-        run: scripts/keycloak/check-6b.sh 2>&1 | tee -a stand-logs/check-6b.log
-      - name: check-10
-        if: ${{ !cancelled() && steps.token.outcome == 'success' }}
-        run: scripts/keycloak/check-10.sh 2>&1 | tee -a stand-logs/check-10.log
-      - name: check-code-login
-        if: ${{ !cancelled() && steps.token.outcome == 'success' }}
-        run: scripts/keycloak/check-code-login.sh 2>&1 | tee -a stand-logs/check-code-login.log
-      # Поднимает prometheus и grafana (профиль monitoring), создаёт события и ждёт сбор: идёт после проверок входа.
-      - name: check-metrics
-        if: ${{ !cancelled() && steps.token.outcome == 'success' }}
-        run: scripts/keycloak/check-metrics.sh 2>&1 | tee -a stand-logs/check-metrics.log
-      - name: check-shop
-        if: ${{ !cancelled() && steps.token.outcome == 'success' }}
-        run: scripts/keycloak/check-shop.sh 2>&1 | tee -a stand-logs/check-shop.log
-      - name: check-migration
-        if: ${{ !cancelled() && steps.token.outcome == 'success' }}
-        run: scripts/keycloak/check-migration.sh 2>&1 | tee -a stand-logs/check-migration.log
-      # Дымок нагрузки: сценарии k6 (вход, refresh, проверка токена, API сервисов) по 8 секунд; предел стенда — scripts/load/bench.sh.
-      - name: check-load
-        if: ${{ !cancelled() && steps.token.outcome == 'success' }}
-        run: scripts/keycloak/check-load.sh 2>&1 | tee -a stand-logs/check-load.log
-      # Кэш каталога приложений: обращений к Keycloak на проверку доступа — 3 вместо 8, изменение роли видно сразу.
       - name: check-catalog-cache
-        if: ${{ !cancelled() && steps.token.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.up.outcome == 'success' }}
         run: scripts/keycloak/check-catalog-cache.sh 2>&1 | tee -a stand-logs/check-catalog-cache.log
-      # Пересоздаёт сервис и Keycloak с отправкой трасс в Jaeger и возвращает обратно: поэтому последним.
-      - name: check-tracing
-        if: ${{ !cancelled() && steps.token.outcome == 'success' }}
-        run: scripts/keycloak/check-tracing.sh 2>&1 | tee -a stand-logs/check-tracing.log
-      # Пересоздаёт сервис с низкими лимитами и возвращает обратно.
-      - name: check-rate-limits
-        if: ${{ !cancelled() && steps.token.outcome == 'success' }}
-        run: scripts/keycloak/check-rate-limits.sh 2>&1 | tee -a stand-logs/check-rate-limits.log
-      # Останавливает и возвращает Redis, Postgres, Keycloak и сервис (живые сбои для оповещений): после всех остальных проверок.
+      - name: check-10
+        if: ${{ !cancelled() && steps.up.outcome == 'success' }}
+        run: scripts/keycloak/check-10.sh 2>&1 | tee -a stand-logs/check-10.log
+
+      - name: Логи контейнеров
+        if: failure()
+        run: scripts/ci/collect-logs.sh stand-logs
+
+      - uses: actions/upload-artifact@v5
+        if: failure()
+        with:
+          name: stand-logs-core
+          path: stand-logs/
+          retention-days: 14
+
+  stand-ops:
+    name: "Стенд: коды, метрики, оповещения, копии"
+    if: ${{ github.event_name != 'pull_request' || github.event.label.name == 'run-heavy' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: ./.github/actions/stand-up
+        id: up
+
+      # check-alerts останавливает и возвращает Redis, Postgres, Keycloak и сервис (живые сбои); check-backup разрушает базы и восстанавливает — последним.
+      - name: check-code-login
+        if: ${{ !cancelled() && steps.up.outcome == 'success' }}
+        run: scripts/keycloak/check-code-login.sh 2>&1 | tee -a stand-logs/check-code-login.log
+      - name: check-metrics
+        if: ${{ !cancelled() && steps.up.outcome == 'success' }}
+        run: scripts/keycloak/check-metrics.sh 2>&1 | tee -a stand-logs/check-metrics.log
       - name: check-alerts
-        if: ${{ !cancelled() && steps.token.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.up.outcome == 'success' }}
         run: scripts/keycloak/check-alerts.sh 2>&1 | tee -a stand-logs/check-alerts.log
-      # Копия обеих баз, «авария» (тома удалены) и восстановление, затем check-stand: разрушает базы стенда, поэтому самым последним.
       - name: check-backup
-        if: ${{ !cancelled() && steps.token.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.up.outcome == 'success' }}
         run: scripts/keycloak/check-backup.sh 2>&1 | tee -a stand-logs/check-backup.log
 
       - name: Логи контейнеров
@@ -137,12 +117,55 @@ jobs:
       - uses: actions/upload-artifact@v5
         if: failure()
         with:
-          name: stand-logs
+          name: stand-logs-ops
+          path: stand-logs/
+          retention-days: 14
+
+  stand-extra:
+    name: "Стенд: перенос, магазин, нагрузка, трассировка"
+    if: ${{ github.event_name != 'pull_request' || github.event.label.name == 'run-heavy' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: ./.github/actions/stand-up
+        id: up
+
+      # check-rate-limits и check-tracing пересоздают сервис и Keycloak (низкие лимиты, отправка трасс в Jaeger) и возвращают обратно — в конце.
+      - name: check-6b
+        if: ${{ !cancelled() && steps.up.outcome == 'success' }}
+        run: scripts/keycloak/check-6b.sh 2>&1 | tee -a stand-logs/check-6b.log
+      - name: check-shop
+        if: ${{ !cancelled() && steps.up.outcome == 'success' }}
+        run: scripts/keycloak/check-shop.sh 2>&1 | tee -a stand-logs/check-shop.log
+      - name: check-migration
+        if: ${{ !cancelled() && steps.up.outcome == 'success' }}
+        run: scripts/keycloak/check-migration.sh 2>&1 | tee -a stand-logs/check-migration.log
+      - name: check-load
+        if: ${{ !cancelled() && steps.up.outcome == 'success' }}
+        run: scripts/keycloak/check-load.sh 2>&1 | tee -a stand-logs/check-load.log
+      - name: check-rate-limits
+        if: ${{ !cancelled() && steps.up.outcome == 'success' }}
+        run: scripts/keycloak/check-rate-limits.sh 2>&1 | tee -a stand-logs/check-rate-limits.log
+      - name: check-tracing
+        if: ${{ !cancelled() && steps.up.outcome == 'success' }}
+        run: scripts/keycloak/check-tracing.sh 2>&1 | tee -a stand-logs/check-tracing.log
+
+      - name: Логи контейнеров
+        if: failure()
+        run: scripts/ci/collect-logs.sh stand-logs
+
+      - uses: actions/upload-artifact@v5
+        if: failure()
+        with:
+          name: stand-logs-extra
           path: stand-logs/
           retention-days: 14
 
   deploy:
     name: Развёртывание из образов
+    if: ${{ github.event_name != 'pull_request' || github.event.label.name == 'run-heavy' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:

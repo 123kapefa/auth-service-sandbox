@@ -70,8 +70,8 @@ Compose ([как встроить](docs/embedding-guide.md)) или в Kubernete
 
 На каждый PR и push в `main`: **CI** (`.github/workflows/ci.yml`) — сборка .NET с анализаторами, модель EF против
 миграций, тесты (быстрые и на Testcontainers), админка и тема входа (lint, типы, Vitest, сборка), плагин Keycloak,
-уязвимые пакеты; **secrets** — gitleaks по всей истории. Долгие проверки — стенд и Kubernetes — идут ночью, на тег и
-на PR, который их касается (ниже и в [kubernetes.md](docs/kubernetes.md#стенд-в-kind)).
+уязвимые пакеты; **secrets** — gitleaks по всей истории. Долгие проверки — стенд, развёртывание из образов, kind, копии — идут ночью, на тег, вручную и на PR по метке `run-heavy`
+(ниже и в [kubernetes.md](docs/kubernetes.md#стенд-в-kind)).
 
 ## Тесты
 
@@ -89,13 +89,18 @@ dotnet test --filter "Category!=Infrastructure"    # быстрые, без Dock
 
 Скрипты `scripts/keycloak/check-*.sh` проверяют поднятый стенд по-настоящему: вход через страницу Keycloak, коды,
 админку, кабинет, магазин на сервисе входа, перенос пользователей. В CI их гоняет workflow «Стенд»
-(`.github/workflows/stand.yml`) ночью, на тег `v*`, вручную (Actions → Стенд → Run workflow) и на PR, который меняет
-сами проверки (`scripts/keycloak/`) или workflow:
+(`.github/workflows/stand.yml`) ночью, на тег `v*`, вручную (Actions → Стенд → Run workflow) и **на PR по метке `run-heavy`**:
+на каждый push они не идут (три стенда параллельно: ждём 15–25 минут вместо 30, точное время — по первым прогонам). Когда ветка готова, на PR ставят метку `run-heavy` — тяжёлые
+проверки (стенд, развёртывание из образов, kind, копии) идут один раз; повторить — снять метку и поставить снова. Лёгкий CI (сборка, тесты,
+gitleaks) идёт на каждый PR сам. Те же проверки можно прогнать у себя на стенде (`docker compose up -d --build --wait` и нужные `check-*.sh`).
 
-- **Стенд песочницы:** `docker compose up -d --build --wait`, разрешение на регистрацию клиентов
-  (`registration-token.sh --write-env`), затем `check-stand`, `check-api`, `check-login`, `check-admin`, `check-6b`,
-  `check-10`, `check-shop`, `check-migration` — каждый отдельным шагом.
+Три параллельных задачи, у каждой свой стенд и все скрипты по одному шагу:
+
+- **Стенд: вход, админка, роли, ключи:** `check-stand`, `check-api`, `check-login`, `check-admin`, `check-roles`, `check-service-keys`,
+  `check-realm-migrations`, `check-catalog-cache`, `check-10`.
+- **Стенд: коды, метрики, оповещения, копии:** `check-code-login`, `check-metrics`, `check-alerts`, `check-backup`.
+- **Стенд: перенос, магазин, нагрузка, трассировка:** `check-6b`, `check-shop`, `check-migration`, `check-load`, `check-rate-limits`, `check-tracing`.
 - **Развёртывание из образов:** `scripts/package/build-images.sh` и `check-deploy.sh` по `deploy/compose.yaml`.
 
-Упала проверка — в артефакте запуска (`stand-logs` или `deploy-logs`) вывод каждого скрипта и логи всех контейнеров
-(`scripts/ci/collect-logs.sh`).
+Упала проверка — в артефакте запуска (`stand-logs-core`, `stand-logs-ops`, `stand-logs-extra` или `deploy-logs`) вывод каждого скрипта и логи
+всех контейнеров (`scripts/ci/collect-logs.sh`).
