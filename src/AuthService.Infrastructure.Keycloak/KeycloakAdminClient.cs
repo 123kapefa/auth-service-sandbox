@@ -20,6 +20,7 @@ namespace AuthService.Infrastructure.Keycloak;
 internal sealed partial class KeycloakAdminClient(
     HttpClient httpClient,
     KeycloakServiceAccount serviceAccount,
+    AppCatalogCache catalogCache,
     ILogger<KeycloakAdminClient> logger) : IIdentityAdmin
 {
     public async Task<Result<IdentityUser, Error>> GetUserAsync(Guid userId, CancellationToken cancellationToken)
@@ -249,7 +250,14 @@ internal sealed partial class KeycloakAdminClient(
     }
 
     // Внутренний id клиента по clientId. Служебная учётка видит только клиенты, на которые ей дано право (FGAP v2).
-    private async Task<Result<string, Error>> FindClientIdAsync(string clientId, CancellationToken cancellationToken)
+    // UUID клиента по client_id: на каждую операцию с приложением это был отдельный запрос к Keycloak; клиент пересоздаётся редко, а изменение каталога сбрасывает кэш.
+    private Task<Result<string, Error>> FindClientIdAsync(string clientId, CancellationToken cancellationToken) =>
+        catalogCache.GetOrLoadAsync(clientId, "client", () => LookUpClientIdAsync(clientId, cancellationToken));
+
+    private Task<Result<string, Error>> FindClientIdAsync(string clientId, bool fresh, CancellationToken cancellationToken) =>
+        fresh ? LookUpClientIdAsync(clientId, cancellationToken) : FindClientIdAsync(clientId, cancellationToken);
+
+    private async Task<Result<string, Error>> LookUpClientIdAsync(string clientId, CancellationToken cancellationToken)
     {
         Result<ClientRepresentation[], Error> clients = await GetJsonAsync<ClientRepresentation[]>(
             QueryHelpers.AddQueryString("clients", new Dictionary<string, string?>(StringComparer.Ordinal)
@@ -312,9 +320,15 @@ internal sealed partial class KeycloakAdminClient(
             ]);
     }
 
-    public async Task<Result<IReadOnlyList<AppRole>, Error>> GetAppRolesAsync(string clientId, CancellationToken cancellationToken)
+    public Task<Result<IReadOnlyList<AppRole>, Error>> GetAppRolesAsync(string clientId, CancellationToken cancellationToken) =>
+        catalogCache.GetOrLoadAsync(clientId, "roles", () => LoadAppRolesAsync(clientId, fresh: false, cancellationToken));
+
+    public Task<Result<IReadOnlyList<AppRole>, Error>> GetAppRolesFreshAsync(string clientId, CancellationToken cancellationToken) =>
+        LoadAppRolesAsync(clientId, fresh: true, cancellationToken);
+
+    private async Task<Result<IReadOnlyList<AppRole>, Error>> LoadAppRolesAsync(string clientId, bool fresh, CancellationToken cancellationToken)
     {
-        Result<string, Error> client = await FindClientIdAsync(clientId, cancellationToken);
+        Result<string, Error> client = await FindClientIdAsync(clientId, fresh, cancellationToken);
         if (client.IsFailure)
         {
             return IdentityProviderErrors.AppNotFound();
@@ -327,7 +341,20 @@ internal sealed partial class KeycloakAdminClient(
             : Result.Success<IReadOnlyList<AppRole>, Error>([.. roles.Value.Select(ToAppRole).OrderBy(role => role.Name, StringComparer.Ordinal)]);
     }
 
+    // Изменение каталога: после записи (удалась она или нет — частичная запись возможна) кэш приложения сбрасывается здесь и на других репликах (13.7).
     public async Task<UnitResult<Error>> CreateAppRoleAsync(string clientId, AppRole role, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await CreateAppRoleCoreAsync(clientId, role, cancellationToken);
+        }
+        finally
+        {
+            catalogCache.Changed(clientId);
+        }
+    }
+
+    private async Task<UnitResult<Error>> CreateAppRoleCoreAsync(string clientId, AppRole role, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(role);
 
@@ -350,7 +377,20 @@ internal sealed partial class KeycloakAdminClient(
             : message.IsSuccessStatusCode ? UnitResult.Success<Error>() : ToError(message);
     }
 
+    // Изменение каталога: после записи (удалась она или нет — частичная запись возможна) кэш приложения сбрасывается здесь и на других репликах (13.7).
     public async Task<UnitResult<Error>> UpdateAppRoleAsync(string clientId, AppRole role, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await UpdateAppRoleCoreAsync(clientId, role, cancellationToken);
+        }
+        finally
+        {
+            catalogCache.Changed(clientId);
+        }
+    }
+
+    private async Task<UnitResult<Error>> UpdateAppRoleCoreAsync(string clientId, AppRole role, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(role);
 
@@ -364,7 +404,20 @@ internal sealed partial class KeycloakAdminClient(
                 JsonContent.Create(ToRepresentation(role)));
     }
 
+    // Изменение каталога: после записи (удалась она или нет — частичная запись возможна) кэш приложения сбрасывается здесь и на других репликах (13.7).
     public async Task<UnitResult<Error>> DeleteAppRoleAsync(string clientId, string name, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await DeleteAppRoleCoreAsync(clientId, name, cancellationToken);
+        }
+        finally
+        {
+            catalogCache.Changed(clientId);
+        }
+    }
+
+    private async Task<UnitResult<Error>> DeleteAppRoleCoreAsync(string clientId, string name, CancellationToken cancellationToken)
     {
         Result<string, Error> client = await FindClientIdAsync(clientId, cancellationToken);
         return client.IsFailure
@@ -372,12 +425,25 @@ internal sealed partial class KeycloakAdminClient(
             : await SendExpectingSuccessAsync(HttpMethod.Delete, $"clients/{client.Value}/roles/{Uri.EscapeDataString(name)}", cancellationToken);
     }
 
-    public async Task<Result<IReadOnlyList<string>, Error>> GetRoleCompositesAsync(
+    public Task<Result<IReadOnlyList<string>, Error>> GetRoleCompositesAsync(
         string clientId,
         string roleName,
+        CancellationToken cancellationToken) =>
+        catalogCache.GetOrLoadAsync(clientId, "composites:" + roleName, () => LoadRoleCompositesAsync(clientId, roleName, fresh: false, cancellationToken));
+
+    public Task<Result<IReadOnlyList<string>, Error>> GetRoleCompositesFreshAsync(
+        string clientId,
+        string roleName,
+        CancellationToken cancellationToken) =>
+        LoadRoleCompositesAsync(clientId, roleName, fresh: true, cancellationToken);
+
+    private async Task<Result<IReadOnlyList<string>, Error>> LoadRoleCompositesAsync(
+        string clientId,
+        string roleName,
+        bool fresh,
         CancellationToken cancellationToken)
     {
-        Result<string, Error> client = await FindClientIdAsync(clientId, cancellationToken);
+        Result<string, Error> client = await FindClientIdAsync(clientId, fresh, cancellationToken);
         if (client.IsFailure)
         {
             return IdentityProviderErrors.AppNotFound();
@@ -391,7 +457,25 @@ internal sealed partial class KeycloakAdminClient(
             : Result.Success<IReadOnlyList<string>, Error>([.. composites.Value.Select(role => role.Name).Order(StringComparer.Ordinal)]);
     }
 
+    // Изменение каталога: кэш приложения сбрасывается после записи (13.7).
     public async Task<UnitResult<Error>> SetRoleCompositesAsync(
+        string clientId,
+        string roleName,
+        IReadOnlyCollection<string> add,
+        IReadOnlyCollection<string> remove,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await SetRoleCompositesCoreAsync(clientId, roleName, add, remove, cancellationToken);
+        }
+        finally
+        {
+            catalogCache.Changed(clientId);
+        }
+    }
+
+    private async Task<UnitResult<Error>> SetRoleCompositesCoreAsync(
         string clientId,
         string roleName,
         IReadOnlyCollection<string> add,

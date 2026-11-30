@@ -95,7 +95,7 @@ public sealed class PermissionsHandler(
         List<AppRole> holders = [];
         foreach (AppRole role in roles.Value.Where(AppCatalog.IsRole))
         {
-            Result<IReadOnlyList<string>, Error> composites = await identityAdmin.GetRoleCompositesAsync(clientId, role.Name, cancellationToken);
+            Result<IReadOnlyList<string>, Error> composites = await identityAdmin.GetRoleCompositesFreshAsync(clientId, role.Name, cancellationToken);
             if (composites.IsFailure)
             {
                 return composites.Error;

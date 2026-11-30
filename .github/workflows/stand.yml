@@ -109,6 +109,10 @@ jobs:
       - name: check-load
         if: ${{ !cancelled() && steps.token.outcome == 'success' }}
         run: scripts/keycloak/check-load.sh 2>&1 | tee -a stand-logs/check-load.log
+      # Кэш каталога приложений: обращений к Keycloak на проверку доступа — 3 вместо 8, изменение роли видно сразу.
+      - name: check-catalog-cache
+        if: ${{ !cancelled() && steps.token.outcome == 'success' }}
+        run: scripts/keycloak/check-catalog-cache.sh 2>&1 | tee -a stand-logs/check-catalog-cache.log
       # Пересоздаёт сервис и Keycloak с отправкой трасс в Jaeger и возвращает обратно: поэтому последним.
       - name: check-tracing
         if: ${{ !cancelled() && steps.token.outcome == 'success' }}

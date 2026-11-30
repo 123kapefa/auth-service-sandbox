@@ -108,6 +108,40 @@ public sealed class RedisAclTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task AuthService_PublishesAndReceivesCatalogChanges_ToAllReplicas()
+    {
+        // Две реплики сервиса: одна сообщает об изменении каталога, обе (в том числе она сама) получают сообщение.
+        await using ServiceProvider first = Provider("auth-service", SERVICE_PASSWORD);
+        await using ServiceProvider second = Provider("auth-service", SERVICE_PASSWORD);
+        var received = new System.Collections.Concurrent.ConcurrentBag<string>();
+        ISubscriber listener = second.GetRequiredService<IConnectionMultiplexer>().GetSubscriber();
+        await listener.SubscribeAsync(RedisChannel.Literal("auth:catalog:changed"), (_, message) => received.Add(message.ToString()));
+
+        await first.GetRequiredService<IConnectionMultiplexer>().GetSubscriber()
+            .PublishAsync(RedisChannel.Literal("auth:catalog:changed"), "sandbox-api");
+
+        for (int i = 0; i < 50 && received.IsEmpty; i++)
+        {
+            await Task.Delay(100);
+        }
+
+        Assert.Equal(["sandbox-api"], received.ToArray());
+    }
+
+    [Fact]
+    public async Task AuthService_CannotPublishToOtherChannels_AndReadonlyCannotUseThisOne()
+    {
+        await using ServiceProvider service = Provider("auth-service", SERVICE_PASSWORD);
+        await Assert.ThrowsAsync<RedisServerException>(() => service.GetRequiredService<IConnectionMultiplexer>().GetSubscriber()
+            .PublishAsync(RedisChannel.Literal("other:channel"), "x"));
+
+        // Сервисы проекта только читают отметки: сбросить чужой кэш каталога они не могут.
+        await using ServiceProvider reader = Provider("project-readonly", READER_PASSWORD);
+        await Assert.ThrowsAsync<RedisServerException>(() => reader.GetRequiredService<IConnectionMultiplexer>().GetSubscriber()
+            .PublishAsync(RedisChannel.Literal("auth:catalog:changed"), "sandbox-api"));
+    }
+
+    [Fact]
     public async Task NoCredentials_DefaultUserIsOff()
     {
         await using ServiceProvider anonymous = Provider(user: null, password: null);

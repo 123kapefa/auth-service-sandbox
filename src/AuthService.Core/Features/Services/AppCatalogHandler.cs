@@ -67,7 +67,7 @@ public sealed partial class AppCatalogHandler(
             return app.Error;
         }
 
-        Result<IReadOnlyList<AppRole>, Error> existing = await identityAdmin.GetAppRolesAsync(app.Value, cancellationToken);
+        Result<IReadOnlyList<AppRole>, Error> existing = await identityAdmin.GetAppRolesFreshAsync(app.Value, cancellationToken);
         if (existing.IsFailure)
         {
             return HasCode(existing.Error, IdentityProviderErrors.AppNotFound()) ? AppCatalogErrors.AppNotFound(app.Value) : existing.Error;

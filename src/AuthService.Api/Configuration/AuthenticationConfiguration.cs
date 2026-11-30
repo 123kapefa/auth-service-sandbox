@@ -1,5 +1,6 @@
 using AuthService.Core.Authorization;
 using AuthService.Infrastructure.Keycloak;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using PlatformAuth;
 using PlatformAuth.Redis;
 
@@ -19,6 +20,8 @@ public static class AuthenticationConfiguration
         services.AddPlatformAuthorization();
         services.AddPlatformPermissions();
         services.AddInfrastructureKeycloak(configuration);
+        // Каталог приложений кэшируется (13.7); о его изменении реплики сообщают друг другу через Redis.
+        services.Replace(ServiceDescriptor.Singleton<ICatalogChanges, RedisCatalogChanges>());
 
         return services;
     }

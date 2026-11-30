@@ -1,5 +1,5 @@
 # Пример конфига Redis с пользователями (ACL) для проекта (docs/environments.md, «Redis: пользователи»). В Redis лежат отметки мгновенного отзыва
-# токенов: ключи auth:revoked:* и auth:changed:*. Писать их должен только сервис входа; сервисам проекта (пакет
+# токенов: ключи auth:revoked:* и auth:changed:*, и канал сообщений auth:catalog:changed (сброс кэша каталога приложений между репликами сервиса). Писать их должен только сервис входа; сервисам проекта (пакет
 # Platform.Authentication.Redis) нужно только читать. Без ACL любой из них мог бы стереть отметки (DEL, FLUSHALL) или
 # выставить фальшивые, и отзыв токенов перестал бы работать.
 #
@@ -15,8 +15,9 @@
 # Пользователь по умолчанию — выключен: без имени и пароля Redis ничего не выполняет.
 user default off
 
-# Сервис входа: читает и пишет отметки (SETEX — так пакет пишет отметку со сроком жизни), больше ничего.
-user auth-service on >CHANGE_ME_AUTH_SERVICE ~auth:revoked:* ~auth:changed:* -@all +mget +get +set +setex +psetex +ping +echo +info +hello +client|setinfo +client|setname +client|id
+# Сервис входа: читает и пишет отметки (SETEX — так пакет пишет отметку со сроком жизни) и сообщает репликам об изменении каталога приложения
+# (канал auth:catalog:changed, pub/sub: publish и subscribe), больше ничего. Нет прав на канал — каталог на других репликах обновится через срок кэша.
+user auth-service on >CHANGE_ME_AUTH_SERVICE ~auth:revoked:* ~auth:changed:* &auth:catalog:changed -@all +mget +get +set +setex +psetex +publish +subscribe +unsubscribe +ping +echo +info +hello +client|setinfo +client|setname +client|id
 
 # Сервисы проекта (и любой, кто только проверяет токены): только читают отметки.
 user project-readonly on >CHANGE_ME_PROJECT_READONLY ~auth:revoked:* ~auth:changed:* -@all +mget +get +ping +echo +info +hello +client|setinfo +client|setname +client|id
