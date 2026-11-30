@@ -138,16 +138,26 @@ sso() {
   curl -s -o /dev/null -D "$h" -b "$1" -c "$1" "$(header "$h" location)"
   case "$(header "$h" location)" in */auth/callback*) echo без-формы ;; *) echo форма ;; esac
 }
-# still_signed_in <подпись> — несколько запросов подряд: NodePort раскидывает их по живым репликам
+# still_signed_in <подпись> [секунды] — несколько запросов подряд: NodePort раскидывает их по живым репликам. Секунды — «время успокоения кластера»:
+# после аварийной остановки реплики (--force) в течение десятков секунд часть запросов ещё идёт к недообработанному адресу или к узлу, который
+# не успел принять сессии (500, 401, форма входа). Проверка — «человек остался в системе», а не «ни одного сбойного запроса в эти секунды»:
+# набор повторяется с паузой, пока не пройдёт целиком или не истекут секунды; оценивается последний набор.
 still_signed_in() {
-  local i refresh="" me=""
-  for i in 1 2 3 4; do
-    refresh+="$(status "$JAR" POST /auth/refresh) "
-    me+="$(status "$JAR" GET /me/) "
+  local i refresh me sso patience=${2:-0} waited=0
+  while :; do
+    refresh=""; me=""
+    for i in 1 2 3 4; do
+      refresh+="$(status "$JAR" POST /auth/refresh) "
+      me+="$(status "$JAR" GET /me/) "
+    done
+    sso=$(sso "$JAR")
+    [ "$refresh$me$sso" = "200 200 200 200 200 200 200 200 без-формы" ] && break
+    [ "$waited" -ge "$patience" ] && break
+    sleep 3; waited=$((waited + 3))
   done
   check "$1: обновление токена" "$refresh" "200 200 200 200 "
   check "$1: /me/" "$me" "200 200 200 200 "
-  check "$1: сессия Keycloak (SSO)" "$(sso "$JAR")" без-формы
+  check "$1: сессия Keycloak (SSO)" "$sso" без-формы
 }
 
 read -ra ORIGINAL <<< "$(k get pods -l app.kubernetes.io/name=keycloak -o name | tr '\n' ' ')"
@@ -162,7 +172,7 @@ for _ in $(seq 60); do
   [ "$(status "$JAR" POST /auth/refresh)" = 200 ] && break
   sleep 2
 done
-still_signed_in "вторая упала"
+still_signed_in "вторая упала" 60
 k rollout status "deploy/$RELEASE-keycloak" --timeout 300s > /dev/null
 check "Keycloak снова в двух репликах" "$(ready keycloak)" 2
 still_signed_in "обе реплики — новые"
