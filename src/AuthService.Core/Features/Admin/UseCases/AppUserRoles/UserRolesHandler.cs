@@ -179,7 +179,7 @@ public sealed class UserRolesHandler(
         HashSet<string> permissions = new(StringComparer.Ordinal);
         foreach (string role in grant)
         {
-            Result<IReadOnlyList<string>, Error> composites = await identityAdmin.GetRoleCompositesAsync(clientId, role, cancellationToken);
+            Result<IReadOnlyList<string>, Error> composites = await identityAdmin.GetRoleCompositesFreshAsync(clientId, role, cancellationToken);
             if (composites.IsFailure)
             {
                 return composites.Error;

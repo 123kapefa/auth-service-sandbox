@@ -136,7 +136,7 @@ public sealed class RolesHandler(
             return AdminErrors.RolesLockout();
         }
 
-        Result<IReadOnlyList<string>, Error> current = await identityAdmin.GetRoleCompositesAsync(clientId, name, cancellationToken);
+        Result<IReadOnlyList<string>, Error> current = await identityAdmin.GetRoleCompositesFreshAsync(clientId, name, cancellationToken);
         if (current.IsFailure)
         {
             return current.Error;
@@ -242,7 +242,7 @@ public sealed class RolesHandler(
         Guid id = knownId ?? Guid.Empty;
         if (knownId is null)
         {
-            Result<IReadOnlyList<AppRole>, Error> roles = await identityAdmin.GetAppRolesAsync(clientId, cancellationToken);
+            Result<IReadOnlyList<AppRole>, Error> roles = await identityAdmin.GetAppRolesFreshAsync(clientId, cancellationToken);
             id = roles.IsSuccess ? roles.Value.FirstOrDefault(role => string.Equals(role.Name, name, StringComparison.Ordinal))?.Id ?? Guid.Empty : Guid.Empty;
         }
 

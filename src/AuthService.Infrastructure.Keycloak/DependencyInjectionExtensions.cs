@@ -1,6 +1,7 @@
 using AuthService.Core.Abstractions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Protocols;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
@@ -27,6 +28,9 @@ public static class DependencyInjectionExtensions
 
         services.AddHttpClient<IIdentityProvider, KeycloakIdentityProvider>();
         services.AddSingleton<KeycloakServiceAccount>();
+        // Кэш каталога приложений (13.7): один на процесс; между репликами сбросы передаёт ICatalogChanges (по умолчанию — только этот процесс).
+        services.TryAddSingleton<ICatalogChanges, InProcessCatalogChanges>();
+        services.AddSingleton<AppCatalogCache>();
         services.AddHttpClient<IIdentityAdmin, KeycloakAdminClient>();
         services.AddHttpClient<IServiceRegistry, KeycloakServiceRegistry>();
         services.AddHttpClient<IProjectBranding, KeycloakBranding>();

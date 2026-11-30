@@ -24,6 +24,7 @@ Grafana «Сервис входа», а в [alerts.yml](../deploy/monitoring/ale
 | `auth_logouts_total`, `auth_backchannel_logouts_total` | `result` | выход; сообщения Keycloak о завершённой сессии |
 | `auth_keycloak_requests_total` | `target`, `outcome` | запросы сервиса к Keycloak: куда (`token`, `keys`, `logout`, `admin`, `registration`, `other`) и чем кончились (`2xx`…`5xx`, `error`) |
 | `auth_rate_limited_total` | `policy` | запросы, отклонённые лимитом частоты (429): `login`, `refresh`, `services` (по ключу сервиса), `services_anonymous` (без токена сервиса, по IP); [лимиты](environments.md#лимиты-на-запросы-к-сервису) |
+| `auth_catalog_cache_total` | `result` | кэш каталога приложений ([ADR 0021](tech/adr/0021-app-catalog-cache.md)): `hit` — из кэша, `miss` — из Keycloak, `skipped` — прочитано во время изменения и не запомнено, `invalidated` — обработано сообщение о сбросе кэша приложения (изменение здесь или на другой реплике; на изменение здесь — два: своё и полученное по Redis) |
 | `auth_keycloak_request_duration_seconds` | `target` | время ответа Keycloak (гистограмма) |
 | `platformauth_token_checks_total` | `status` | проверка токена по отметкам отзыва: `valid`, `revoked`, `access_changed`, `unavailable` |
 | `platformauth_revocation_store_errors_total` | `mode`, `kind` | Redis не ответил (`connection`) или отказал (`server`: ACL, пароль); `mode` — режим при сбое |

@@ -21,6 +21,12 @@ public sealed class KeycloakOptions
     public string Scope { get; init; } = "openid";
 
     /// <summary>
+    /// Срок кэша каталога приложений (UUID клиента, роли и права приложения, состав роли), секунды: 13.7. 0 — кэша нет. Изменение каталога через сервис
+    /// сбрасывает кэш сразу (и на других репликах — через Redis); изменение в обход сервиса (консоль Keycloak) видно через этот срок.
+    /// </summary>
+    public int CatalogCacheSeconds { get; init; } = 30;
+
+    /// <summary>
     /// Разрешение на регистрацию клиентов (initial access token) — выдаёт техник (scripts/keycloak/registration-token.sh).
     /// Без него выдача ключей сервисам выключена. Только из переменной окружения / хранилища секретов.
     /// </summary>

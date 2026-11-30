@@ -47,7 +47,7 @@ public sealed partial class PermissionCatalogSync(
         IIdentityAdmin identityAdmin = scope.ServiceProvider.GetRequiredService<IIdentityAdmin>();
         string clientId = authentication.Value.Audience;
 
-        Result<IReadOnlyList<AppRole>, Error> existing = await identityAdmin.GetAppRolesAsync(clientId, cancellationToken);
+        Result<IReadOnlyList<AppRole>, Error> existing = await identityAdmin.GetAppRolesFreshAsync(clientId, cancellationToken);
         if (existing.IsFailure)
         {
             return existing.Error;

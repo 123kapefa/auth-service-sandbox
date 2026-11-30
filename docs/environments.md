@@ -39,6 +39,7 @@
 |---|---|---|---|---|
 | `ConnectionStrings:AuthDb` | Infrastructure; без неё сервис не стартует | в файле, `localhost:5432` | из `compose.yaml` (`.env`), `postgres:5432` | переменная окружения |
 | `ConnectionStrings:Redis` | мгновенный отзыв токенов (`Shared/Authentication.Redis`); `host:port[,user=…,password=…]` ([ACL](#redis-пользователи)); без неё сервис не стартует | в файле, `localhost:6379` | из `compose.yaml`, `redis:6379` | переменная окружения |
+| `Keycloak:CatalogCacheSeconds` | срок кэша каталога приложений (роли, права, состав ролей), секунды; 0 — кэша нет; изменение каталога через сервис сбрасывает его сразу, в обход сервиса — видно через срок | `30` | `30` | переменная окружения `Keycloak__CatalogCacheSeconds` |
 | `TokenRevocation:TokenLifetime` / `LocalCache` | сколько хранить отметку / кэш проверки в памяти | по умолчанию в коде: 16 мин / 2 с | так же | так же; `LocalCache` держать короткой |
 | `AllowedHosts` | ASP.NET Core; чужой `Host` → 400 | `*` (база) | `*` (база) | `auth-sandbox.example;localhost` |
 | `ForwardedHeaders:TrustedNetworks` | `ForwardedHeadersConfiguration` | по умолчанию в коде: `172.16.0.0/12`, `127.0.0.0/8` | так же | так же; задать, если прокси в другой сети |
@@ -80,15 +81,15 @@
 
 ## Redis: пользователи
 
-В Redis лежат отметки отзыва токенов (ключи `auth:revoked:*` и `auth:changed:*`). Писать их должен только сервис входа; сервисам проекта
+В Redis лежат отметки отзыва токенов (ключи `auth:revoked:*` и `auth:changed:*`) и ходят сообщения реплик сервиса об изменении каталога приложений (канал `auth:catalog:changed`: в сообщении только client_id приложения; сбрасывает кэш каталога на всех репликах, [ADR 0021](tech/adr/0021-app-catalog-cache.md)). Писать отметки должен только сервис входа; сервисам проекта
 (пакет `Platform.Authentication.Redis`) нужно только читать. Если Redis общий и без пользователей, любой сервис проекта может стереть отметки
 (`DEL`, `FLUSHALL`) или выставить фальшивые — и мгновенный отзыв перестанет работать. Поэтому:
 
-- пример в [`deploy/redis/redis.conf.example`](../deploy/redis/redis.conf.example): `default` выключен, `auth-service` читает и пишет только эти ключи,
+- пример в [`deploy/redis/redis.conf.example`](../deploy/redis/redis.conf.example): `default` выключен, `auth-service` читает и пишет только эти ключи и канал сообщений (`publish`, `subscribe`; без этих прав кэш каталога на других репликах сбросится через срок (30 с), а не сразу — даже при изменении через сервис; выдачу ролей и правку составов кэш не касается),
   `project-readonly` только читает (`MGET`, `GET`, `PING` и то, что клиент делает при подключении). Пароли замените и держите в хранилище секретов;
 - сервис входа: `ConnectionStrings__Redis=host:6379,user=auth-service,password=…` (в Helm — `redisFromSecret: true` и ключ `AUTH_REDIS` в Secret);
 - сервисы проекта: то же с пользователем `project-readonly`;
-- пример проверяется тестом на настоящем Redis (`RedisAclTests`): запись, `DEL`, `FLUSHALL`, `KEYS` и чужие ключи у `project-readonly` — отказ.
+- пример проверяется тестом на настоящем Redis (`RedisAclTests`): запись, `DEL`, `FLUSHALL`, `KEYS` и чужие ключи у `project-readonly` — отказ; сообщения канала доходят до всех реплик сервиса, а в чужие каналы сервис писать не может.
 
 ## Прокси к Keycloak: что пускать наружу
 

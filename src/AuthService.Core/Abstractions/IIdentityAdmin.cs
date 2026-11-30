@@ -81,6 +81,12 @@ public interface IIdentityAdmin
     /// </summary>
     Task<Result<IReadOnlyList<AppRole>, Error>> GetAppRolesAsync(string clientId, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// То же, но мимо кэша каталога (13.7): для решений, которые потом записываются или выдают права (разбор объявленного каталога, выдача ролей, правка состава).
+    /// Обычное чтение может отстать на срок кэша, если сообщение другой реплики не дошло.
+    /// </summary>
+    Task<Result<IReadOnlyList<AppRole>, Error>> GetAppRolesFreshAsync(string clientId, CancellationToken cancellationToken) => GetAppRolesAsync(clientId, cancellationToken);
+
     /// <summary>Создать роль клиента приложения (право или роль) с описанием и атрибутами. Уже есть — Conflict.</summary>
     Task<UnitResult<Error>> CreateAppRoleAsync(string clientId, AppRole role, CancellationToken cancellationToken);
 
@@ -89,6 +95,10 @@ public interface IIdentityAdmin
 
     /// <summary>Состав роли приложения: имена ролей (прав), которые в неё входят напрямую.</summary>
     Task<Result<IReadOnlyList<string>, Error>> GetRoleCompositesAsync(string clientId, string roleName, CancellationToken cancellationToken);
+
+    /// <summary>Состав роли мимо кэша каталога (13.7): для решений о выдаче и правке прав; см. <see cref="GetAppRolesFreshAsync"/>.</summary>
+    Task<Result<IReadOnlyList<string>, Error>> GetRoleCompositesFreshAsync(string clientId, string roleName, CancellationToken cancellationToken) =>
+        GetRoleCompositesAsync(clientId, roleName, cancellationToken);
 
     /// <summary>Изменить состав роли: добавить и убрать роли (права) клиента приложения.</summary>
     Task<UnitResult<Error>> SetRoleCompositesAsync(

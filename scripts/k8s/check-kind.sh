@@ -213,6 +213,10 @@ else
   bad "check-code-cluster.sh"; sed 's/^/    /' "$WORK/code-cluster.log"
 fi
 
+echo "4в. Кэш каталога приложений: изменение роли видно сразу на обеих репликах сервиса (check-catalog-cache.sh)"
+if "$ROOT/scripts/keycloak/check-catalog-cache.sh" > "$WORK/catalog-cache.log" 2>&1; then ok "check-catalog-cache.sh: $(tail -1 "$WORK/catalog-cache.log")"
+else bad "check-catalog-cache.sh"; sed 's/^/    /' "$WORK/catalog-cache.log"; fi
+
 echo "5. Ingress: наружу — только realm проекта, realm master и мастер-админка закрыты"
 # Настоящий контроллер (ingress-nginx, манифест для kind): рендер чарта и спецификация Kubernetes ничего не говорят о том,
 # как контроллер сравнивает пути. Проверяется Ingress из самого чарта; хосты — тестовые, запросы идут на узел kind
