@@ -6,7 +6,7 @@ using AuthService.Core;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Net.Http.Headers;
 using PlatformAuth;
-using PlatformAuth.Telemetry;
+using PlatformAuth.Errors;
 
 namespace AuthService.Api.Configuration;
 
@@ -131,27 +131,12 @@ public static class RateLimitingConfiguration
         AuthMetrics.RateLimited(policy);
         http.Response.StatusCode = StatusCodes.Status429TooManyRequests;
         http.Response.Headers[HeaderNames.RetryAfter] = retryAfter.ToString(CultureInfo.InvariantCulture);
-        await http.Response.WriteAsJsonAsync(
-            new
-            {
-                result = (object?)null,
-                error = new
-                {
-                    messages = new[]
-                    {
-                        new
-                        {
-                            code = "auth.rate_limited",
-                            message = $"Слишком много запросов. Повторите через {retryAfter} с.",
-                            invalidField = (string?)null,
-                        },
-                    },
-                    type = "RATE_LIMIT",
-                },
-                isError = true,
-                traceId = TraceContext.CurrentId(http),
-            },
-            cancellationToken);
+        await ApiError.WriteAsync(
+            http,
+            StatusCodes.Status429TooManyRequests,
+            ApiErrorCodes.RATE_LIMITED,
+            $"Слишком много запросов. Повторите через {retryAfter} с.",
+            transient: true);
     }
 
     private static string PolicyOf(PathString path, System.Security.Claims.ClaimsPrincipal user)

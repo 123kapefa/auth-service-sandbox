@@ -1,6 +1,8 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using PlatformAuth.Errors;
 
 namespace PlatformAuth;
 
@@ -10,6 +12,9 @@ public static class AuthorizationExtensions
     public static IServiceCollection AddPlatformAuthorization(this IServiceCollection services)
     {
         services.AddSingleton<IAuthorizationHandler, ActiveModeRequirementHandler>();
+
+        // Причина 403 для тела ответа (auth.permission_missing, auth.mode_required…): единый формат ошибок.
+        services.Replace(ServiceDescriptor.Singleton<IAuthorizationMiddlewareResultHandler, PlatformAuthorizationResultHandler>());
 
         services.AddAuthorizationBuilder()
             .AddPolicy(AuthPolicies.ADMIN_ONLY, policy => policy.RequireActiveMode(AuthModes.ADMIN))

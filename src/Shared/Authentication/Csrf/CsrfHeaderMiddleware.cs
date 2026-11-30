@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.Net.Http.Headers;
+using PlatformAuth.Errors;
 using PlatformAuth.Telemetry;
 
 namespace PlatformAuth.Csrf;
@@ -55,42 +56,24 @@ public sealed partial class CsrfHeaderMiddleware(RequestDelegate next, IOptions<
     private static bool IsSafeMethod(string method) =>
         HttpMethods.IsGet(method) || HttpMethods.IsHead(method) || HttpMethods.IsOptions(method) || HttpMethods.IsTrace(method);
 
-    private static Task Reject(HttpContext context)
-    {
-        context.Response.StatusCode = StatusCodes.Status403Forbidden;
-        return context.Response.WriteAsJsonAsync(
-            new
-            {
-                result = (object?)null,
-                error = new
-                {
-                    messages = new[]
-                    {
-                        new
-                        {
-                            code = ERROR_CODE,
-                            message = $"Запрос, меняющий данные, должен нести заголовок {HEADER_NAME}.",
-                            invalidField = (string?)null,
-                        },
-                    },
-                    type = "AUTHORIZATION",
-                },
-                isError = true,
-                traceId = TraceContext.CurrentId(context),
-            },
-            context.RequestAborted);
-    }
+    private static Task Reject(HttpContext context) =>
+        ApiError.WriteAsync(
+            context,
+            StatusCodes.Status403Forbidden,
+            ERROR_CODE,
+            $"Запрос, меняющий данные, должен нести заголовок {HEADER_NAME}.");
 }
 
 /// <summary>
 /// Ставит в начало конвейера каждого сервиса, подключившего проверку токенов: <see cref="TraceIdMiddleware"/> (идентификатор трассы в
-/// заголовке каждого ответа) и <see cref="CsrfHeaderMiddleware"/>.
+/// заголовке каждого ответа), единый формат ошибок (<see cref="PlatformErrorResponses"/>) и <see cref="CsrfHeaderMiddleware"/>.
 /// </summary>
 internal sealed class CsrfHeaderStartupFilter : IStartupFilter
 {
     public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
     {
         app.UseMiddleware<TraceIdMiddleware>();
+        app.UsePlatformErrorResponses();
         app.UseMiddleware<CsrfHeaderMiddleware>();
         next(app);
     };
