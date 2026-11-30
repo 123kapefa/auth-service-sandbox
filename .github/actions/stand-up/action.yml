@@ -27,3 +27,18 @@ runs:
     - name: Разрешение на регистрацию клиентов
       shell: bash
       run: scripts/keycloak/registration-token.sh --write-env
+
+    # Выдача разрешения перезапускает сервис, а Keycloak после неё ещё прогревается: скрипты, которые не ждут сами (check-code-login, check-metrics, check-alerts),
+    # иначе стартуют раньше и падают «Сервис не отвечает». Ждём, пока вход действительно заработает.
+    - name: Дождаться готовности
+      shell: bash
+      run: |
+        for _ in $(seq 1 180); do
+          if [ "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/health/ready)" = 200 ] \
+            && [ "$(curl -s -o /dev/null -w '%{http_code}' 'http://localhost:8180/realms/sandbox/.well-known/openid-configuration')" = 200 ] \
+            && [ "$(curl -s -o /dev/null -w '%{http_code}' 'http://localhost:8080/auth/login?return_to=/me/')" = 302 ]; then
+            echo "Стенд готов"; exit 0
+          fi
+          sleep 1
+        done
+        echo "::error::Стенд не стал готов за 180 секунд"; docker compose ps; exit 1
