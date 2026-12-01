@@ -130,7 +130,7 @@ public sealed class AppAdminTests : IClassFixture<AuthServiceWebFactory>
         JsonElement app = Assert.Single(me.GetProperty("apps").EnumerateArray());
         Assert.Equal("manager-1c", app.GetProperty("clientId").GetString());
         Assert.False(app.GetProperty("viaProject").GetBoolean());
-        Assert.Equal(["audit.view", "roles.manage", "users.block", "users.roles.manage"], [.. Strings(app, "permissions").Order(StringComparer.Ordinal)]);
+        Assert.Equal(["audit.view", "invitations.manage", "roles.manage", "users.block", "users.roles.manage"], [.. Strings(app, "permissions").Order(StringComparer.Ordinal)]);
         Assert.Equal(["profile.view"], Strings(me, "permissions"));
     }
 

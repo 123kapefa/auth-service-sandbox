@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Threading.RateLimiting;
 using AuthService.Core;
+using AuthService.Core.Features.Invitations;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Net.Http.Headers;
 using PlatformAuth;
@@ -12,7 +13,7 @@ namespace AuthService.Api.Configuration;
 
 /// <summary>
 /// 13.4: ограничения частоты запросов к тем адресам сервиса, которые открыты без входа или дороги для Keycloak и базы:
-/// <c>/auth/login</c> и <c>/auth/refresh</c> — по IP клиента (за прокси — настоящий IP, см. ForwardedHeaders), <c>/auth/services/*</c> —
+/// <c>/auth/login</c>, <c>/auth/refresh</c> и <c>/auth/invite/*</c> (ссылки приглашений, 14.7) — по IP клиента (за прокси — настоящий IP, см. ForwardedHeaders), <c>/auth/services/*</c> —
 /// по ключу сервиса (client_id из токена), а запросы без действующего токена сервиса — по IP, строже.
 /// Лимит — скользящее окно: без двойного всплеска на стыке окон. Превышение — 429 с Retry-After и обычным телом ошибки.
 /// Пороги — секция <c>RateLimiting</c> (appsettings, переменные <c>RateLimiting__Login__PermitLimit</c> и т. п.); 0 в PermitLimit
@@ -25,6 +26,7 @@ public static class RateLimitingConfiguration
 
     public const string POLICY_LOGIN = "login";
     public const string POLICY_REFRESH = "refresh";
+    public const string POLICY_INVITE = "invite";
     public const string POLICY_SERVICES = "services";
     public const string POLICY_SERVICES_ANONYMOUS = "services_anonymous";
 
@@ -86,6 +88,11 @@ public static class RateLimitingConfiguration
         if (path.StartsWithSegments("/auth/refresh", StringComparison.OrdinalIgnoreCase))
         {
             return Limited(POLICY_REFRESH, ClientKey(context), options.Refresh);
+        }
+
+        if (path.StartsWithSegments(InviteUrl.PREFIX, StringComparison.OrdinalIgnoreCase))
+        {
+            return Limited(POLICY_INVITE, ClientKey(context), options.Invite);
         }
 
         if (path.StartsWithSegments("/auth/services", StringComparison.OrdinalIgnoreCase))
@@ -166,6 +173,11 @@ public static class RateLimitingConfiguration
             return POLICY_REFRESH;
         }
 
+        if (path.StartsWithSegments(InviteUrl.PREFIX, StringComparison.OrdinalIgnoreCase))
+        {
+            return POLICY_INVITE;
+        }
+
         return user.Identity?.IsAuthenticated == true && !string.IsNullOrEmpty(user.FindFirst(AuthClaims.CLIENT_ID)?.Value)
             ? POLICY_SERVICES
             : POLICY_SERVICES_ANONYMOUS;
@@ -191,6 +203,9 @@ public sealed class RateLimitingOptions
     /// <summary>Обновление токенов (POST /auth/refresh) с одного IP: одна вкладка обновляет раз в минуты, но за NAT живут многие.</summary>
     public RateLimitRule Refresh { get; set; } = new() { PermitLimit = 120, WindowSeconds = 60 };
 
+    /// <summary>Ссылки приглашений (GET /auth/invite/{token}) с одного IP: открывают без входа, поэтому строже входа — перебор токенов (256 бит) не страшен, но и нагрузку на базу не даём.</summary>
+    public RateLimitRule Invite { get; set; } = new() { PermitLimit = 20, WindowSeconds = 60 };
+
     /// <summary>API для сервисов (/auth/services/*) на один ключ сервиса.</summary>
     public RateLimitRule Services { get; set; } = new() { PermitLimit = 600, WindowSeconds = 60 };
 
@@ -202,7 +217,7 @@ public sealed class RateLimitingOptions
     {
         foreach ((string name, RateLimitRule rule) in new[]
         {
-            (nameof(Login), Login), (nameof(Refresh), Refresh), (nameof(Services), Services), (nameof(ServicesAnonymous), ServicesAnonymous),
+            (nameof(Login), Login), (nameof(Refresh), Refresh), (nameof(Invite), Invite), (nameof(Services), Services), (nameof(ServicesAnonymous), ServicesAnonymous),
         })
         {
             if (rule.PermitLimit < 0)
@@ -222,6 +237,7 @@ public sealed class RateLimitingOptions
         {
             RateLimitingConfiguration.POLICY_LOGIN => Login.WindowSeconds,
             RateLimitingConfiguration.POLICY_REFRESH => Refresh.WindowSeconds,
+            RateLimitingConfiguration.POLICY_INVITE => Invite.WindowSeconds,
             RateLimitingConfiguration.POLICY_SERVICES => Services.WindowSeconds,
             _ => ServicesAnonymous.WindowSeconds,
         };

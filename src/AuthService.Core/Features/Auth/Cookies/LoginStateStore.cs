@@ -6,8 +6,11 @@ using PlatformAuth;
 
 namespace AuthService.Core.Features.Auth.Cookies;
 
-/// <summary>Что нужно помнить между уходом на страницу входа и возвратом в callback; Action — действие с учётной записью.</summary>
-public sealed record LoginState(string State, string CodeVerifier, string ReturnTo, string? Action = null);
+/// <summary>
+/// Что нужно помнить между уходом на страницу входа и возвратом в callback; Action — действие с учётной записью;
+/// InvitationId — вход по ссылке приглашения (14.7): после входа приглашение принимается. Id, а не токен ссылки.
+/// </summary>
+public sealed record LoginState(string State, string CodeVerifier, string ReturnTo, string? Action = null, Guid? InvitationId = null);
 
 /// <summary>
 /// Состояние входа — в зашифрованной одноразовой cookie на 10 минут: сервер ничего не хранит,

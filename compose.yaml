@@ -75,6 +75,7 @@ services:
       # высокие; рабочие значения — в appsettings.json (RateLimiting), их проверяет scripts/keycloak/check-rate-limits.sh.
       RateLimiting__Login__PermitLimit: ${AUTH_RATE_LIMIT_LOGIN:-100000}
       RateLimiting__Refresh__PermitLimit: ${AUTH_RATE_LIMIT_REFRESH:-100000}
+      RateLimiting__Invite__PermitLimit: ${AUTH_RATE_LIMIT_INVITE:-100000}
       RateLimiting__Services__PermitLimit: ${AUTH_RATE_LIMIT_SERVICES:-100000}
       RateLimiting__ServicesAnonymous__PermitLimit: ${AUTH_RATE_LIMIT_SERVICES_ANONYMOUS:-100000}
     depends_on:

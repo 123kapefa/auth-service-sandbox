@@ -3,7 +3,7 @@
   "enabled": true,
   "displayName": "Auth Sandbox",
   "attributes": {
-    "platform.realmVersion": "4"
+    "platform.realmVersion": "5"
   },
   "sslRequired": "none",
   "registrationAllowed": false,
@@ -686,7 +686,8 @@
                 "roles.manage",
                 "services.manage",
                 "branding.manage",
-                "sign-in.manage"
+                "sign-in.manage",
+                "invitations.manage"
               ]
             }
           },
@@ -828,6 +829,20 @@
         {
           "name": "branding.manage",
           "description": "Оформление проекта: название, логотип, цвет, тема",
+          "composite": false,
+          "clientRole": true,
+          "attributes": {
+            "kind": [
+              "permission"
+            ],
+            "source": [
+              "code"
+            ]
+          }
+        },
+        {
+          "name": "invitations.manage",
+          "description": "Приглашения сотрудников в приложение",
           "composite": false,
           "clientRole": true,
           "attributes": {

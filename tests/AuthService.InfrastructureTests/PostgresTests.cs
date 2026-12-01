@@ -44,7 +44,7 @@ public sealed class MigrationsTests(InfrastructureFixture fixture)
         }
 
         Assert.Equal(
-            ["__ef_migrations_history", "audit_entries", "data_protection_keys", "login_devices", "outbox_messages", "service_keys"],
+            ["__ef_migrations_history", "audit_entries", "data_protection_keys", "invitations", "login_devices", "outbox_messages", "service_keys"],
             tables);
     }
 

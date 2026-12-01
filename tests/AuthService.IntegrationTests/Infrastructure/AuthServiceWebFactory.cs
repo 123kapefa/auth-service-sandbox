@@ -58,6 +58,9 @@ public sealed class AuthServiceWebFactory : WebApplicationFactory<Program>
     /// <summary>Ключи сервисов в памяти вместо Postgres.</summary>
     public InMemoryServiceKeyStore ServiceKeys { get; } = new();
 
+    /// <summary>Приглашения сотрудников в памяти вместо Postgres.</summary>
+    public InMemoryInvitationStore Invitations { get; } = new();
+
     /// <summary>Устройства сессий в памяти вместо Postgres.</summary>
     public InMemoryLoginDevices LoginDevices { get; } = new();
 
@@ -198,6 +201,8 @@ public sealed class AuthServiceWebFactory : WebApplicationFactory<Program>
             services.AddSingleton<IServiceRegistry>(ServiceRegistry);
             services.RemoveAll<IServiceKeyStore>();
             services.AddSingleton<IServiceKeyStore>(ServiceKeys);
+            services.RemoveAll<IInvitationStore>();
+            services.AddSingleton<IInvitationStore>(Invitations);
             services.RemoveAll<ILoginDeviceStore>();
             services.AddSingleton<ILoginDeviceStore>(LoginDevices);
             services.RemoveAll<IProjectBranding>();
