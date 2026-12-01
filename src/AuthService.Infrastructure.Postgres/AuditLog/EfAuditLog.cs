@@ -40,6 +40,29 @@ internal sealed class EfAuditLog(AuthDbContext db) : IAuditLog
         await transaction.CommitAsync(cancellationToken);
     }
 
+    public async Task EraseUserAsync(Guid userId, IReadOnlyCollection<Guid> relatedObjectIds, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(relatedObjectIds);
+
+        Guid[] related = [.. relatedObjectIds];
+        string[] withPersonalDetails = [.. AuditActions.WithPersonalDetails];
+
+        // Подробности, где лежат телефон или почта человека (смена номера, письмо для сброса пароля).
+        await db.AuditEntries
+            .Where(entry => entry.ObjectId == userId && withPersonalDetails.Contains(entry.Action))
+            .ExecuteUpdateAsync(setters => setters.SetProperty(entry => entry.Changes, "{}"), cancellationToken);
+
+        // Как звался объект (логин — телефон или почта; адрес приглашения).
+        await db.AuditEntries
+            .Where(entry => entry.ObjectId == userId || related.Contains(entry.ObjectId))
+            .ExecuteUpdateAsync(setters => setters.SetProperty(entry => entry.ObjectName, (string?)null), cancellationToken);
+
+        // Исполнитель записан по телефону.
+        await db.AuditEntries
+            .Where(entry => entry.ActorId == userId)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(entry => entry.ActorName, (string?)null), cancellationToken);
+    }
+
     public async Task<AuditPage> SearchAsync(AuditQuery query, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(query);

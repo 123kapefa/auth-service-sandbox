@@ -16,6 +16,7 @@ namespace AuthService.Contracts.Admin;
 /// <param name="LastLoginAt">Последний вход (события Keycloak хранятся 30 дней; раньше — null).</param>
 /// <param name="HasTwoFactor">Включена ли 2FA (приложение-аутентификатор или коды восстановления).</param>
 /// <param name="Consent">Согласие на обработку персональных данных; null — не давал.</param>
+/// <param name="DeletionScheduledAt">Человек запросил удаление аккаунта: когда он будет удалён; null — не запрашивал.</param>
 public sealed record UserDetailResponse(
     Guid Id,
     string Username,
@@ -31,4 +32,5 @@ public sealed record UserDetailResponse(
     bool HasPassword,
     DateTimeOffset? LastLoginAt,
     bool HasTwoFactor,
-    UserConsentResponse? Consent = null);
+    UserConsentResponse? Consent = null,
+    DateTimeOffset? DeletionScheduledAt = null);

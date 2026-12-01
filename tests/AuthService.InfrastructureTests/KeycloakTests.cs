@@ -337,6 +337,18 @@ public sealed class KeycloakAdminClientTests(InfrastructureFixture fixture) : Ke
     }
 
     [Fact]
+    public async Task DeleteUser_RemovesUserAndSessions_SecondDeleteIsNotFound()
+    {
+        (Guid id, string username) = await CreateUserAsync();
+        await SignInAsync(username);
+
+        Success(await Admin.DeleteUserAsync(id, CancellationToken.None));
+
+        Assert.Equal(ErrorType.NOT_FOUND, (await Admin.GetUserAsync(id, CancellationToken.None)).Error.Type);
+        Assert.Equal(ErrorType.NOT_FOUND, (await Admin.DeleteUserAsync(id, CancellationToken.None)).Error.Type); // повтор после сбоя
+    }
+
+    [Fact]
     public async Task Sessions_LogoutUser_ClosesAll()
     {
         (Guid id, string username) = await CreateUserAsync();

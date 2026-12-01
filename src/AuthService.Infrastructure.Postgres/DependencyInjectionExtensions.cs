@@ -1,4 +1,5 @@
 using AuthService.Core.Abstractions;
+using AuthService.Infrastructure.Postgres.AccountDeletion;
 using AuthService.Infrastructure.Postgres.AuditLog;
 using AuthService.Infrastructure.Postgres.DataProtection;
 using AuthService.Infrastructure.Postgres.Events;
@@ -32,6 +33,7 @@ public static class DependencyInjectionExtensions
         services.AddScoped<IEventSubscriptionStore, EfEventSubscriptionStore>();
         services.AddScoped<IExternalEventStore, EfExternalEventStore>();
         services.AddScoped<IInvitationStore, EfInvitationStore>();
+        services.AddScoped<IAccountDeletionStore, EfAccountDeletionStore>();
         services.AddScoped<IServiceKeyStore, EfServiceKeyStore>();
         services.AddScoped<ILoginDeviceStore, EfLoginDeviceStore>();
         IDataProtectionBuilder dataProtection = services.AddDataProtection()

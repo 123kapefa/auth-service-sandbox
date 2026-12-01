@@ -1,4 +1,5 @@
 using AuthService.Core.Abstractions;
+using AuthService.Core.Features.AccountDeletion;
 using AuthService.Core.Features.Admin;
 using AuthService.Core.Features.Admin.Catalog;
 using AuthService.Core.Features.Admin.UseCases.AppAccess;
@@ -109,6 +110,12 @@ public static class Registration
         services.Configure<InvitationOptions>(configuration.GetSection(InvitationOptions.SECTION_NAME));
         services.AddScoped<InvitationsHandler>();
         services.AddScoped<InvitationAcceptance>();
+        services.Configure<AccountDeletionOptions>(configuration.GetSection(AccountDeletionOptions.SECTION_NAME));
+        services.AddScoped<LastAdminCheck>();
+        services.AddScoped<AccountDeletionAudit>();
+        services.AddScoped<AccountDeletionHandler>();
+        services.AddScoped<AccountDeletionProcessor>();
+        services.AddHostedService<AccountDeletionWorker>();
 
         return services;
     }

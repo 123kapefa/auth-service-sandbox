@@ -1,6 +1,7 @@
 using AuthService.Contracts.Admin;
 using AuthService.Core.Abstractions;
 using AuthService.Core.Authorization;
+using AuthService.Domain.AccountDeletion;
 using CSharpFunctionalExtensions;
 using Microsoft.Extensions.Options;
 using PlatformAuth;
@@ -13,6 +14,7 @@ public sealed class GetUserHandler(
     IIdentityAdmin identityAdmin,
     UserAppRoles userRoles,
     IProjectConsent projectConsent,
+    IAccountDeletionStore deletions,
     IOptions<JwtAuthenticationOptions> authentication)
 {
     public async Task<Result<UserDetailResponse, Error>> Handle(
@@ -51,6 +53,7 @@ public sealed class GetUserHandler(
         }
 
         UserConsentResponse? consent = await ConsentAsync(user.Value, cancellationToken);
+        AccountDeletionRequest? deletion = await deletions.FindPendingAsync(userId, cancellationToken);
 
         return new UserDetailResponse(
             user.Value.Id,
@@ -67,7 +70,8 @@ public sealed class GetUserHandler(
             credentials.Value.Contains(Credentials.PASSWORD, StringComparer.Ordinal),
             lastLogin.Value.Count > 0 ? lastLogin.Value[0].Time : null,
             credentials.Value.Intersect(Credentials.TwoFactor, StringComparer.Ordinal).Any(),
-            consent);
+            consent,
+            deletion?.ScheduledAt);
     }
 
     // Согласие из атрибутов пользователя; «не актуально» — версия не та, что сейчас у проекта (при включённом согласии).

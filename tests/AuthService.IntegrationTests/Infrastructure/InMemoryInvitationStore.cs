@@ -122,6 +122,21 @@ public sealed class InMemoryInvitationStore : IInvitationStore
         }
     }
 
+    public Task<IReadOnlyList<Guid>> EraseForPersonAsync(Guid userId, IReadOnlyCollection<string> addresses, CancellationToken cancellationToken)
+    {
+        lock (_lock)
+        {
+            Guid[] ids = [.. _items.Where(item => addresses.Contains(item.Address) || item.AcceptedBy == userId).Select(item => item.Id)];
+            _items.RemoveAll(item => ids.Contains(item.Id));
+            foreach (Invitation item in _items.Where(item => item.InvitedBy == userId))
+            {
+                Set(item, nameof(Invitation.InvitedByName), null);
+            }
+
+            return Task.FromResult<IReadOnlyList<Guid>>(ids);
+        }
+    }
+
     private Invitation? Find(Func<Invitation, bool> predicate)
     {
         lock (_lock)

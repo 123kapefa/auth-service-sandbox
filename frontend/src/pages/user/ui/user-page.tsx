@@ -112,6 +112,15 @@ export function UserPage() {
               "нет"
             )}
           </dd>
+          {user.deletionScheduledAt && (
+            <>
+              <dt className="text-muted-foreground">Удаление аккаунта</dt>
+              <dd>
+                <Badge variant="warning">запланировано</Badge>{" "}
+                {formatDateTime(user.deletionScheduledAt)} — человек сам запросил удаление
+              </dd>
+            </>
+          )}
           <dt className="text-muted-foreground">Статус</dt>
           <dd>
             {user.isRestricted ? (

@@ -33,6 +33,12 @@ public sealed partial class UserEvents(IEventSubscriptionStore store, TimeProvid
         }
     }
 
+    /// <summary>
+    /// Отпечаток события «пользователь удалён»: один на пользователя, и общий у всех, кто о нём узнаёт, — опроса журнала Keycloak и удаления аккаунта самим
+    /// человеком (15.3). Кто занял отпечаток первым, тот и ставит событие в очередь, остальные — нет: подписчик получает <c>user.deleted</c> один раз.
+    /// </summary>
+    public static string DeletedFingerprint(Guid userId) => $"deleted:{userId:N}";
+
     /// <summary>События по подпискам, которым подходит тип и приложение (null — аккаунт целиком). Сбой чтения подписок — исключение.</summary>
     public async Task<IReadOnlyList<OutboxEvent>> BuildAsync(
         string type, Guid userId, string? app, object data, DateTimeOffset occurredAt, CancellationToken cancellationToken)

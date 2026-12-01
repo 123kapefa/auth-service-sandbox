@@ -43,6 +43,21 @@ public sealed class InMemoryLoginDevices : ILoginDeviceStore
             .ToDictionary(device => device.SessionId, device => device.UserAgent, StringComparer.Ordinal));
     }
 
+    public Task<int> DeleteForUserAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        ThrowIfBroken();
+        int removed = 0;
+        foreach (LoginDevice device in _devices.Values.Where(found => found.UserId == userId))
+        {
+            if (_devices.TryRemove(device.SessionId, out _))
+            {
+                removed++;
+            }
+        }
+
+        return Task.FromResult(removed);
+    }
+
     private void ThrowIfBroken()
     {
         if (Broken)

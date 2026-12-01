@@ -13,4 +13,7 @@ public interface ILoginDeviceStore
         Guid userId,
         IReadOnlyCollection<string> sessionIds,
         CancellationToken cancellationToken);
+
+    /// <summary>Удалить все устройства сессий человека (удаление аккаунта, 15.3); возвращает, сколько удалено.</summary>
+    Task<int> DeleteForUserAsync(Guid userId, CancellationToken cancellationToken);
 }

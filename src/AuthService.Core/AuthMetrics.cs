@@ -43,8 +43,13 @@ public static class AuthMetrics
 
     private static readonly Counter<long> _rateLimited = _meter.CreateCounter<long>(
         "rate_limited",
-        description: "Запросы, отклонённые ограничением частоты (429): policy — login, refresh, invite (ссылки приглашений), services (по ключу сервиса), "
+        description: "Запросы, отклонённые ограничением частоты (429): policy — login, refresh, invite (ссылки приглашений), account_deletion (запрос и отмена удаления аккаунта), services (по ключу сервиса), "
             + "services_anonymous (без токена сервиса, по IP), data_export (выгрузка данных человека, 15.2 — по человеку).");
+
+    private static readonly Counter<long> _accountDeletions = _meter.CreateCounter<long>(
+        "account_deletions",
+        description: "Удаление аккаунта по запросу человека (15.3): requested — запрошено; cancelled — отменено до срока; completed — аккаунт удалён; "
+            + "blocked — удаление остановлено, человек последний админ приложения; error — не вышло (Keycloak или база), повторим на следующем круге.");
 
     private static readonly Counter<long> _catalogCache = _meter.CreateCounter<long>(
         "catalog_cache",
@@ -118,7 +123,7 @@ public static class AuthMetrics
             _backchannelLogouts.Add(0, Result(result));
         }
 
-        foreach (string policy in new[] { "login", "refresh", "invite", "services", "services_anonymous", "data_export" })
+        foreach (string policy in new[] { "login", "refresh", "invite", "services", "services_anonymous", "data_export", "account_deletion" })
         {
             _rateLimited.Add(0, new KeyValuePair<string, object?>("policy", policy));
         }
@@ -150,6 +155,11 @@ public static class AuthMetrics
             _invitations.Add(0, Result(result));
         }
 
+        foreach (string result in new[] { "requested", "cancelled", "completed", "blocked", "error" })
+        {
+            _accountDeletions.Add(0, Result(result));
+        }
+
         foreach (string result in new[] { "hit", "miss", "skipped", "invalidated" })
         {
             _catalogCache.Add(0, Result(result));
@@ -178,6 +188,8 @@ public static class AuthMetrics
 
     public static void KeycloakEventsPolled(string result, int count = 1) => _keycloakEventsPolled.Add(count, Result(result));
     public static void InvitationResult(string result) => _invitations.Add(1, Result(result));
+
+    public static void AccountDeletionResult(string result) => _accountDeletions.Add(1, Result(result));
 
     public static void AuditWriteFailed() => _auditWriteFailed.Add(1);
 

@@ -29,6 +29,7 @@ const user: UserDetail = {
   lastLoginAt: null,
   hasTwoFactor: false,
   consent: null,
+  deletionScheduledAt: null,
 };
 
 describe("блокировка", () => {

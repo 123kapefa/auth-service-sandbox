@@ -69,6 +69,9 @@ public sealed class AuthServiceWebFactory : WebApplicationFactory<Program>
     /// <summary>Приглашения сотрудников в памяти вместо Postgres.</summary>
     public InMemoryInvitationStore Invitations { get; } = new();
 
+    /// <summary>Запросы на удаление аккаунта в памяти вместо Postgres (15.3).</summary>
+    public InMemoryAccountDeletions AccountDeletions { get; } = new();
+
     /// <summary>Устройства сессий в памяти вместо Postgres.</summary>
     public InMemoryLoginDevices LoginDevices { get; } = new();
 
@@ -193,6 +196,8 @@ public sealed class AuthServiceWebFactory : WebApplicationFactory<Program>
         builder.UseSetting("RateLimiting:Enabled", "false");
         // Опрос событий Keycloak в обычных тестах выключен (база недоступна); его проверяют KeycloakEventsPollerTests, вызывая опрос напрямую.
         builder.UseSetting("Events:KeycloakPollSeconds", "0");
+        // Фоновое удаление аккаунтов в обычных тестах выключено (база недоступна); его проверяют AccountDeletionTests, вызывая круг напрямую.
+        builder.UseSetting("AccountDeletion:PollSeconds", "0");
         builder.ConfigureLogging(logging => logging.AddProvider(Logs));
         builder.ConfigureTestServices(services =>
         {
@@ -222,6 +227,8 @@ public sealed class AuthServiceWebFactory : WebApplicationFactory<Program>
             services.AddSingleton<IWebhookSender>(Webhooks);
             services.RemoveAll<IInvitationStore>();
             services.AddSingleton<IInvitationStore>(Invitations);
+            services.RemoveAll<IAccountDeletionStore>();
+            services.AddSingleton<IAccountDeletionStore>(AccountDeletions);
             services.RemoveAll<ILoginDeviceStore>();
             services.AddSingleton<ILoginDeviceStore>(LoginDevices);
             services.RemoveAll<IProjectBranding>();

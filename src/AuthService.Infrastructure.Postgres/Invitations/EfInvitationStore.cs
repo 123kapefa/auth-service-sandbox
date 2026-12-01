@@ -111,6 +111,27 @@ internal sealed class EfInvitationStore(AuthDbContext db) : IInvitationStore
         }
     }
 
+    public async Task<IReadOnlyList<Guid>> EraseForPersonAsync(Guid userId, IReadOnlyCollection<string> addresses, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(addresses);
+
+        string[] wanted = [.. addresses];
+        Guid[] ids = await db.Invitations.AsNoTracking()
+            .Where(invitation => wanted.Contains(invitation.Address) || invitation.AcceptedBy == userId)
+            .Select(invitation => invitation.Id)
+            .ToArrayAsync(cancellationToken);
+        if (ids.Length > 0)
+        {
+            await db.Invitations.Where(invitation => ids.Contains(invitation.Id)).ExecuteDeleteAsync(cancellationToken);
+        }
+
+        // Приглашения, которые создал он, остаются (они нужны приложению), но без его имени.
+        await db.Invitations
+            .Where(invitation => invitation.InvitedBy == userId)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(invitation => invitation.InvitedByName, (string?)null), cancellationToken);
+        return ids;
+    }
+
     private static bool IsUniqueViolation(Exception exception) =>
         exception is PostgresException { SqlState: UNIQUE_VIOLATION }
         || exception is DbUpdateException { InnerException: PostgresException { SqlState: UNIQUE_VIOLATION } };

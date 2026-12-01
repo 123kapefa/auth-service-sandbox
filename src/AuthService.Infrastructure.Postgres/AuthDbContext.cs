@@ -1,3 +1,4 @@
+using AuthService.Domain.AccountDeletion;
 using AuthService.Domain.AuditLog;
 using AuthService.Domain.Events;
 using AuthService.Domain.Invitations;
@@ -32,6 +33,9 @@ public sealed class AuthDbContext(DbContextOptions<AuthDbContext> options) : DbC
     public DbSet<ExternalEventCursor> ExternalEventCursors => Set<ExternalEventCursor>();
     /// <summary>Приглашения сотрудников (14.7): хеш токена ссылки, роли приложения, адрес, срок и состояние.</summary>
     public DbSet<Invitation> Invitations => Set<Invitation>();
+
+    /// <summary>Запросы людей на удаление своего аккаунта (15.3): без телефона и почты, только id и даты.</summary>
+    public DbSet<AccountDeletionRequest> AccountDeletionRequests => Set<AccountDeletionRequest>();
 
     public DbSet<ServiceKey> ServiceKeys => Set<ServiceKey>();
 

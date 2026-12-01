@@ -30,4 +30,7 @@ internal sealed class EfLoginDeviceStore(AuthDbContext db) : ILoginDeviceStore
             .AsNoTracking()
             .Where(found => found.UserId == userId && sessionIds.Contains(found.SessionId))
             .ToDictionaryAsync(found => found.SessionId, found => found.UserAgent, StringComparer.Ordinal, cancellationToken);
+
+    public async Task<int> DeleteForUserAsync(Guid userId, CancellationToken cancellationToken) =>
+        await db.LoginDevices.Where(found => found.UserId == userId).ExecuteDeleteAsync(cancellationToken);
 }
