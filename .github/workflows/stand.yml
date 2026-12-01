@@ -64,6 +64,13 @@ jobs:
       - name: check-service-keys
         if: ${{ !cancelled() && steps.up.outcome == 'success' }}
         run: scripts/keycloak/check-service-keys.sh 2>&1 | tee -a stand-logs/check-service-keys.log
+      # События (приёмник вебхуков на раннере, сервис ходит к нему по host.docker.internal) и приглашения сотрудников.
+      - name: check-events
+        if: ${{ !cancelled() && steps.up.outcome == 'success' }}
+        run: scripts/keycloak/check-events.sh 2>&1 | tee -a stand-logs/check-events.log
+      - name: check-invitations
+        if: ${{ !cancelled() && steps.up.outcome == 'success' }}
+        run: scripts/keycloak/check-invitations.sh 2>&1 | tee -a stand-logs/check-invitations.log
       - name: check-realm-migrations
         if: ${{ !cancelled() && steps.up.outcome == 'success' }}
         run: scripts/keycloak/check-realm-migrations.sh 2>&1 | tee -a stand-logs/check-realm-migrations.log
