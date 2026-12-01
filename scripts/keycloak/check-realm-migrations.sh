@@ -73,7 +73,7 @@ for action in platform-update-phone platform-passkey-offer; do
 done
 kc_put PUT "/clients/$BFF_ID" "$(kc_get "/clients/$BFF_ID" 'json.dumps({**r, "baseUrl": ""})')" > /dev/null
 kc_put DELETE "/clients/$API_ID/roles/admin/composites" \
-  "[$(kc_get "/clients/$API_ID/roles/branding.manage" 'json.dumps(r)'), $(kc_get "/clients/$API_ID/roles/sign-in.manage" 'json.dumps(r)')]" > /dev/null
+  "[$(kc_get "/clients/$API_ID/roles/branding.manage" 'json.dumps(r)'), $(kc_get "/clients/$API_ID/roles/sign-in.manage" 'json.dumps(r)'), $(kc_get "/clients/$API_ID/roles/invitations.manage" 'json.dumps(r)')]" > /dev/null
 kc_put DELETE /roles/manage-branding "" > /dev/null
 kc_put DELETE /roles/manage-sign-in "" > /dev/null
 CSP_OLD=$(kc_get "" 'r["browserSecurityHeaders"]["contentSecurityPolicy"].replace(" '"$CAPTCHA"'", "")')

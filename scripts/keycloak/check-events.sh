@@ -112,6 +112,9 @@ api "$ADMIN" PUT "/auth/admin/apps/sandbox-api/users/$ID_CUSTOMER/roles" '{"role
 check "роли изменились → user.roles_changed (выдано manager)" \
   "$(wait_event 40 'any(x["type"]=="user.roles_changed" and "manager" in x["body"]["data"]["granted"] for x in accepted)' && echo да)" да
 api "$ADMIN" PUT "/auth/admin/apps/sandbox-api/users/$ID_CUSTOMER/roles" '{"roles":[]}' > /dev/null
+# Снятие роли тоже даёт событие: ждём его доставки, иначе сбои из шага 3 достанутся ему, а не проверяемому событию.
+check "снятие ролей → второе user.roles_changed" \
+  "$(wait_event 40 'sum(1 for x in accepted if x["type"]=="user.roles_changed") >= 2' && echo да)" да
 
 echo "3. Повтор после сбоя получателя"
 BEFORE=$(ev 'len(accepted)')
