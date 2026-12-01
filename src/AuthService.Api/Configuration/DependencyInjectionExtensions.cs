@@ -16,6 +16,7 @@ public static class DependencyInjectionExtensions
         services.AddCore(configuration);
         services.AddInfrastructurePostgres(configuration);
         services.AddAuthServiceHealthChecks();
+        services.AddAuthServiceOpenApi();
         services.AddAuthServiceMetrics(configuration);
         services.AddAuthServiceTelemetry(configuration);
         services.AddInviteTokenMask();
