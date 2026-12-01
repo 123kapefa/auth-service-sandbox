@@ -48,7 +48,8 @@ public sealed record LoginEventsRequest(Guid? UserId, int? Page, int? PageSize);
 
 public sealed record LoginEventsResponse(IReadOnlyList<LoginEventResponse> Items, int Page, int PageSize, bool HasMore);
 
-/// <summary>Вход, ошибка входа или выход.</summary>
+/// <summary>Вход, ошибка входа, выход или согласие на обработку данных (тип CUSTOM_REQUIRED_ACTION).</summary>
+/// <param name="Description">Подпись события, если у него есть особый смысл: «Согласие на обработку данных (версия …)», «Отказ от согласия».</param>
 public sealed record LoginEventResponse(
     DateTimeOffset Time,
     string Type,
@@ -56,4 +57,5 @@ public sealed record LoginEventResponse(
     string? Username,
     string? IpAddress,
     string? ClientId,
-    string? Error);
+    string? Error,
+    string? Description = null);

@@ -57,6 +57,15 @@ export type KcContextExtensionPerPage = {
     loginKinds?: string;
   };
   "platform-code-login.ftl": CodeScreen;
+  /** Согласие на обработку персональных данных (действие platform-consent, 15.1). */
+  "platform-consent.ftl": {
+    /** https-ссылка на документ; открывается в новой вкладке. */
+    consentUrl: string;
+    /** Краткий текст проекта над кнопками (может быть пустым). */
+    consentText?: string;
+    /** Версия документа, с которой соглашаются. */
+    consentVersion: string;
+  };
   /** Регистрация ключа доступа; platformPasskeyOffer "true" — это предложение после входа по коду (10.6). */
   "webauthn-register.ftl": PasskeyOffer;
   "webauthn-error.ftl": PasskeyOffer;

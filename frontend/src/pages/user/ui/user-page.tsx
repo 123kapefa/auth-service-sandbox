@@ -15,6 +15,21 @@ import { AppAccessSection, AppRolesSection, SessionsSection } from "./user-secti
  * блокировка и доступ — users.block, роли — users.roles.manage в приложении, «выйти везде» — users.sessions.manage,
  * пароль и 2FA, «вернуть способы входа по умолчанию» — users.credentials.manage.
  */
+/** Способ входа, при котором дали согласие (значение пишет плагин входа). */
+function consentChannelLabel(channel: string): string {
+  const labels: Record<string, string> = {
+    "phone-code": "код на телефон",
+    "email-code": "код на почту",
+    password: "пароль",
+    passkey: "ключ доступа",
+    session: "уже открытая сессия",
+  };
+  if (channel.startsWith("external:")) {
+    return `внешний вход (${channel.slice("external:".length)})`;
+  }
+  return labels[channel] ?? channel;
+}
+
 export function UserPage() {
   const { userId = "" } = useParams();
   const { data: session } = useSuspenseQuery(adminSessionQueries.me());
@@ -83,6 +98,19 @@ export function UserPage() {
           <dt className="text-muted-foreground">Пароль · 2FA</dt>
           <dd>
             {user.hasPassword ? "задан" : "нет"} · {user.hasTwoFactor ? "включена" : "нет"}
+          </dd>
+          <dt className="text-muted-foreground">Согласие на данные</dt>
+          <dd>
+            {user.consent ? (
+              <>
+                версия {user.consent.version}
+                {user.consent.at && ` · ${formatDateTime(user.consent.at)}`}
+                {user.consent.channel && ` · ${consentChannelLabel(user.consent.channel)}`}{" "}
+                {user.consent.outdated && <Badge variant="warning">не актуально</Badge>}
+              </>
+            ) : (
+              "нет"
+            )}
           </dd>
           <dt className="text-muted-foreground">Статус</dt>
           <dd>

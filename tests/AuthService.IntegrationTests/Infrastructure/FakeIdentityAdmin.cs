@@ -147,6 +147,16 @@ public sealed class FakeIdentityAdmin : IIdentityAdmin
         };
     }
 
+    /// <summary>Человек согласился на обработку данных (атрибуты platform.consent.* пишет плагин).</summary>
+    public void SetConsent(TestUser user, string version, DateTimeOffset at, string channel)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+        _accounts[user.Id] = _accounts[user.Id] with
+        {
+            User = _accounts[user.Id].User with { ConsentVersion = version, ConsentAt = at, ConsentChannel = channel },
+        };
+    }
+
     public void Reset()
     {
         _accounts.Clear();

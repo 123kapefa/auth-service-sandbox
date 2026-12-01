@@ -609,3 +609,30 @@ describe("предложение ключа доступа", () => {
     expect(screen.queryByText(/Не получилось добавить ключ/)).not.toBeInTheDocument();
   });
 });
+
+describe("согласие на обработку данных", () => {
+  const page = (overrides: Record<string, unknown> = {}) => (
+    <KcPage kcContext={getKcContextMock({ pageId: "platform-consent.ftl", overrides })} />
+  );
+
+  it("текст проекта, ссылка в новой вкладке, «Согласен» и «Не согласен»", async () => {
+    render(page({ consentText: "Мы обрабатываем данные для входа." }));
+
+    expect(await screen.findByText("Согласие на обработку данных")).toBeInTheDocument();
+    expect(screen.getByText("Мы обрабатываем данные для входа.")).toBeInTheDocument();
+    const link = screen.getByRole("link", { name: "Документ об обработке персональных данных" });
+    expect(link).toHaveAttribute("href", "https://example.com/privacy");
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link.getAttribute("rel")).toContain("noopener");
+    expect(screen.getByRole("button", { name: "Согласен" })).toHaveAttribute("name", "accept");
+    expect(screen.getByRole("button", { name: "Не согласен" })).toHaveAttribute("name", "decline");
+  });
+
+  it("без текста проекта — только вводная строка; ссылка не https — не рисуется", async () => {
+    render(page({ consentUrl: "javascript:alert(1)" }));
+
+    expect(await screen.findByText("Согласие на обработку данных")).toBeInTheDocument();
+    expect(screen.queryByText("Мы обрабатываем данные для входа.")).not.toBeInTheDocument();
+    expect(document.getElementById("platform-consent-link")).toBeNull();
+  });
+});

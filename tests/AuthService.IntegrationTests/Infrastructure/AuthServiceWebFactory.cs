@@ -81,6 +81,9 @@ public sealed class AuthServiceWebFactory : WebApplicationFactory<Program>
     /// <summary>Способы входа проекта в памяти вместо плагина Keycloak.</summary>
     public FakeProjectSignIn SignIn { get; } = new();
 
+    /// <summary>Настройки согласия на обработку данных в памяти вместо плагина Keycloak.</summary>
+    public FakeProjectConsent Consent { get; } = new();
+
     /// <summary>Уведомления человеку в памяти вместо плагина Keycloak.</summary>
     public FakeAccountNotices Notices { get; } = new();
 
@@ -227,6 +230,8 @@ public sealed class AuthServiceWebFactory : WebApplicationFactory<Program>
             services.AddSingleton<IProjectCodes>(Codes);
             services.RemoveAll<IProjectSignIn>();
             services.AddSingleton<IProjectSignIn>(SignIn);
+            services.RemoveAll<IProjectConsent>();
+            services.AddSingleton<IProjectConsent>(Consent);
             services.RemoveAll<IAccountNotices>();
             services.AddSingleton<IAccountNotices>(Notices);
             // Ключи шифрования — в памяти: база в тестах недоступна.

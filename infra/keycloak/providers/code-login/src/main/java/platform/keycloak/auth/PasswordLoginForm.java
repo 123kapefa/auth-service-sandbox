@@ -105,6 +105,12 @@ public final class PasswordLoginForm extends UsernamePasswordForm {
             identify(context, formData);
             return;
         }
+        // Способ входа для записи согласия (ConsentChannel): ключ доступа или пароль; не вышло — заметку перезапишет следующая попытка.
+        if (formData.containsKey(WebAuthnConstants.AUTHENTICATOR_DATA)) {
+            context.getAuthenticationSession().setAuthNote(ConsentChannel.NOTE, ConsentChannel.PASSKEY);
+        } else if (formData.containsKey(CredentialRepresentation.PASSWORD)) {
+            context.getAuthenticationSession().setAuthNote(ConsentChannel.NOTE, ConsentChannel.PASSWORD);
+        }
         super.action(context);
     }
 

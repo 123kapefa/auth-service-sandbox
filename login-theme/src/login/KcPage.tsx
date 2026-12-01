@@ -9,6 +9,7 @@ import Template from "./Template";
 
 const UserProfileFormFields = lazy(() => import("keycloakify/login/UserProfileFormFields"));
 const CodeLogin = lazy(() => import("./pages/CodeLogin"));
+const Consent = lazy(() => import("./pages/Consent"));
 const Login = lazy(() => import("./pages/Login"));
 const LoginResetPassword = lazy(() => import("./pages/LoginResetPassword"));
 const PasskeyRegister = lazy(() => import("./pages/PasskeyRegister"));
@@ -56,6 +57,16 @@ export default function KcPage({ kcContext }: { kcContext: KcContext }) {
           case "platform-code-login.ftl":
             return (
               <CodeLogin
+                kcContext={kcContext}
+                i18n={i18n}
+                classes={pageClasses}
+                Template={Template}
+                doUseDefaultCss={false}
+              />
+            );
+          case "platform-consent.ftl":
+            return (
+              <Consent
                 kcContext={kcContext}
                 i18n={i18n}
                 classes={pageClasses}

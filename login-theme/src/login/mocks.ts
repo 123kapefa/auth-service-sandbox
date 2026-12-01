@@ -11,6 +11,10 @@ export const { getKcContextMock } = createGetKcContextMock({
   kcContextExtensionPerPage: {
     "login.ftl": {} as { loginStep?: "login" | "password" | "methods"; loginKinds?: string },
     "platform-update-phone.ftl": { phoneStep: "phone" as "phone" | "code" },
+    "platform-consent.ftl": {
+      consentUrl: "https://example.com/privacy",
+      consentVersion: "2026-12-01",
+    } as { consentUrl: string; consentText?: string; consentVersion: string },
     "webauthn-register.ftl": {} as { platformPasskeyOffer?: string },
     "webauthn-error.ftl": {} as { platformPasskeyOffer?: string },
     "platform-code-login.ftl": {

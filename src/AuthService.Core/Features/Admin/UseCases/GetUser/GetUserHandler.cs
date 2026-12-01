@@ -9,7 +9,11 @@ using SharedKernel;
 namespace AuthService.Core.Features.Admin.UseCases.GetUser;
 
 /// <summary>Карточка пользователя. Нет такого — 404; менеджер и сотрудник — 403, как в боевом сервисе.</summary>
-public sealed class GetUserHandler(IIdentityAdmin identityAdmin, UserAppRoles userRoles, IOptions<JwtAuthenticationOptions> authentication)
+public sealed class GetUserHandler(
+    IIdentityAdmin identityAdmin,
+    UserAppRoles userRoles,
+    IProjectConsent projectConsent,
+    IOptions<JwtAuthenticationOptions> authentication)
 {
     public async Task<Result<UserDetailResponse, Error>> Handle(
         Guid userId,
@@ -46,6 +50,8 @@ public sealed class GetUserHandler(IIdentityAdmin identityAdmin, UserAppRoles us
             return lastLogin.Error;
         }
 
+        UserConsentResponse? consent = await ConsentAsync(user.Value, cancellationToken);
+
         return new UserDetailResponse(
             user.Value.Id,
             user.Value.Username,
@@ -60,6 +66,23 @@ public sealed class GetUserHandler(IIdentityAdmin identityAdmin, UserAppRoles us
             user.Value.RestrictedAt,
             credentials.Value.Contains(Credentials.PASSWORD, StringComparer.Ordinal),
             lastLogin.Value.Count > 0 ? lastLogin.Value[0].Time : null,
-            credentials.Value.Intersect(Credentials.TwoFactor, StringComparer.Ordinal).Any());
+            credentials.Value.Intersect(Credentials.TwoFactor, StringComparer.Ordinal).Any(),
+            consent);
+    }
+
+    // Согласие из атрибутов пользователя; «не актуально» — версия не та, что сейчас у проекта (при включённом согласии).
+    // Нет плагина или доступа к настройкам — карточка всё равно открывается, признак не ставим.
+    private async Task<UserConsentResponse?> ConsentAsync(IdentityUser user, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(user.ConsentVersion))
+        {
+            return null;
+        }
+
+        Result<ProjectConsentSettings, Error> current = await projectConsent.GetAsync(cancellationToken);
+        bool outdated = current.IsSuccess
+            && current.Value.Enabled
+            && !string.Equals(current.Value.Version, user.ConsentVersion, StringComparison.Ordinal);
+        return new UserConsentResponse(user.ConsentVersion, user.ConsentAt, user.ConsentChannel, outdated);
     }
 }
