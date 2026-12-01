@@ -99,6 +99,12 @@ const { useI18n, ofTypeI18n: _ofTypeI18n } = i18nBuilder
       platformLoginEmailOff: "Вход по почте в проекте выключен. Войдите по номеру телефона.",
       platformPasswordOff: "Вход по паролю в проекте выключен. Войдите по коду или ключом доступа.",
       platformPhoneChangeOff: "Вход по телефону в проекте выключен — номер не поменять.",
+      platformConsentTitle: "Согласие на обработку данных",
+      platformConsentIntro: "Чтобы продолжить, подтвердите, что вы согласны на обработку ваших персональных данных.",
+      platformConsentDocument: "Документ об обработке персональных данных",
+      platformConsentAgree: "Согласен",
+      platformConsentDecline: "Не согласен",
+      platformConsentDeclineHint: "Без согласия войти нельзя: вы вернётесь в приложение.",
       platformPasskeyAddTitle: "Ключ доступа",
       platformPasskeyAddText:
         "Входите по Face ID, отпечатку или PIN этого устройства — без пароля и кода. Ключ хранится на устройстве, и его нельзя украсть вместе с номером.",
@@ -300,6 +306,12 @@ const { useI18n, ofTypeI18n: _ofTypeI18n } = i18nBuilder
         "Signing in with a password is turned off in this project. Use a code or a passkey.",
       platformPhoneChangeOff:
         "Signing in by phone is turned off in this project, so the number can't be changed.",
+      platformConsentTitle: "Consent to data processing",
+      platformConsentIntro: "To continue, confirm that you agree to the processing of your personal data.",
+      platformConsentDocument: "Personal data processing document",
+      platformConsentAgree: "I agree",
+      platformConsentDecline: "I don't agree",
+      platformConsentDeclineHint: "You can't sign in without consent: you will go back to the app.",
       platformPasskeyAddTitle: "Passkey",
       platformPasskeyAddText:
         "Sign in with Face ID, a fingerprint or this device's PIN, without a password or code. The passkey stays on your device and can't be stolen along with your number.",

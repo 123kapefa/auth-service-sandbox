@@ -1,2 +1,3 @@
 platform.keycloak.auth.UpdatePhoneActionFactory
 platform.keycloak.auth.PasskeyOfferActionFactory
+platform.keycloak.auth.ConsentActionFactory

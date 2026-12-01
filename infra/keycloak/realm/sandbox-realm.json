@@ -3,7 +3,7 @@
   "enabled": true,
   "displayName": "Auth Sandbox",
   "attributes": {
-    "platform.realmVersion": "5"
+    "platform.realmVersion": "6"
   },
   "sslRequired": "none",
   "registrationAllowed": false,
@@ -538,6 +538,15 @@
       "enabled": true,
       "defaultAction": false,
       "priority": 150,
+      "config": {}
+    },
+    {
+      "alias": "platform-consent",
+      "name": "Sandbox: согласие на обработку персональных данных",
+      "providerId": "platform-consent",
+      "enabled": true,
+      "defaultAction": false,
+      "priority": 160,
       "config": {}
     },
     {
