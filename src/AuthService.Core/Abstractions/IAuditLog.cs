@@ -14,6 +14,13 @@ public interface IAuditLog
 
     /// <summary>Записи по фильтру, новые сверху; на одну больше pageSize не берётся — вместо счётчика hasMore.</summary>
     Task<AuditPage> SearchAsync(AuditQuery query, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Обезличить записи об удалённом человеке (15.3): записи остаются, но в них больше нет его телефона, почты и имени — у записей о нём и об объектах
+    /// <paramref name="relatedObjectIds"/> (его приглашения) стирается имя объекта, у его действий — имя исполнителя, а подробности записей, где лежали
+    /// телефон или почта (смена номера, сброс пароля), заменяются пустыми. Единственное место, где запись журнала меняется после добавления.
+    /// </summary>
+    Task EraseUserAsync(Guid userId, IReadOnlyCollection<Guid> relatedObjectIds, CancellationToken cancellationToken);
 }
 
 /// <summary>Фильтр журнала: все поля необязательны; page — с 1; App — только записи этого приложения.</summary>

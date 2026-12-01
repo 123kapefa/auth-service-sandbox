@@ -6,7 +6,7 @@ namespace AuthService.Core;
 /// Метрики сервиса входа (встроенные <see cref="Meter"/> .NET; в Prometheus их отдаёт порт метрик сервиса). Имена в Prometheus:
 /// <c>auth_logins_started_total</c>, <c>auth_logins_total{result}</c>, <c>auth_refreshes_total{result}</c>,
 /// <c>auth_logouts_total{result}</c>, <c>auth_backchannel_logouts_total{result}</c>, <c>auth_keycloak_requests_total{target,outcome}</c>,
-/// <c>auth_keycloak_request_duration_seconds{target}</c>, <c>auth_rate_limited_total{policy}</c>, <c>auth_catalog_cache_total{result}</c>, <c>auth_outbox_messages_total{result}</c>, <c>auth_invitations_total{result}</c>, <c>auth_audit_write_failed_total</c>, <c>auth_webhook_deliveries_total{result}</c>, <c>auth_events_not_queued_total</c>, <c>auth_keycloak_events_polled_total{result}</c>. В метках — только короткие перечисления
+/// <c>auth_keycloak_request_duration_seconds{target}</c>, <c>auth_rate_limited_total{policy}</c>, <c>auth_catalog_cache_total{result}</c>, <c>auth_outbox_messages_total{result}</c>, <c>auth_invitations_total{result}</c>, <c>auth_audit_write_failed_total</c>, <c>auth_webhook_deliveries_total{result}</c>, <c>auth_events_not_queued_total</c>, <c>auth_keycloak_events_polled_total{result}</c>, <c>auth_account_deletions_total{result}</c>. В метках — только короткие перечисления
 /// исхода: ни адресов, ни кодов, ни идентификаторов людей и сессий. Проверка токенов и отзыв — <c>PlatformAuthMetrics</c>
 /// (пакет Platform.Authentication), ответы Keycloak — здесь же (<see cref="KeycloakRequested"/>).
 /// </summary>
@@ -43,8 +43,13 @@ public static class AuthMetrics
 
     private static readonly Counter<long> _rateLimited = _meter.CreateCounter<long>(
         "rate_limited",
-        description: "Запросы, отклонённые ограничением частоты (429): policy — login, refresh, invite (ссылки приглашений), services (по ключу сервиса), "
+        description: "Запросы, отклонённые ограничением частоты (429): policy — login, refresh, invite (ссылки приглашений), account_deletion (запрос и отмена удаления аккаунта), services (по ключу сервиса), "
             + "services_anonymous (без токена сервиса, по IP).");
+
+    private static readonly Counter<long> _accountDeletions = _meter.CreateCounter<long>(
+        "account_deletions",
+        description: "Удаление аккаунта по запросу человека (15.3): requested — запрошено; cancelled — отменено до срока; completed — аккаунт удалён; "
+            + "blocked — удаление остановлено, человек последний админ приложения; error — не вышло (Keycloak или база), повторим на следующем круге.");
 
     private static readonly Counter<long> _catalogCache = _meter.CreateCounter<long>(
         "catalog_cache",
@@ -114,7 +119,7 @@ public static class AuthMetrics
             _backchannelLogouts.Add(0, Result(result));
         }
 
-        foreach (string policy in new[] { "login", "refresh", "invite", "services", "services_anonymous" })
+        foreach (string policy in new[] { "login", "refresh", "invite", "services", "services_anonymous", "account_deletion" })
         {
             _rateLimited.Add(0, new KeyValuePair<string, object?>("policy", policy));
         }
@@ -139,6 +144,11 @@ public static class AuthMetrics
         foreach (string result in new[] { "created", "accepted", "expired", "revoked" })
         {
             _invitations.Add(0, Result(result));
+        }
+
+        foreach (string result in new[] { "requested", "cancelled", "completed", "blocked", "error" })
+        {
+            _accountDeletions.Add(0, Result(result));
         }
 
         foreach (string result in new[] { "hit", "miss", "skipped", "invalidated" })
@@ -167,6 +177,8 @@ public static class AuthMetrics
 
     public static void KeycloakEventsPolled(string result, int count = 1) => _keycloakEventsPolled.Add(count, Result(result));
     public static void InvitationResult(string result) => _invitations.Add(1, Result(result));
+
+    public static void AccountDeletionResult(string result) => _accountDeletions.Add(1, Result(result));
 
     public static void AuditWriteFailed() => _auditWriteFailed.Add(1);
 

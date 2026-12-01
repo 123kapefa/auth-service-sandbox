@@ -74,6 +74,9 @@ jobs:
       - name: check-consent
         if: ${{ !cancelled() && steps.up.outcome == 'success' }}
         run: scripts/keycloak/check-consent.sh 2>&1 | tee -a stand-logs/check-consent.log
+      - name: check-account-deletion
+        if: ${{ !cancelled() && steps.up.outcome == 'success' }}
+        run: scripts/keycloak/check-account-deletion.sh 2>&1 | tee -a stand-logs/check-account-deletion.log
       - name: check-realm-migrations
         if: ${{ !cancelled() && steps.up.outcome == 'success' }}
         run: scripts/keycloak/check-realm-migrations.sh 2>&1 | tee -a stand-logs/check-realm-migrations.log

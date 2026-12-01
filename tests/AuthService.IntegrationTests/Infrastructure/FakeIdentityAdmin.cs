@@ -168,6 +168,8 @@ public sealed class FakeIdentityAdmin : IIdentityAdmin
         SeedAppRoles();
         AttributeChanges.Clear();
         Logouts.Clear();
+        DeletedUsers.Clear();
+        DeleteUnavailable = false;
         DeletedSessions.Clear();
         LoginEvents.Clear();
         AdminEvents.Clear();
@@ -571,6 +573,28 @@ public sealed class FakeIdentityAdmin : IIdentityAdmin
     {
         DeletedSessions.Add(sessionId);
         _sessions.TryRemove(sessionId, out _);
+        return Task.FromResult(UnitResult.Success<Error>());
+    }
+
+    /// <summary>Каких пользователей сервис удалил (удаление аккаунта, 15.3).</summary>
+    public Collection<Guid> DeletedUsers { get; } = [];
+
+    /// <summary>Удаление пользователя «падает» (Keycloak недоступен).</summary>
+    public bool DeleteUnavailable { get; set; }
+
+    public Task<UnitResult<Error>> DeleteUserAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        if (DeleteUnavailable)
+        {
+            return Task.FromResult(UnitResult.Failure(IdentityProviderErrors.Unavailable()));
+        }
+
+        if (!_accounts.TryRemove(userId, out _))
+        {
+            return Task.FromResult(UnitResult.Failure(IdentityProviderErrors.UserNotFound()));
+        }
+
+        DeletedUsers.Add(userId);
         return Task.FromResult(UnitResult.Success<Error>());
     }
 

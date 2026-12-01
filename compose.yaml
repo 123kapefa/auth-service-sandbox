@@ -79,6 +79,7 @@ services:
       RateLimiting__Login__PermitLimit: ${AUTH_RATE_LIMIT_LOGIN:-100000}
       RateLimiting__Refresh__PermitLimit: ${AUTH_RATE_LIMIT_REFRESH:-100000}
       RateLimiting__Invite__PermitLimit: ${AUTH_RATE_LIMIT_INVITE:-100000}
+      RateLimiting__AccountDeletion__PermitLimit: ${AUTH_RATE_LIMIT_ACCOUNT_DELETION:-100000}
       RateLimiting__Services__PermitLimit: ${AUTH_RATE_LIMIT_SERVICES:-100000}
       RateLimiting__ServicesAnonymous__PermitLimit: ${AUTH_RATE_LIMIT_SERVICES_ANONYMOUS:-100000}
       # События для подписчиков (14.2). В бою вебхуки — только https и только публичные адреса (по умолчанию). Стенд проверяет доставку на приёмник
@@ -86,6 +87,9 @@ services:
       Events__AllowHttp: ${AUTH_EVENTS_ALLOW_HTTP:-true}
       Events__AllowPrivateAddresses: ${AUTH_EVENTS_ALLOW_PRIVATE:-true}
       Events__KeycloakPollSeconds: ${AUTH_EVENTS_POLL_SECONDS:-5}
+      # Удаление аккаунта по запросу человека (15.3): срок ожидания по умолчанию 14 дней; фоновый обработчик ищет запросы с вышедшим сроком раз в 5 с
+      # (scripts/keycloak/check-account-deletion.sh сдвигает срок в базе и ждёт удаления).
+      AccountDeletion__PollSeconds: ${AUTH_ACCOUNT_DELETION_POLL_SECONDS:-5}
     depends_on:
       postgres:
         condition: service_healthy

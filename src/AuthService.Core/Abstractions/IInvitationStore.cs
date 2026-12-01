@@ -39,4 +39,10 @@ public interface IInvitationStore
     /// false — приглашение принято, отозвано, либо на этот адрес уже есть другое ожидающее.
     /// </summary>
     Task<bool> TryRenewAsync(Guid id, string tokenHash, DateTimeOffset expiresAt, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Удаление аккаунта человека (15.3): удалить приглашения на его адреса (<paramref name="addresses"/> в приведённом виде) и принятые им,
+    /// а у приглашений, которые создал он, стереть имя пригласившего. Возвращает id удалённых приглашений — по ним обезличивается журнал.
+    /// </summary>
+    Task<IReadOnlyList<Guid>> EraseForPersonAsync(Guid userId, IReadOnlyCollection<string> addresses, CancellationToken cancellationToken);
 }

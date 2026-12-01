@@ -41,6 +41,32 @@ public sealed class InMemoryAuditLog : IAuditLog
         return Task.CompletedTask;
     }
 
+    public Task EraseUserAsync(Guid userId, IReadOnlyCollection<Guid> relatedObjectIds, CancellationToken cancellationToken)
+    {
+        foreach (AuditEntry entry in _entries)
+        {
+            if (entry.ObjectId == userId && AuditActions.WithPersonalDetails.Contains(entry.Action))
+            {
+                Set(entry, nameof(AuditEntry.Changes), "{}");
+            }
+
+            if (entry.ObjectId == userId || relatedObjectIds.Contains(entry.ObjectId))
+            {
+                Set(entry, nameof(AuditEntry.ObjectName), null);
+            }
+
+            if (entry.ActorId == userId)
+            {
+                Set(entry, nameof(AuditEntry.ActorName), null);
+            }
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private static void Set(AuditEntry entry, string property, object? value) =>
+        typeof(AuditEntry).GetProperty(property)!.GetSetMethod(nonPublic: true)!.Invoke(entry, [value]);
+
     public Task<AuditPage> SearchAsync(AuditQuery query, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(query);

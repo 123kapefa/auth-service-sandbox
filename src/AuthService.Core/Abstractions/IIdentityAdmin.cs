@@ -162,6 +162,12 @@ public interface IIdentityAdmin
 
     /// <summary>Завершить все сессии пользователя: refresh-токены и SSO больше не работают.</summary>
     Task<UnitResult<Error>> LogoutUserAsync(Guid userId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Удалить пользователя совсем (удаление аккаунта по запросу человека, 15.3): вместе с учётными данными, сессиями, атрибутами (в том числе согласием)
+    /// и ролями. Нет такого пользователя — NotFound (повтор после сбоя).
+    /// </summary>
+    Task<UnitResult<Error>> DeleteUserAsync(Guid userId, CancellationToken cancellationToken);
 }
 
 /// <summary>Что поменять у пользователя.</summary>

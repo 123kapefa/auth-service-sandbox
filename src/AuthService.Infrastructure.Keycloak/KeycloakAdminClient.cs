@@ -754,6 +754,9 @@ internal sealed partial class KeycloakAdminClient(
     public Task<UnitResult<Error>> LogoutUserAsync(Guid userId, CancellationToken cancellationToken) =>
         SendExpectingSuccessAsync(HttpMethod.Post, $"users/{userId}/logout", cancellationToken);
 
+    public Task<UnitResult<Error>> DeleteUserAsync(Guid userId, CancellationToken cancellationToken) =>
+        SendExpectingSuccessAsync(HttpMethod.Delete, $"users/{userId}", cancellationToken);
+
     private async Task<UnitResult<Error>> SendExpectingSuccessAsync(
         HttpMethod method,
         string path,
