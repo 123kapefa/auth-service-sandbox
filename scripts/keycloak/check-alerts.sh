@@ -290,7 +290,13 @@ set_limits cooldowns=1 captcha-after=1
 IP="$IP_BASE.200.200"
 n=$(( (RANDOM * 32768 + RANDOM) % 10000000 ))
 CJ="$WORK/captcha"; : > "$CJ"
-code_start "$CJ" "+7998$(printf '%07d' "$n")" > /dev/null
+# Сразу после возврата Redis (шаг 3.8) сервис и Keycloak ещё приходят в себя: страница входа может не отдаться. Ждём, пока форма появится (до 60 с).
+for _ in $(seq 30); do
+  : > "$CJ"
+  code_start "$CJ" "+7998$(printf '%07d' "$n")" > /dev/null 2>&1
+  [ -n "$(form_action "$WORK/page.html" 2> /dev/null)" ] && break
+  sleep 2
+done
 sleep 1.2
 for attempt in 1 2 3; do
   # С токеном капчи: проверка уходит в SmartCaptcha, а её адрес не существует — «недоступна»; код всё равно уходит (captcha-on-outage=pass).
