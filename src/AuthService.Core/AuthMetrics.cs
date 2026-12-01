@@ -6,7 +6,7 @@ namespace AuthService.Core;
 /// Метрики сервиса входа (встроенные <see cref="Meter"/> .NET; в Prometheus их отдаёт порт метрик сервиса). Имена в Prometheus:
 /// <c>auth_logins_started_total</c>, <c>auth_logins_total{result}</c>, <c>auth_refreshes_total{result}</c>,
 /// <c>auth_logouts_total{result}</c>, <c>auth_backchannel_logouts_total{result}</c>, <c>auth_keycloak_requests_total{target,outcome}</c>,
-/// <c>auth_keycloak_request_duration_seconds{target}</c>, <c>auth_rate_limited_total{policy}</c>, <c>auth_catalog_cache_total{result}</c>, <c>auth_outbox_messages_total{result}</c>, <c>auth_invitations_total{result}</c>, <c>auth_audit_write_failed_total</c>, <c>auth_webhook_deliveries_total{result}</c>, <c>auth_events_not_queued_total</c>, <c>auth_keycloak_events_polled_total{result}</c>. В метках — только короткие перечисления
+/// <c>auth_keycloak_request_duration_seconds{target}</c>, <c>auth_rate_limited_total{policy}</c>, <c>auth_catalog_cache_total{result}</c>, <c>auth_outbox_messages_total{result}</c>, <c>auth_invitations_total{result}</c>, <c>auth_audit_write_failed_total</c>, <c>auth_webhook_deliveries_total{result}</c>, <c>auth_events_not_queued_total</c>, <c>auth_keycloak_events_polled_total{result}</c>, <c>auth_data_exports_total{result}</c>. В метках — только короткие перечисления
 /// исхода: ни адресов, ни кодов, ни идентификаторов людей и сессий. Проверка токенов и отзыв — <c>PlatformAuthMetrics</c>
 /// (пакет Platform.Authentication), ответы Keycloak — здесь же (<see cref="KeycloakRequested"/>).
 /// </summary>
@@ -44,7 +44,7 @@ public static class AuthMetrics
     private static readonly Counter<long> _rateLimited = _meter.CreateCounter<long>(
         "rate_limited",
         description: "Запросы, отклонённые ограничением частоты (429): policy — login, refresh, invite (ссылки приглашений), services (по ключу сервиса), "
-            + "services_anonymous (без токена сервиса, по IP).");
+            + "services_anonymous (без токена сервиса, по IP), data_export (выгрузка данных человека, 15.2 — по человеку).");
 
     private static readonly Counter<long> _catalogCache = _meter.CreateCounter<long>(
         "catalog_cache",
@@ -75,6 +75,10 @@ public static class AuthMetrics
         "keycloak_events_polled",
         description: "Опрос событий Keycloak (создан, удалён, сменил почту): ok — круг прошёл; error — Keycloak или база не ответили, круг повторится; "
             + "new — найдено нового события для подписчиков.");
+
+    private static readonly Counter<long> _dataExports = _meter.CreateCounter<long>(
+        "data_exports",
+        description: "Выгрузки данных человека из кабинета (15.2): ok — файл отдан; error — собрать не удалось (сервер входа или база недоступны). Без идентификаторов людей.");
 
     private static readonly Histogram<double> _keycloakDuration = _meter.CreateHistogram<double>(
         "keycloak_request_duration_seconds", unit: "s", description: "Время ответа Keycloak на запросы сервиса.");
@@ -114,7 +118,7 @@ public static class AuthMetrics
             _backchannelLogouts.Add(0, Result(result));
         }
 
-        foreach (string policy in new[] { "login", "refresh", "invite", "services", "services_anonymous" })
+        foreach (string policy in new[] { "login", "refresh", "invite", "services", "services_anonymous", "data_export" })
         {
             _rateLimited.Add(0, new KeyValuePair<string, object?>("policy", policy));
         }
@@ -136,6 +140,11 @@ public static class AuthMetrics
             _keycloakEventsPolled.Add(0, Result(result));
         }
 
+        foreach (string result in new[] { "ok", "error" })
+        {
+            _dataExports.Add(0, Result(result));
+        }
+
         foreach (string result in new[] { "created", "accepted", "expired", "revoked" })
         {
             _invitations.Add(0, Result(result));
@@ -154,6 +163,8 @@ public static class AuthMetrics
             }
         }
     }
+
+    public static void DataExported(bool success) => _dataExports.Add(1, Result(success ? "ok" : "error"));
 
     public static void RateLimited(string policy) => _rateLimited.Add(1, new KeyValuePair<string, object?>("policy", policy));
 

@@ -2,6 +2,7 @@ import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-quer
 import { accountProfileQueries } from "@/entities/account-profile";
 import { accountSecurityQueries } from "@/entities/account-security";
 import { AccountActionLink, useActionStatus } from "@/features/account-action";
+import { DataExportCard } from "@/features/account-data-export";
 import { AppModesCard } from "@/features/account-mode-switch";
 import { formatDate, formatDateTime, formatPhone } from "@/shared/lib/format";
 import { Badge, Card, CardTitle } from "@/shared/ui";
@@ -89,6 +90,8 @@ export function AccountProfilePage() {
       </Card>
 
       <AppModesCard />
+
+      <DataExportCard />
 
       {createdAt !== "—" && (
         <p className="text-xs text-muted-foreground">Учётная запись создана {createdAt}.</p>

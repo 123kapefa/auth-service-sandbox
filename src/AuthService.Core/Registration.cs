@@ -97,6 +97,7 @@ public static class Registration
         services.AddScoped<LoginDeviceRecorder>();
         services.AddScoped<Features.Phone.PhoneChangeRecorder>();
         services.AddScoped<LoginHistoryHandler>();
+        services.AddScoped<Features.Me.DataExport.DataExportHandler>();
         services.AddScoped<ServiceKeysHandler>();
         services.AddScoped<ServiceUsersHandler>();
         services.AddScoped<AppCatalogHandler>();

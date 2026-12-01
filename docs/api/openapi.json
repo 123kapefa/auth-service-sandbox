@@ -7527,6 +7527,75 @@
         ]
       }
     },
+    "/me/data-export": {
+      "get": {
+        "tags": [
+          "Профиль и безопасность"
+        ],
+        "summary": "Выгрузить свои данные (файл JSON; не чаще 5 раз в час; без секретов)",
+        "description": "Файл JSON со всеми данными текущего человека: профиль, способы входа, устройства, сессии, журнал входов, согласие, роли и доступ к приложениям, записи журнала аудита. Без секретов (пароль, коды, ключи доступа, токены) и без данных других людей — что входит и что нет, перечислено в разделе about файла. Ответ — вложение (Content-Disposition: attachment; filename=my-data-ГГГГ-ММ-ДД.json) с Cache-Control: no-store; недавний вход не нужен, частота — не чаще 5 раз в час на человека (429 с Retry-After); каждая выгрузка записывается в журнал аудита без содержимого.",
+        "responses": {
+          "200": {
+            "description": "Файл JSON (вложение), не конверт: поля описаны схемой.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataExportResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Нужен вход: токен не передан или не принят.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Объект или адрес не найден.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Слишком много запросов: повторите через время из заголовка Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Внутренняя ошибка сервера: назовите поддержке traceId.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": [ ]
+          },
+          {
+            "cookie": [ ]
+          }
+        ]
+      }
+    },
     "/me/profile": {
       "get": {
         "tags": [
@@ -9184,6 +9253,587 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "DataExportAbout": {
+        "required": [
+          "included",
+          "excluded"
+        ],
+        "type": "object",
+        "properties": {
+          "included": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DataExportIncluded"
+            }
+          },
+          "excluded": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DataExportExcluded"
+            }
+          }
+        }
+      },
+      "DataExportAccess": {
+        "required": [
+          "activeMode",
+          "apps"
+        ],
+        "type": "object",
+        "properties": {
+          "activeMode": {
+            "type": "string",
+            "nullable": true
+          },
+          "apps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DataExportApp"
+            }
+          }
+        }
+      },
+      "DataExportApp": {
+        "required": [
+          "clientId",
+          "name",
+          "hasAccess",
+          "roles",
+          "activeMode"
+        ],
+        "type": "object",
+        "properties": {
+          "clientId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "hasAccess": {
+            "type": "boolean"
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "activeMode": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "DataExportAudit": {
+        "required": [
+          "aboutYou",
+          "byYou",
+          "truncated"
+        ],
+        "type": "object",
+        "properties": {
+          "aboutYou": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DataExportAuditAbout"
+            }
+          },
+          "byYou": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DataExportAuditBy"
+            }
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        }
+      },
+      "DataExportAuditAbout": {
+        "required": [
+          "time",
+          "action",
+          "performedBy",
+          "app",
+          "changes"
+        ],
+        "type": "object",
+        "properties": {
+          "time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "action": {
+            "type": "string"
+          },
+          "performedBy": {
+            "type": "string"
+          },
+          "app": {
+            "type": "string",
+            "nullable": true
+          },
+          "changes": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/JsonElement"
+              }
+            ],
+            "nullable": true
+          }
+        }
+      },
+      "DataExportAuditBy": {
+        "required": [
+          "time",
+          "action",
+          "objectType",
+          "app"
+        ],
+        "type": "object",
+        "properties": {
+          "time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "action": {
+            "type": "string"
+          },
+          "objectType": {
+            "type": "string"
+          },
+          "app": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "DataExportConsent": {
+        "required": [
+          "version",
+          "givenAt",
+          "channel"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string"
+          },
+          "givenAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "channel": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "DataExportCredential": {
+        "required": [
+          "label",
+          "createdAt"
+        ],
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "DataExportDevice": {
+        "required": [
+          "deviceLabel",
+          "userAgent",
+          "firstSeenAt",
+          "lastSeenAt",
+          "logins"
+        ],
+        "type": "object",
+        "properties": {
+          "deviceLabel": {
+            "type": "string",
+            "nullable": true
+          },
+          "userAgent": {
+            "type": "string"
+          },
+          "firstSeenAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastSeenAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "logins": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "format": "int32"
+          }
+        }
+      },
+      "DataExportExcluded": {
+        "required": [
+          "item",
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "item": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "DataExportIncluded": {
+        "required": [
+          "section",
+          "description"
+        ],
+        "type": "object",
+        "properties": {
+          "section": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          }
+        }
+      },
+      "DataExportLoginEvent": {
+        "required": [
+          "time",
+          "type",
+          "error",
+          "ipAddress",
+          "clientId",
+          "deviceLabel"
+        ],
+        "type": "object",
+        "properties": {
+          "time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "type": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "ipAddress": {
+            "type": "string",
+            "nullable": true
+          },
+          "clientId": {
+            "type": "string",
+            "nullable": true
+          },
+          "deviceLabel": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "DataExportLoginHistory": {
+        "required": [
+          "note",
+          "truncated",
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "string"
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DataExportLoginEvent"
+            }
+          }
+        }
+      },
+      "DataExportMethod": {
+        "required": [
+          "method",
+          "available",
+          "enabled"
+        ],
+        "type": "object",
+        "properties": {
+          "method": {
+            "type": "string"
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "DataExportProfile": {
+        "required": [
+          "login",
+          "phone",
+          "email",
+          "emailVerified",
+          "createdAt",
+          "lastLoginAt",
+          "phoneChangedAt",
+          "previousPhone",
+          "blocked",
+          "blockReason",
+          "blockedAt",
+          "activeMode"
+        ],
+        "type": "object",
+        "properties": {
+          "login": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string",
+            "nullable": true
+          },
+          "email": {
+            "type": "string",
+            "nullable": true
+          },
+          "emailVerified": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastLoginAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "phoneChangedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "previousPhone": {
+            "type": "string",
+            "nullable": true
+          },
+          "blocked": {
+            "type": "boolean"
+          },
+          "blockReason": {
+            "type": "string",
+            "nullable": true
+          },
+          "blockedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "activeMode": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "DataExportRecoveryCodes": {
+        "required": [
+          "createdAt",
+          "remaining",
+          "total"
+        ],
+        "type": "object",
+        "properties": {
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "remaining": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "format": "int32",
+            "nullable": true
+          },
+          "total": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "format": "int32",
+            "nullable": true
+          }
+        }
+      },
+      "DataExportResponse": {
+        "required": [
+          "schemaVersion",
+          "generatedAt",
+          "userId",
+          "about",
+          "profile",
+          "signIn",
+          "devices",
+          "sessions",
+          "loginHistory",
+          "consent",
+          "access",
+          "auditLog"
+        ],
+        "type": "object",
+        "properties": {
+          "schemaVersion": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "format": "int32"
+          },
+          "generatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "about": {
+            "$ref": "#/components/schemas/DataExportAbout"
+          },
+          "profile": {
+            "$ref": "#/components/schemas/DataExportProfile"
+          },
+          "signIn": {
+            "$ref": "#/components/schemas/DataExportSignIn"
+          },
+          "devices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DataExportDevice"
+            }
+          },
+          "sessions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DataExportSession"
+            }
+          },
+          "loginHistory": {
+            "$ref": "#/components/schemas/DataExportLoginHistory"
+          },
+          "consent": {
+            "type": "object",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DataExportConsent"
+              }
+            ],
+            "nullable": true
+          },
+          "access": {
+            "$ref": "#/components/schemas/DataExportAccess"
+          },
+          "auditLog": {
+            "$ref": "#/components/schemas/DataExportAudit"
+          }
+        }
+      },
+      "DataExportSession": {
+        "required": [
+          "startedAt",
+          "lastAccessAt",
+          "ipAddress",
+          "deviceLabel",
+          "apps",
+          "isCurrent"
+        ],
+        "type": "object",
+        "properties": {
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastAccessAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ipAddress": {
+            "type": "string",
+            "nullable": true
+          },
+          "deviceLabel": {
+            "type": "string",
+            "nullable": true
+          },
+          "apps": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "isCurrent": {
+            "type": "boolean"
+          }
+        }
+      },
+      "DataExportSignIn": {
+        "required": [
+          "methods",
+          "hasPassword",
+          "authenticators",
+          "passkeys",
+          "recoveryCodes",
+          "linkedProviders"
+        ],
+        "type": "object",
+        "properties": {
+          "methods": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DataExportMethod"
+            }
+          },
+          "hasPassword": {
+            "type": "boolean"
+          },
+          "authenticators": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DataExportCredential"
+            }
+          },
+          "passkeys": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DataExportCredential"
+            }
+          },
+          "recoveryCodes": {
+            "type": "object",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DataExportRecoveryCodes"
+              }
+            ],
+            "nullable": true
+          },
+          "linkedProviders": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
