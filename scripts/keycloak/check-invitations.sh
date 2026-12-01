@@ -114,11 +114,13 @@ api POST "/auth/admin/apps/$APP/invitations/$INV3/revoke" > /dev/null
 
 echo "7. Просроченная ссылка не работает"
 # Срок — не меньше дня; «просрочить» без ожидания можно только в базе сервиса: если psql доступен — двигаем срок, иначе шаг пропускается.
-if command -v docker > /dev/null && docker compose ps --status running 2> /dev/null | grep -q postgres; then
+RUNNING=$(docker compose ps --status running --services 2> /dev/null || true) # в переменную: grep -q при pipefail обрывает конвейер
+if [ -n "$RUNNING" ] && echo "$RUNNING" | grep -qx postgres; then
   check "новое приглашение" "$(invite "$STRANGER" 1)" "200 ok"
   INV4=$(field 'r["invitation"]["id"]'); T4=$(token_of "$(field 'r["link"]')")
-  docker compose exec -T postgres psql -U "${POSTGRES_USER:-postgres}" -d "${AUTH_DB:-auth_service}" -c \
-    "update auth.invitations set expires_at = now() - interval '1 minute' where id = '$INV4'" > /dev/null
+  # Имя пользователя и базы — из окружения самого контейнера (в CI и локально .env разные).
+  UPDATED=$(docker compose exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc "update auth.invitations set expires_at = now() - interval '"'"'1 minute'"'"' where id = '"'"'$0'"'"' returning 1"' "$INV4" 2>&1 | head -n1 | tr -d '[:space:]')
+  check "срок приглашения сдвинут в базе" "$UPDATED" 1
   check "просроченная ссылка — 409" "$(curl -s -o /dev/null -w '%{http_code}' "$API/auth/invite/$T4")" 409
 else
   echo "  — пропущено: нет доступа к базе сервиса (docker compose, postgres)"
