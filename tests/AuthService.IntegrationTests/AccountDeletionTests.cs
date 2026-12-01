@@ -46,6 +46,7 @@ public sealed class AccountDeletionTests : IClassFixture<AuthServiceWebFactory>
         factory.Invitations.Reset();
         factory.LoginDevices.Reset();
         factory.Revocations.Reset();
+        factory.Outbox.Reset();
         _keycloak.Add(s_person, [], email: EMAIL, emailVerified: true);
         _keycloak.Add(s_admin, [AuthModes.ADMIN]);
     }
@@ -336,6 +337,8 @@ public sealed class AccountDeletionTests : IClassFixture<AuthServiceWebFactory>
         Assert.True(metrics.Sum("account_deletions", ("result", "error")) >= 1);
 
         _keycloak.DeleteUnavailable = false;
+        Assert.Equal(0, await RunAsync()); // пауза после сбоя: тот же запрос сразу не берётся
+        _factory.AccountDeletions.ClearBackoff(s_person.Id);
         Assert.Equal(1, await RunAsync());
         Assert.Single(_keycloak.DeletedUsers);
         Assert.Single(_factory.ExternalEvents.Queued);
@@ -436,6 +439,253 @@ public sealed class AccountDeletionTests : IClassFixture<AuthServiceWebFactory>
         Assert.Empty(_factory.ExternalEvents.Queued);
         Assert.Equal(1, _factory.ExternalEvents.Fingerprints);
     }
+
+    // ───────────────────────────── ревью 15.3: отзыв, порядок, отмена, админы, очередь ─────────────────────────────
+
+    [Fact]
+    public async Task Due_RevokesTokensAndSessionsOfDeletedUser_OnlyAfterTheDeletion()
+    {
+        _keycloak.AddSession(s_person, "sid-1");
+        await RequestAsync(s_person);
+        MakeDue(s_person);
+        _keycloak.DeleteUnavailable = true;
+
+        await RunAsync();
+
+        Assert.False(_factory.Revocations.HasUser(s_person.Id)); // Keycloak не удалил — доступ человека не трогаем
+        Assert.False(_factory.Revocations.HasSession("sid-1"));
+
+        _keycloak.DeleteUnavailable = false;
+        _factory.AccountDeletions.ClearBackoff(s_person.Id);
+        _factory.AccountDeletions.ExpireLease(s_person.Id);
+        await RunAsync();
+
+        Assert.Single(_keycloak.DeletedUsers);
+        Assert.True(_factory.Revocations.HasUser(s_person.Id));
+        Assert.True(_factory.Revocations.HasSession("sid-1"));
+    }
+
+    [Fact]
+    public async Task RevocationFails_DeletionStillCompletes_EventQueued_NoRetry()
+    {
+        using var metrics = new MetricsRecorder(AuthMetrics.METER_NAME);
+        await SubscribeAsync();
+        await RequestAsync(s_person);
+        MakeDue(s_person);
+        _factory.Revocations.WritesBroken = true; // Redis недоступен
+
+        await RunAsync();
+
+        Assert.Equal([s_person.Id], _keycloak.DeletedUsers);
+        Assert.Equal(AccountDeletionStatus.Completed, Assert.Single(_factory.AccountDeletions.Items).Status);
+        Assert.Single(_factory.ExternalEvents.Queued);
+        Assert.True(metrics.Sum("account_deletions", ("result", "revoke_error")) >= 1);
+    }
+
+    [Fact]
+    public async Task KeycloakDown_ServiceDataStaysUntouched_ThenCancelRefused_AndDeletionFinishesLater()
+    {
+        Guid inviter = Guid.NewGuid();
+        Invitation toPhone = Invitation.Create(DateTimeOffset.UtcNow, "manager-1c", ["operator"], InvitationChannel.Phone, "79990000777", Invitation.Hash("t1"), TimeSpan.FromDays(7), inviter, "Админ");
+        await _factory.Invitations.AddAsync(toPhone, default);
+        _factory.LoginDevices.Add(s_person, "s-1", "Mozilla/5.0");
+        await _factory.AuditLog.RecordAsync(Entry(AuditActions.USER_PHONE_CHANGED, s_person.Id, "79990000777", "{\"new\":\"+79990000777\"}", actorId: s_person.Id, actorName: "+79990000777"), [], default);
+        await RequestAsync(s_person);
+        MakeDue(s_person);
+        _keycloak.DeleteUnavailable = true;
+
+        await RunAsync();
+
+        // Раньше данные стирались до Keycloak: упал Keycloak — аккаунт жив, а приглашения, устройства и имена в журнале уже стёрты.
+        Assert.Single(_factory.Invitations.Items);
+        Assert.Single(_factory.LoginDevices.Devices);
+        Assert.Equal("79990000777", Assert.Single(_factory.AuditLog.Entries, entry => entry.Action == AuditActions.USER_PHONE_CHANGED).ObjectName);
+        Assert.True((await _keycloak.GetUserAsync(s_person.Id, default)).IsSuccess);
+
+        // Запрос ушёл за точку невозврата: отмену не принимаем, иначе при неясном исходе удаления можно «отменить» уже удалённый аккаунт.
+        _factory.AccountDeletions.ExpireLease(s_person.Id);
+        await AssertErrorAsync(await CancelAsync(s_person), HttpStatusCode.Conflict, "account_deletion.in_progress");
+
+        _keycloak.DeleteUnavailable = false;
+        _factory.AccountDeletions.ClearBackoff(s_person.Id);
+        await RunAsync();
+        Assert.Equal([s_person.Id], _keycloak.DeletedUsers);
+        Assert.Empty(_factory.Invitations.Items);
+        Assert.Empty(_factory.LoginDevices.Devices);
+    }
+
+    [Fact]
+    public async Task ErasureFailsAfterKeycloakDeletion_NextRoundGoesTheGonePath_AndFinishesWithOneEvent()
+    {
+        await SubscribeAsync();
+        Guid inviter = Guid.NewGuid();
+        _factory.LoginDevices.Add(s_person, "s-1", "Mozilla/5.0");
+        await RequestAsync(s_person);
+        MakeDue(s_person);
+        _factory.Outbox.FailAnonymize = true; // стирание падает уже после удаления в Keycloak
+
+        await RunAsync();
+
+        Assert.Equal([s_person.Id], _keycloak.DeletedUsers);
+        Assert.Equal(AccountDeletionStatus.Pending, Assert.Single(_factory.AccountDeletions.Items).Status);
+        Assert.Empty(_factory.ExternalEvents.Queued);
+
+        // Человек уже удалён: отменить нельзя (даже когда аренда истекла), иначе запрос стал бы «отменённым» без события.
+        _factory.AccountDeletions.ExpireLease(s_person.Id);
+        await AssertErrorAsync(await CancelAsync(s_person), HttpStatusCode.Conflict, "account_deletion.in_progress");
+        Assert.Equal(0, await RunAsync()); // пауза после сбоя
+
+        _factory.Outbox.FailAnonymize = false;
+        _factory.AccountDeletions.ClearBackoff(s_person.Id);
+        Assert.Equal(1, await RunAsync()); // пользователя уже нет: стирание по id, событие, завершение
+
+        Assert.Single(_keycloak.DeletedUsers);
+        Assert.Equal(AccountDeletionStatus.Completed, Assert.Single(_factory.AccountDeletions.Items).Status);
+        Assert.Single(_factory.ExternalEvents.Queued);
+        Assert.Empty(_factory.LoginDevices.Devices);
+        Assert.NotEqual(Guid.Empty, inviter);
+    }
+
+    [Fact]
+    public async Task CancelledDuringLongAdminCheck_UserIsNotDeleted_NoEvent_DataIntact()
+    {
+        await SubscribeAsync();
+        _factory.LoginDevices.Add(s_person, "s-1", "Mozilla/5.0");
+        await RequestAsync(s_person);
+        MakeDue(s_person);
+        // Проверка «последний админ» дольше аренды: за это время аренда истекла, и отмена прошла.
+        _keycloak.OnClientsRead = () =>
+        {
+            _factory.AccountDeletions.ForceCancel(s_person.Id, DateTimeOffset.UtcNow);
+            return Task.CompletedTask;
+        };
+
+        await RunAsync();
+
+        Assert.Empty(_keycloak.DeletedUsers);
+        Assert.True((await _keycloak.GetUserAsync(s_person.Id, default)).IsSuccess);
+        Assert.Equal(AccountDeletionStatus.Cancelled, Assert.Single(_factory.AccountDeletions.Items).Status);
+        Assert.Empty(_factory.ExternalEvents.Queued);
+        Assert.Single(_factory.LoginDevices.Devices);
+        Assert.False(_factory.Revocations.HasUser(s_person.Id));
+        Assert.DoesNotContain(_factory.AuditLog.Entries, entry => entry.Action == AuditActions.ACCOUNT_DELETED);
+    }
+
+    [Fact]
+    public async Task RequestTakenOverByAnotherReplica_ThisRoundDoesNotDelete()
+    {
+        await RequestAsync(s_person);
+        MakeDue(s_person);
+        // Пока эта реплика проверяет, аренда истекла и запрос взяла другая (номер взятия вырос): первая ничего не делает.
+        _keycloak.OnClientsRead = async () =>
+        {
+            _factory.AccountDeletions.ExpireLease(s_person.Id);
+            await _factory.AccountDeletions.ClaimDueAsync(10, TimeSpan.FromMinutes(5), DateTimeOffset.UtcNow, default);
+        };
+
+        await RunAsync();
+
+        Assert.Empty(_keycloak.DeletedUsers);
+        Assert.Equal(AccountDeletionStatus.Pending, Assert.Single(_factory.AccountDeletions.Items).Status);
+    }
+
+    [Fact]
+    public async Task TwoLastAdminsOnTwoReplicas_AtMostOneDeleted_TheOtherIsBlockedOnNextRound()
+    {
+        _keycloak.Add(s_secondAdmin, [AuthModes.ADMIN]);
+        await RequestAsync(s_admin);
+        await RequestAsync(s_secondAdmin); // оба запроса приняты: каждый видит в другом «не последнего админа»
+        MakeDue(s_admin);
+        MakeDue(s_secondAdmin);
+        _keycloak.DeleteDelay = TimeSpan.FromMilliseconds(300);
+        AccountDeletionOptions options = _factory.Services.GetRequiredService<IOptions<AccountDeletionOptions>>().Value;
+        options.BatchSize = 1; // каждая «реплика» берёт по одному запросу
+        try
+        {
+            await Task.WhenAll(RunAsync(), RunAsync());
+
+            Assert.Single(_keycloak.DeletedUsers); // без блокировки удалились бы оба
+
+            _keycloak.DeleteDelay = TimeSpan.Zero;
+            await RunAsync();
+        }
+        finally
+        {
+            options.BatchSize = 20;
+        }
+
+        Assert.Single(_keycloak.DeletedUsers);
+        Assert.Equal(
+            [AccountDeletionStatus.Completed, AccountDeletionStatus.Blocked],
+            _factory.AccountDeletions.Items.Select(item => item.Status).Order());
+    }
+
+    [Fact]
+    public async Task Deletion_AnonymizesPhoneAndEmailChangeEventsInOutbox_OfThisUserOnly()
+    {
+        EventSubscription subscription = await SubscribeAsync();
+        Guid other = Guid.NewGuid();
+        string Payload(Guid id) => $$$"""{"type":"user.phone_changed","userId":"{{{id}}}","data":{"old":"+79990000111","new":"+79990000777"}}""";
+        _factory.Outbox.Add(new OutboxEvent("user.phone_changed", $"{subscription.Id:N}:{s_person.Id:N}", Payload(s_person.Id)));
+        _factory.Outbox.Add(new OutboxEvent("user.email_changed", $"{subscription.Id:N}:{s_person.Id:N}", Payload(s_person.Id)));
+        _factory.Outbox.Add(new OutboxEvent("user.phone_changed", $"{subscription.Id:N}:{other:N}", Payload(other)));
+        await RequestAsync(s_person);
+        MakeDue(s_person);
+
+        await RunAsync();
+
+        IReadOnlyList<OutboxEvent> items = _factory.Outbox.Items;
+        Assert.All(items.Where(item => item.Key.EndsWith($":{s_person.Id:N}", StringComparison.Ordinal)), item =>
+        {
+            using JsonDocument json = JsonDocument.Parse(item.PayloadJson);
+            Assert.Equal("{}", json.RootElement.GetProperty("data").GetRawText());
+            AssertNoPersonalData(item.PayloadJson);
+        });
+        Assert.Contains("+79990000777", items.Single(item => item.Key.EndsWith($":{other:N}", StringComparison.Ordinal)).PayloadJson, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task FailingRequests_BackOff_DoNotDisplaceOthers()
+    {
+        // Три человека; пачка — один запрос. Падающий (Keycloak не удаляет) уходит на паузу и не мешает остальным.
+        TestUser second = new("второй", Guid.NewGuid(), "+79990000888", [AuthModes.CUSTOMER], AuthModes.CUSTOMER);
+        _keycloak.Add(second, []);
+        await RequestAsync(s_person);
+        await RequestAsync(second);
+        MakeDue(s_person);
+        _factory.AccountDeletions.SetScheduledAt(second.Id, DateTimeOffset.UtcNow.AddSeconds(-30)); // s_person — раньше
+        AccountDeletionOptions options = _factory.Services.GetRequiredService<IOptions<AccountDeletionOptions>>().Value;
+        options.BatchSize = 1;
+        try
+        {
+            _keycloak.DeleteUnavailable = true;
+            await RunAsync(); // берётся первый (самый старый), падает, уходит на паузу
+            AccountDeletionRequest failing = _factory.AccountDeletions.Items.Single(item => item.UserId == s_person.Id);
+            Assert.Equal(1, failing.Attempts);
+            Assert.InRange(failing.NextAttemptAt!.Value - DateTimeOffset.UtcNow, TimeSpan.FromSeconds(50), TimeSpan.FromSeconds(61));
+
+            _keycloak.DeleteUnavailable = false;
+            await RunAsync(); // первый ждёт паузы — берётся второй
+        }
+        finally
+        {
+            options.BatchSize = 20;
+        }
+
+        Assert.Equal([second.Id], _keycloak.DeletedUsers);
+        Assert.Equal(AccountDeletionStatus.Pending, _factory.AccountDeletions.Items.Single(item => item.UserId == s_person.Id).Status);
+    }
+
+    [Theory]
+    [InlineData(1, 60)]
+    [InlineData(2, 120)]
+    [InlineData(3, 240)]
+    [InlineData(6, 1920)]
+    [InlineData(7, 3600)]
+    [InlineData(50, 3600)]
+    [InlineData(0, 60)]
+    public void RetryDelay_GrowsFromOneMinuteToOneHour(int attempts, int seconds) =>
+        Assert.Equal(TimeSpan.FromSeconds(seconds), AccountDeletionProcessor.RetryDelay(attempts));
 
     // ───────────────────────────── помощники ─────────────────────────────
 

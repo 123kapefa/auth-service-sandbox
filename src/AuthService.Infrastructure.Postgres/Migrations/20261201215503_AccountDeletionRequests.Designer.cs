@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace AuthService.Infrastructure.Postgres.Migrations
 {
     [DbContext(typeof(AuthDbContext))]
-    [Migration("20261201212215_AccountDeletionRequests")]
+    [Migration("20261201215503_AccountDeletionRequests")]
     partial class AccountDeletionRequests
     {
         /// <inheritdoc />
@@ -32,6 +32,10 @@ namespace AuthService.Infrastructure.Postgres.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer")
+                        .HasColumnName("attempts");
+
                     b.PrimitiveCollection<string[]>("BlockedApps")
                         .IsRequired()
                         .HasColumnType("text[]")
@@ -45,6 +49,10 @@ namespace AuthService.Infrastructure.Postgres.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("locked_until");
 
+                    b.Property<DateTimeOffset?>("NextAttemptAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("next_attempt_at");
+
                     b.Property<DateTimeOffset>("RequestedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("requested_at");
@@ -52,6 +60,10 @@ namespace AuthService.Infrastructure.Postgres.Migrations
                     b.Property<DateTimeOffset>("ScheduledAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("scheduled_at");
+
+                    b.Property<DateTimeOffset?>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at");
 
                     b.Property<string>("Status")
                         .IsRequired()

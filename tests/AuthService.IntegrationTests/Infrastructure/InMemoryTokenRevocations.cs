@@ -10,6 +10,9 @@ public sealed class InMemoryTokenRevocations : ITokenRevocationStore
 
     public bool Broken { get; set; }
 
+    /// <summary>Запись отметок «падает» (Redis недоступен на запись), чтение работает.</summary>
+    public bool WritesBroken { get; set; }
+
     public bool HasUser(Guid userId) => _marks.ContainsKey($"user:{userId}");
 
     public bool HasSession(string sessionId) => _marks.ContainsKey($"session:{sessionId}");
@@ -26,6 +29,7 @@ public sealed class InMemoryTokenRevocations : ITokenRevocationStore
     {
         _marks.Clear();
         Broken = false;
+        WritesBroken = false;
     }
 
     public Task<RevocationMarks> GetAsync(TokenKey key, CancellationToken cancellationToken)
@@ -44,14 +48,24 @@ public sealed class InMemoryTokenRevocations : ITokenRevocationStore
             key.RolesClient is not null && key.ActiveMode is not null ? ModeVersion(key.RolesClient, key.ActiveMode) : null));
     }
 
+    private void ThrowIfWritesBroken()
+    {
+        if (WritesBroken)
+        {
+            throw new InvalidOperationException("Хранилище отзывов недоступно на запись.");
+        }
+    }
+
     public Task RevokeUserAsync(string subject, DateTimeOffset at, CancellationToken cancellationToken)
     {
+        ThrowIfWritesBroken();
         _marks[$"user:{subject}"] = at.ToUnixTimeSeconds();
         return Task.CompletedTask;
     }
 
     public Task RevokeSessionAsync(string sessionId, CancellationToken cancellationToken)
     {
+        ThrowIfWritesBroken();
         _marks[$"session:{sessionId}"] = 1;
         return Task.CompletedTask;
     }

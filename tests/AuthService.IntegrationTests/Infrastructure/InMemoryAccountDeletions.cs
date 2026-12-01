@@ -12,6 +12,8 @@ public sealed class InMemoryAccountDeletions : IAccountDeletionStore
 {
     private readonly Lock _lock = new();
     private readonly List<AccountDeletionRequest> _items = [];
+    private bool _adminLocked;
+
 
     public IReadOnlyList<AccountDeletionRequest> Items
     {
@@ -38,6 +40,24 @@ public sealed class InMemoryAccountDeletions : IAccountDeletionStore
         lock (_lock)
         {
             Set(_items.Single(item => item.UserId == userId && item.Status == AccountDeletionStatus.Pending), nameof(AccountDeletionRequest.ScheduledAt), scheduledAt);
+        }
+    }
+
+    /// <summary>Снять паузу после сбоя (тесту нужен «следующий круг» без ожидания).</summary>
+    public void ClearBackoff(Guid userId)
+    {
+        lock (_lock)
+        {
+            Set(_items.Single(item => item.UserId == userId && item.Status == AccountDeletionStatus.Pending), nameof(AccountDeletionRequest.NextAttemptAt), null);
+        }
+    }
+
+    /// <summary>Аренда истекла (упавший экземпляр): запрос снова можно брать.</summary>
+    public void ExpireLease(Guid userId)
+    {
+        lock (_lock)
+        {
+            Set(_items.Single(item => item.UserId == userId && item.Status == AccountDeletionStatus.Pending), nameof(AccountDeletionRequest.LockedUntil), null);
         }
     }
 
@@ -81,7 +101,7 @@ public sealed class InMemoryAccountDeletions : IAccountDeletionStore
                 return Task.FromResult(AccountDeletionCancelResult.NotPending);
             }
 
-            if (pending.LockedUntil > now)
+            if (pending.StartedAt is not null || pending.LockedUntil > now)
             {
                 return Task.FromResult(AccountDeletionCancelResult.InProgress);
             }
@@ -99,13 +119,15 @@ public sealed class InMemoryAccountDeletions : IAccountDeletionStore
             AccountDeletionRequest[] due =
             [
                 .. _items
-                    .Where(item => item.Status == AccountDeletionStatus.Pending && item.ScheduledAt <= now && (item.LockedUntil is null || item.LockedUntil <= now))
+                    .Where(item => item.Status == AccountDeletionStatus.Pending && item.ScheduledAt <= now && (item.LockedUntil is null || item.LockedUntil <= now)
+                        && (item.NextAttemptAt is null || item.NextAttemptAt <= now))
                     .OrderBy(item => item.ScheduledAt)
                     .Take(batchSize),
             ];
             foreach (AccountDeletionRequest item in due)
             {
                 Set(item, nameof(AccountDeletionRequest.LockedUntil), (DateTimeOffset?)(now + lease));
+                Set(item, nameof(AccountDeletionRequest.Attempts), item.Attempts + 1);
             }
 
             return Task.FromResult<IReadOnlyList<AccountDeletionRequest>>(due);
@@ -129,18 +151,75 @@ public sealed class InMemoryAccountDeletions : IAccountDeletionStore
             Set(item, nameof(AccountDeletionRequest.LockedUntil), null);
         });
 
-    public Task ReleaseAsync(Guid id, CancellationToken cancellationToken)
+    public Task<bool> TryExtendLeaseAsync(Guid id, int attempt, DateTimeOffset until, CancellationToken cancellationToken) =>
+        Owned(id, attempt, item => Set(item, nameof(AccountDeletionRequest.LockedUntil), (DateTimeOffset?)until));
+
+    public Task<bool> TryBeginDeletionAsync(Guid id, int attempt, DateTimeOffset until, DateTimeOffset now, CancellationToken cancellationToken) =>
+        Owned(id, attempt, item =>
+        {
+            Set(item, nameof(AccountDeletionRequest.LockedUntil), (DateTimeOffset?)until);
+            Set(item, nameof(AccountDeletionRequest.StartedAt), (DateTimeOffset?)(item.StartedAt ?? now));
+        });
+
+    public async Task ReleaseAsync(Guid id, int attempt, DateTimeOffset? retryAt, CancellationToken cancellationToken) =>
+        await Owned(id, attempt, item =>
+        {
+            Set(item, nameof(AccountDeletionRequest.LockedUntil), null);
+            Set(item, nameof(AccountDeletionRequest.NextAttemptAt), retryAt);
+        });
+
+    public Task<IAsyncDisposable?> TryLockAdminDeletionAsync(CancellationToken cancellationToken)
     {
         lock (_lock)
         {
-            AccountDeletionRequest? item = _items.FirstOrDefault(candidate => candidate.Id == id && candidate.Status == AccountDeletionStatus.Pending);
-            if (item is not null)
+            if (_adminLocked)
             {
-                Set(item, nameof(AccountDeletionRequest.LockedUntil), null);
+                return Task.FromResult<IAsyncDisposable?>(null);
             }
-        }
 
-        return Task.CompletedTask;
+            _adminLocked = true;
+            return Task.FromResult<IAsyncDisposable?>(new Releaser(this));
+        }
+    }
+
+    /// <summary>Отменить запрос человека как это сделала бы отмена из кабинета, не глядя на аренду (тесту нужна отмена «посреди» обработки).</summary>
+    public void ForceCancel(Guid userId, DateTimeOffset now)
+    {
+        lock (_lock)
+        {
+            AccountDeletionRequest item = _items.Single(candidate => candidate.UserId == userId && candidate.Status == AccountDeletionStatus.Pending);
+            Set(item, nameof(AccountDeletionRequest.Status), AccountDeletionStatus.Cancelled);
+            Set(item, nameof(AccountDeletionRequest.FinishedAt), (DateTimeOffset?)now);
+        }
+    }
+
+    // Только владелец (номер взятия совпадает) и только ожидающий запрос — как условие WHERE в базе.
+    private Task<bool> Owned(Guid id, int attempt, Action<AccountDeletionRequest> change)
+    {
+        lock (_lock)
+        {
+            AccountDeletionRequest? item = _items.FirstOrDefault(candidate => candidate.Id == id && candidate.Status == AccountDeletionStatus.Pending && candidate.Attempts == attempt);
+            if (item is null)
+            {
+                return Task.FromResult(false);
+            }
+
+            change(item);
+            return Task.FromResult(true);
+        }
+    }
+
+    private sealed class Releaser(InMemoryAccountDeletions owner) : IAsyncDisposable
+    {
+        public ValueTask DisposeAsync()
+        {
+            lock (owner._lock)
+            {
+                owner._adminLocked = false;
+            }
+
+            return ValueTask.CompletedTask;
+        }
     }
 
     private Task<bool> Transition(Guid id, Action<AccountDeletionRequest> change)

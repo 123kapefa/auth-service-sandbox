@@ -322,6 +322,51 @@ public sealed class OutboxTests(InfrastructureFixture fixture) : PostgresTest(fi
         Assert.Equal(0, state.Pending);
     }
 
+    [Fact]
+    public async Task AnonymizeUserEvents_EmptiesPhoneAndEmailData_ForThatUserOnly_KeepsOrderAndState()
+    {
+        Guid user = Guid.CreateVersion7();
+        Guid other = Guid.CreateVersion7();
+        string subscription = Guid.CreateVersion7().ToString("N");
+        string Key(Guid id) => $"{subscription}:{id:N}";
+        string Payload(Guid id, string type) => $$$"""{"type":"{{{type}}}","userId":"{{{id}}}","data":{"old":"+79990000111","new":"+79990000777"}}""";
+        await EnqueueAsync(
+            new OutboxEvent("user.phone_changed", Key(user), Payload(user, "user.phone_changed")),
+            new OutboxEvent("user.email_changed", Key(user), Payload(user, "user.email_changed")),
+            new OutboxEvent("user.blocked", Key(user), Payload(user, "user.blocked")),
+            new OutboxEvent("user.phone_changed", Key(other), Payload(other, "user.phone_changed")));
+        OutboxDelivery delivered = (await ClaimAsync(10, Now)).Single(message => message.Key == Key(user));
+        Assert.True(await MarkDeliveredAsync(delivered, Now)); // доставленное тоже обезличивается
+
+        int changed = await InScopeAsync<IOutboxStore, int>(store => store.AnonymizeUserEventsAsync(user, CancellationToken.None));
+
+        Assert.Equal(2, changed);
+        Assert.Equal(0, await InScopeAsync<IOutboxStore, int>(store => store.AnonymizeUserEventsAsync(user, CancellationToken.None))); // повтор ничего не меняет
+        List<(string Type, string Key, string Data, long Sequence)> rows = await PayloadsAsync();
+        Assert.Equal("{}", rows.Single(row => row.Type == "user.phone_changed" && row.Key == Key(user)).Data);
+        Assert.Equal("{}", rows.Single(row => row.Type == "user.email_changed").Data);
+        Assert.Contains("+79990000777", rows.Single(row => row.Type == "user.blocked").Data, StringComparison.Ordinal); // другой тип не трогаем
+        Assert.Contains("+79990000777", rows.Single(row => row.Key == Key(other)).Data, StringComparison.Ordinal); // чужие события не трогаем
+        Assert.Equal(rows.Select(row => row.Sequence).Order(), rows.Select(row => row.Sequence)); // порядок и число сообщений прежние
+        Assert.Equal(4, rows.Count);
+        Assert.Single(await ClaimAsync(10, Now.AddSeconds(5)), message => message.Type == "user.email_changed"); // недоставленное доставляется как обычное (теперь с пустым data)
+    }
+
+    private async Task<List<(string Type, string Key, string Data, long Sequence)>> PayloadsAsync()
+    {
+        await using NpgsqlConnection connection = await Fixture.OpenDatabaseAsync();
+        await using var command = new NpgsqlCommand("select type, key, payload::text, sequence from auth.outbox_messages order by sequence", connection);
+        List<(string, string, string, long)> rows = [];
+        await using NpgsqlDataReader reader = await command.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            using var json = System.Text.Json.JsonDocument.Parse(reader.GetString(2));
+            rows.Add((reader.GetString(0), reader.GetString(1), json.RootElement.GetProperty("data").GetRawText(), reader.GetInt64(3)));
+        }
+
+        return rows;
+    }
+
     private OutboxDispatcher Dispatcher(IOutboxHandler handler, TimeProvider time, int maxAttempts = 30) =>
         new(
             Fixture.Services.GetRequiredService<IServiceScopeFactory>(),

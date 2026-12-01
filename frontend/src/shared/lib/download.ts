@@ -8,5 +8,6 @@ export function saveBlob(blob: Blob, fileName: string): void {
   document.body.append(link);
   link.click();
   link.remove();
-  URL.revokeObjectURL(url);
+  // Не сразу: часть браузеров (Safari, старый Firefox) обрывает скачивание, если адрес отозван в тот же тик.
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }

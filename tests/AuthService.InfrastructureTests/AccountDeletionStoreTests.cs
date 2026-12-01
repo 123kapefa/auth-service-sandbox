@@ -4,6 +4,7 @@ using AuthService.Domain.AuditLog;
 using AuthService.Domain.Invitations;
 using AuthService.Domain.Sessions;
 using AuthService.InfrastructureTests.Infrastructure;
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using Xunit;
 
@@ -32,7 +33,7 @@ public sealed class AccountDeletionStoreTests(InfrastructureFixture fixture) : P
         Assert.Equal((request.Id, AccountDeletionStatus.Pending, Now + s_grace), (found.Id, found.Status, found.ScheduledAt));
         Assert.Empty(found.BlockedApps);
         Assert.Equal(
-            ["blocked_apps", "finished_at", "id", "locked_until", "requested_at", "scheduled_at", "status", "user_id"],
+            ["attempts", "blocked_apps", "finished_at", "id", "locked_until", "next_attempt_at", "requested_at", "scheduled_at", "started_at", "status", "user_id"],
             await ColumnsAsync());
     }
 
@@ -99,9 +100,111 @@ public sealed class AccountDeletionStoreTests(InfrastructureFixture fixture) : P
         AccountDeletionRequest claimed = Assert.Single(await ClaimAsync(Now + s_grace + TimeSpan.FromMinutes(1)));
 
         Assert.Equal(AccountDeletionCancelResult.InProgress, await CancelAsync(user, Now + s_grace + TimeSpan.FromMinutes(2)));
-        await InScopeAsync<IAccountDeletionStore>(store => store.ReleaseAsync(claimed.Id, CancellationToken.None));
+        await InScopeAsync<IAccountDeletionStore>(store => store.ReleaseAsync(claimed.Id, claimed.Attempts, null, CancellationToken.None));
         Assert.Equal(AccountDeletionCancelResult.Cancelled, await CancelAsync(user, Now + s_grace + TimeSpan.FromMinutes(3)));
         Assert.Equal(AccountDeletionCancelResult.NotPending, await CancelAsync(user, Now + s_grace + TimeSpan.FromMinutes(4)));
+    }
+
+    [Fact]
+    public async Task Release_WithRetryAt_WaitsUntilThen_AndOnlyForTheOwner()
+    {
+        Guid failing = Guid.CreateVersion7();
+        Guid healthy = Guid.CreateVersion7();
+        await AddAsync(AccountDeletionRequest.Create(failing, Now, s_grace));
+        await AddAsync(AccountDeletionRequest.Create(healthy, Now.AddMinutes(1), s_grace));
+        DateTimeOffset round = Now + s_grace + TimeSpan.FromMinutes(5);
+        AccountDeletionRequest first = Assert.Single(await ClaimAsync(round, batch: 1));
+        Assert.Equal((failing, 1), (first.UserId, first.Attempts));
+
+        await InScopeAsync<IAccountDeletionStore>(store => store.ReleaseAsync(first.Id, first.Attempts + 5, round.AddHours(1), CancellationToken.None)); // чужой номер — не применяется
+        Assert.Equal(AccountDeletionCancelResult.InProgress, await CancelAsync(failing, round.AddSeconds(1))); // всё ещё держит первый: чужое освобождение не применилось
+        await InScopeAsync<IAccountDeletionStore>(store => store.ReleaseAsync(first.Id, first.Attempts, round.AddMinutes(10), CancellationToken.None));
+
+        // Падающий запрос ждёт паузы и не вытесняет остальные: при пачке в один берётся здоровый.
+        Assert.Equal([healthy], (await ClaimAsync(round.AddMinutes(1), batch: 1)).Select(request => request.UserId));
+        Assert.Equal([failing], (await ClaimAsync(round.AddMinutes(11), batch: 1)).Select(request => request.UserId));
+        AccountDeletionRequest again = (await InScopeAsync<IAccountDeletionStore, AccountDeletionRequest?>(store => store.FindPendingAsync(failing, CancellationToken.None)))!;
+        Assert.Equal(2, again.Attempts);
+    }
+
+    [Fact]
+    public async Task ExtendLease_OnlyOwnerOfPendingRequest_FalseAfterCancelOrTakeover()
+    {
+        Guid user = Guid.CreateVersion7();
+        await AddAsync(AccountDeletionRequest.Create(user, Now, s_grace));
+        DateTimeOffset round = Now + s_grace + TimeSpan.FromMinutes(1);
+        AccountDeletionRequest claimed = Assert.Single(await ClaimAsync(round));
+
+        Assert.True(await ExtendAsync(claimed, round.AddMinutes(10)));
+        Assert.Equal(AccountDeletionCancelResult.InProgress, await CancelAsync(user, round.AddMinutes(8))); // продлённая аренда держит отмену
+        Assert.False(await InScopeAsync<IAccountDeletionStore, bool>(store => store.TryExtendLeaseAsync(claimed.Id, claimed.Attempts + 1, round.AddHours(1), CancellationToken.None)));
+
+        // Аренда истекла (упавший экземпляр), запрос взял другой: у первого продление не проходит.
+        AccountDeletionRequest second = Assert.Single(await ClaimAsync(round.AddMinutes(11)));
+        Assert.Equal(claimed.Attempts + 1, second.Attempts);
+        Assert.False(await ExtendAsync(claimed, round.AddHours(1)));
+        Assert.True(await ExtendAsync(second, round.AddHours(1)));
+
+        await InScopeAsync<IAccountDeletionStore>(store => store.ReleaseAsync(second.Id, second.Attempts, null, CancellationToken.None));
+        Assert.Equal(AccountDeletionCancelResult.Cancelled, await CancelAsync(user, round.AddMinutes(12)));
+        Assert.False(await ExtendAsync(second, round.AddHours(2))); // отменён — продлевать нечего
+        Assert.False(await BeginAsync(second, round.AddHours(2), round.AddMinutes(13))); // и начинать удаление нельзя
+    }
+
+    [Fact]
+    public async Task BeginDeletion_IsPointOfNoReturn_CancelRefusedEvenAfterLeaseExpires()
+    {
+        Guid user = Guid.CreateVersion7();
+        await AddAsync(AccountDeletionRequest.Create(user, Now, s_grace));
+        DateTimeOffset round = Now + s_grace + TimeSpan.FromMinutes(1);
+        AccountDeletionRequest claimed = Assert.Single(await ClaimAsync(round));
+
+        Assert.True(await BeginAsync(claimed, round + s_lease, round.AddSeconds(30)));
+
+        AccountDeletionRequest started = (await InScopeAsync<IAccountDeletionStore, AccountDeletionRequest?>(store => store.FindPendingAsync(user, CancellationToken.None)))!;
+        Assert.Equal(round.AddSeconds(30), started.StartedAt);
+        Assert.Equal(AccountDeletionCancelResult.InProgress, await CancelAsync(user, round + s_lease + TimeSpan.FromHours(1))); // аренда давно истекла, но удаление начато
+        Assert.Single(await ClaimAsync(round + s_lease + TimeSpan.FromHours(1))); // и его заканчивает другая реплика
+        Assert.True(await InScopeAsync<IAccountDeletionStore, bool>(store => store.TryCompleteAsync(claimed.Id, round.AddHours(2), CancellationToken.None)));
+    }
+
+    [Fact]
+    public async Task Cancel_WinsOverBegin_WhenBothRace_ExactlyOneOfThemSucceeds()
+    {
+        for (int attempt = 0; attempt < 20; attempt++)
+        {
+            Guid user = Guid.CreateVersion7();
+            await AddAsync(AccountDeletionRequest.Create(user, Now, s_grace));
+            DateTimeOffset round = Now + s_grace + TimeSpan.FromMinutes(1);
+            AccountDeletionRequest claimed = Assert.Single(await ClaimAsync(round));
+            // Аренда уже истекла к моменту отмены (долгая проверка админа), а вторая реплика ещё не перехватила.
+            Task<AccountDeletionCancelResult> cancel = CancelAsync(user, round + s_lease + TimeSpan.FromMinutes(1));
+            Task<bool> begin = BeginAsync(claimed, round + s_lease + TimeSpan.FromMinutes(10), round + s_lease + TimeSpan.FromMinutes(1));
+
+            await Task.WhenAll(cancel, begin);
+
+            Assert.True((await cancel == AccountDeletionCancelResult.Cancelled) != await begin, "ровно одно из двух: отмена или начало удаления");
+            await InScopeAsync<IAccountDeletionStore, bool>(store => store.TryCompleteAsync(claimed.Id, round, CancellationToken.None));
+        }
+    }
+
+    [Fact]
+    public async Task AdminDeletionLock_OneHolderAtATime_ReleasedOnDispose()
+    {
+        await using AsyncServiceScope first = Fixture.Services.CreateAsyncScope();
+        await using AsyncServiceScope second = Fixture.Services.CreateAsyncScope();
+        IAccountDeletionStore storeA = first.ServiceProvider.GetRequiredService<IAccountDeletionStore>();
+        IAccountDeletionStore storeB = second.ServiceProvider.GetRequiredService<IAccountDeletionStore>();
+
+        IAsyncDisposable? held = await storeA.TryLockAdminDeletionAsync(CancellationToken.None);
+        Assert.NotNull(held);
+        Assert.Null(await storeB.TryLockAdminDeletionAsync(CancellationToken.None)); // вторая реплика ждёт круга
+        await held.DisposeAsync();
+
+        IAsyncDisposable? next = await storeB.TryLockAdminDeletionAsync(CancellationToken.None);
+        Assert.NotNull(next);
+        Assert.Null(await storeA.TryLockAdminDeletionAsync(CancellationToken.None));
+        await next.DisposeAsync();
     }
 
     [Fact]
@@ -177,6 +280,12 @@ public sealed class AccountDeletionStoreTests(InfrastructureFixture fixture) : P
 
     private Task<IReadOnlyList<AccountDeletionRequest>> ClaimAsync(DateTimeOffset now, int batch = 50) =>
         InScopeAsync<IAccountDeletionStore, IReadOnlyList<AccountDeletionRequest>>(store => store.ClaimDueAsync(batch, s_lease, now, CancellationToken.None));
+
+    private Task<bool> ExtendAsync(AccountDeletionRequest request, DateTimeOffset until) =>
+        InScopeAsync<IAccountDeletionStore, bool>(store => store.TryExtendLeaseAsync(request.Id, request.Attempts, until, CancellationToken.None));
+
+    private Task<bool> BeginAsync(AccountDeletionRequest request, DateTimeOffset until, DateTimeOffset now) =>
+        InScopeAsync<IAccountDeletionStore, bool>(store => store.TryBeginDeletionAsync(request.Id, request.Attempts, until, now, CancellationToken.None));
 
     private async Task<string[]> ColumnsAsync()
     {

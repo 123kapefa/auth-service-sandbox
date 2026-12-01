@@ -48,6 +48,21 @@ public sealed class AccountDeletionRequest
     /// <summary>Запрос взят в работу фоновым обработчиком до этого времени: другая реплика его не возьмёт, а отмена ждёт.</summary>
     public DateTimeOffset? LockedUntil { get; private set; }
 
+    /// <summary>
+    /// Сколько раз запрос брали в работу. Номер последнего взятия — подтверждение владения: продлить аренду, начать удаление и вернуть в очередь может только тот,
+    /// кто взял запрос последним (отстающая реплика с истёкшей арендой ничего не применит). Он же — основа паузы после сбоев.
+    /// </summary>
+    public int Attempts { get; private set; }
+
+    /// <summary>Пауза после сбоя: раньше этого времени запрос не берётся, чтобы стабильно падающие запросы не вытесняли остальные.</summary>
+    public DateTimeOffset? NextAttemptAt { get; private set; }
+
+    /// <summary>
+    /// Когда обработчик перешёл точку невозврата (сейчас начнёт удалять пользователя в Keycloak). С этого момента отмена запрещена даже после истечения
+    /// аренды: запрос обязан дойти до конца (удалить, поставить событие, отметить выполненным), иначе человек оказался бы «отменившим» уже удалённый аккаунт.
+    /// </summary>
+    public DateTimeOffset? StartedAt { get; private set; }
+
     public static AccountDeletionRequest Create(Guid userId, DateTimeOffset now, TimeSpan grace)
     {
         if (userId == Guid.Empty)

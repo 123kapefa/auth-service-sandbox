@@ -34,6 +34,7 @@ public sealed class DataExportEndpoint : IEndpoint
             .RequireUser()
             .Produces<DataExportResponse>(StatusCodes.Status200OK, "application/json")
             .Produces<Envelope>(StatusCodes.Status401Unauthorized, "application/json")
+            .Produces<Envelope>(StatusCodes.Status403Forbidden, "application/json")
             .Produces<Envelope>(StatusCodes.Status404NotFound, "application/json")
             .Produces<Envelope>(StatusCodes.Status429TooManyRequests, "application/json")
             .Produces<Envelope>(StatusCodes.Status500InternalServerError, "application/json");
@@ -68,7 +69,10 @@ public sealed class DataExportEndpoint : IEndpoint
             response.Headers[HeaderNames.Pragma] = "no-cache";
             response.Headers[HeaderNames.ContentDisposition] = $"attachment; filename=\"{DataExportContents.FileName(export.GeneratedAt)}\"";
             response.Headers[HeaderNames.XContentTypeOptions] = "nosniff";
-            await JsonSerializer.SerializeAsync(response.Body, export, _json, httpContext.RequestAborted);
+            // Сначала целиком в память: сбой сериализации после заголовков отдал бы человеку обрезанный файл со статусом 200.
+            byte[] body = JsonSerializer.SerializeToUtf8Bytes(export, _json);
+            response.ContentLength = body.Length;
+            await response.Body.WriteAsync(body, httpContext.RequestAborted);
         }
     }
 }

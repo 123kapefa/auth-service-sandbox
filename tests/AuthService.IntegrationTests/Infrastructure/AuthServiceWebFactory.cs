@@ -72,6 +72,9 @@ public sealed class AuthServiceWebFactory : WebApplicationFactory<Program>
     /// <summary>Запросы на удаление аккаунта в памяти вместо Postgres (15.3).</summary>
     public InMemoryAccountDeletions AccountDeletions { get; } = new();
 
+    /// <summary>Очередь доставки в памяти вместо Postgres (15.3: обезличивание событий при удалении аккаунта).</summary>
+    public InMemoryOutbox Outbox { get; } = new();
+
     /// <summary>Устройства сессий в памяти вместо Postgres.</summary>
     public InMemoryLoginDevices LoginDevices { get; } = new();
 
@@ -229,6 +232,8 @@ public sealed class AuthServiceWebFactory : WebApplicationFactory<Program>
             services.AddSingleton<IInvitationStore>(Invitations);
             services.RemoveAll<IAccountDeletionStore>();
             services.AddSingleton<IAccountDeletionStore>(AccountDeletions);
+            services.RemoveAll<IOutboxStore>();
+            services.AddSingleton<IOutboxStore>(Outbox);
             services.RemoveAll<ILoginDeviceStore>();
             services.AddSingleton<ILoginDeviceStore>(LoginDevices);
             services.RemoveAll<IProjectBranding>();

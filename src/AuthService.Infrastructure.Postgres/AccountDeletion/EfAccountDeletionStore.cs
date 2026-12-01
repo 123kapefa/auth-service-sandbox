@@ -18,14 +18,18 @@ internal sealed class EfAccountDeletionStore(AuthDbContext db) : IAccountDeletio
         WITH due AS (
           SELECT r.id FROM auth.account_deletion_requests r
           WHERE r.status = 'Pending' AND r.scheduled_at <= @now AND (r.locked_until IS NULL OR r.locked_until <= @now)
+            AND (r.next_attempt_at IS NULL OR r.next_attempt_at <= @now)
           ORDER BY r.scheduled_at
           LIMIT @batch
           FOR UPDATE OF r SKIP LOCKED)
         UPDATE auth.account_deletion_requests r
-        SET locked_until = @until
+        SET locked_until = @until, attempts = r.attempts + 1
         FROM due WHERE r.id = due.id
         RETURNING r.id
         """;
+
+    // Одна общая блокировка на весь сервис: «удаление админов» (проверка последнего админа + удаление в Keycloak).
+    private const string ADMIN_LOCK_KEY = "account-deletion:admins";
 
     public Task<AccountDeletionRequest?> FindPendingAsync(Guid userId, CancellationToken cancellationToken) =>
         db.AccountDeletionRequests.AsNoTracking()
@@ -58,6 +62,7 @@ internal sealed class EfAccountDeletionStore(AuthDbContext db) : IAccountDeletio
         int cancelled = await db.AccountDeletionRequests
             .Where(request => request.UserId == userId
                 && request.Status == AccountDeletionStatus.Pending
+                && request.StartedAt == null
                 && (request.LockedUntil == null || request.LockedUntil <= now))
             .ExecuteUpdateAsync(
                 setters => setters
@@ -69,7 +74,7 @@ internal sealed class EfAccountDeletionStore(AuthDbContext db) : IAccountDeletio
             return AccountDeletionCancelResult.Cancelled;
         }
 
-        // Не отменили: либо ожидающего нет, либо его уже удаляет фоновый обработчик.
+        // Не отменили: либо ожидающего нет, либо его уже удаляет фоновый обработчик (держит аренду или прошёл точку невозврата).
         return await db.AccountDeletionRequests.AnyAsync(
             request => request.UserId == userId && request.Status == AccountDeletionStatus.Pending, cancellationToken)
             ? AccountDeletionCancelResult.InProgress
@@ -137,8 +142,69 @@ internal sealed class EfAccountDeletionStore(AuthDbContext db) : IAccountDeletio
                 cancellationToken) == 1;
     }
 
-    public async Task ReleaseAsync(Guid id, CancellationToken cancellationToken) =>
+    public async Task<bool> TryExtendLeaseAsync(Guid id, int attempt, DateTimeOffset until, CancellationToken cancellationToken) =>
         await db.AccountDeletionRequests
-            .Where(request => request.Id == id && request.Status == AccountDeletionStatus.Pending)
-            .ExecuteUpdateAsync(setters => setters.SetProperty(request => request.LockedUntil, (DateTimeOffset?)null), cancellationToken);
+            .Where(request => request.Id == id && request.Status == AccountDeletionStatus.Pending && request.Attempts == attempt)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(request => request.LockedUntil, (DateTimeOffset?)until), cancellationToken) == 1;
+
+    public async Task<bool> TryBeginDeletionAsync(Guid id, int attempt, DateTimeOffset until, DateTimeOffset now, CancellationToken cancellationToken) =>
+        await db.AccountDeletionRequests
+            .Where(request => request.Id == id && request.Status == AccountDeletionStatus.Pending && request.Attempts == attempt)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(request => request.LockedUntil, (DateTimeOffset?)until)
+                    .SetProperty(request => request.StartedAt, request => request.StartedAt ?? now),
+                cancellationToken) == 1;
+
+    public async Task ReleaseAsync(Guid id, int attempt, DateTimeOffset? retryAt, CancellationToken cancellationToken) =>
+        await db.AccountDeletionRequests
+            .Where(request => request.Id == id && request.Status == AccountDeletionStatus.Pending && request.Attempts == attempt)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(request => request.LockedUntil, (DateTimeOffset?)null)
+                    .SetProperty(request => request.NextAttemptAt, retryAt),
+                cancellationToken);
+
+    public async Task<IAsyncDisposable?> TryLockAdminDeletionAsync(CancellationToken cancellationToken)
+    {
+        // Блокировка сессионная и живёт на соединении этого хранилища (его держит открытым ClaimDueAsync до конца круга); обычные запросы того же круга идут
+        // по тому же соединению и блокировке не мешают. Упало соединение — Postgres сам снимет блокировку.
+        DbConnection connection = db.Database.GetDbConnection();
+        if (connection.State != ConnectionState.Open)
+        {
+            await connection.OpenAsync(cancellationToken);
+        }
+
+        if (!await ScalarAsync("SELECT pg_try_advisory_lock(hashtextextended(@key, 0))", connection, cancellationToken))
+        {
+            return null;
+        }
+
+        return new AdminLock(connection);
+    }
+
+    private static async Task<bool> ScalarAsync(string sql, DbConnection connection, CancellationToken cancellationToken)
+    {
+        await using DbCommand command = connection.CreateCommand();
+#pragma warning disable CA2100 // SQL — только константы этого класса, значение ключа — параметром.
+        command.CommandText = sql;
+#pragma warning restore CA2100
+        command.Parameters.Add(new NpgsqlParameter("key", ADMIN_LOCK_KEY) { NpgsqlDbType = NpgsqlDbType.Text });
+        return await command.ExecuteScalarAsync(cancellationToken) is true;
+    }
+
+    private sealed class AdminLock(DbConnection connection) : IAsyncDisposable
+    {
+        public async ValueTask DisposeAsync()
+        {
+            try
+            {
+                await ScalarAsync("SELECT pg_advisory_unlock(hashtextextended(@key, 0))", connection, CancellationToken.None);
+            }
+            catch (Exception exception) when (exception is DbException or InvalidOperationException)
+            {
+                // Соединение уже закрыто или оборвано: блокировка снята вместе с сессией.
+            }
+        }
+    }
 }

@@ -11,7 +11,7 @@ public enum AccountDeletionCancelResult
     /// <summary>Ожидающего запроса нет (не было, уже отменён, выполнен или остановлен).</summary>
     NotPending,
 
-    /// <summary>Срок вышел, и фоновый обработчик уже удаляет аккаунт: отменить поздно.</summary>
+    /// <summary>Срок вышел, и фоновый обработчик уже удаляет аккаунт (держит аренду или прошёл точку невозврата): отменить поздно.</summary>
     InProgress,
 }
 
@@ -31,7 +31,7 @@ public interface IAccountDeletionStore
     /// <summary>Добавить. false — у человека уже есть ожидающий запрос (уникальный индекс, гонка двух запросов).</summary>
     Task<bool> AddAsync(AccountDeletionRequest request, CancellationToken cancellationToken);
 
-    /// <summary>Ожидает → отменён, если запрос ещё не взят в работу.</summary>
+    /// <summary>Ожидает → отменён, если запрос не держит обработчик (аренда) и не начал удаление (<see cref="AccountDeletionRequest.StartedAt"/>).</summary>
     Task<AccountDeletionCancelResult> TryCancelAsync(Guid userId, DateTimeOffset now, CancellationToken cancellationToken);
 
     /// <summary>
@@ -46,6 +46,28 @@ public interface IAccountDeletionStore
     /// <summary>Ожидает → остановлен: к сроку человек последний админ приложений <paramref name="apps"/>. false — запрос уже не ожидает.</summary>
     Task<bool> TryBlockAsync(Guid id, IReadOnlyList<string> apps, DateTimeOffset now, CancellationToken cancellationToken);
 
-    /// <summary>Вернуть взятый запрос в очередь (сбой Keycloak или базы): следующий круг попробует снова.</summary>
-    Task ReleaseAsync(Guid id, CancellationToken cancellationToken);
+    /// <summary>
+    /// Продлить аренду до <paramref name="until"/> одним условным обновлением: запрос ещё ожидает и им владеет взявший (<paramref name="attempt"/> — номер
+    /// взятия, <see cref="AccountDeletionRequest.Attempts"/>). false — запрос отменён, закончен или перехвачен другой репликой: ничего не делать.
+    /// </summary>
+    Task<bool> TryExtendLeaseAsync(Guid id, int attempt, DateTimeOffset until, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Точка невозврата: продлить аренду (как <see cref="TryExtendLeaseAsync"/>) и запомнить <see cref="AccountDeletionRequest.StartedAt"/> — с этого момента
+    /// отмена невозможна. Один атомарный UPDATE: либо отмена выиграла (false, не удалять), либо удаление.
+    /// </summary>
+    Task<bool> TryBeginDeletionAsync(Guid id, int attempt, DateTimeOffset until, DateTimeOffset now, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Вернуть взятый запрос в очередь (сбой Keycloak или базы): следующий круг попробует снова, но не раньше <paramref name="retryAt"/> (null — сразу).
+    /// Применяется, только если запросом всё ещё владеет взявший (<paramref name="attempt"/>).
+    /// </summary>
+    Task ReleaseAsync(Guid id, int attempt, DateTimeOffset? retryAt, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Взять общую блокировку «удаление админов»: проверка «последний админ» и удаление пользователя идут строго по одному на весь сервис, иначе два
+    /// последних админа на разных репликах каждый увидит в другом «не последнего» и удалятся оба. null — блокировку держит другой: запрос вернуть в очередь.
+    /// Блокировку держит соединение этого хранилища; освободить — <see cref="IAsyncDisposable.DisposeAsync"/>.
+    /// </summary>
+    Task<IAsyncDisposable?> TryLockAdminDeletionAsync(CancellationToken cancellationToken);
 }

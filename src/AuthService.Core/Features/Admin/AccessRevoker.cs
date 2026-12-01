@@ -34,4 +34,26 @@ public sealed class AccessRevoker(IIdentityAdmin identityAdmin, ITokenRevocation
 
         return UnitResult.Success<Error>();
     }
+
+    /// <summary>Номера сессий пользователя, чтобы после удаления аккаунта отозвать их токены по sid. Не получилось прочитать — пусто (останется отметка на пользователя).</summary>
+    public async Task<IReadOnlyList<string>> SessionIdsAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        Result<IReadOnlyList<IdentitySession>, Error> sessions = await identityAdmin.GetSessionsAsync(userId, cancellationToken);
+        return sessions.IsSuccess ? [.. sessions.Value.Select(session => session.Id)] : [];
+    }
+
+    /// <summary>
+    /// Отозвать доступ уже удалённого пользователя: отметка на пользователя и на каждую его сессию (<paramref name="sessionIds"/> — из <see cref="SessionIdsAsync"/>
+    /// до удаления). Завершать сессии в Keycloak не нужно — они ушли вместе с пользователем. Повтор безопасен: это запись отметок, срок жизни которых
+    /// равен сроку жизни токена, и новая отметка просто заменяет прежнюю.
+    /// </summary>
+    public async Task RevokeDeletedUserAsync(Guid userId, IReadOnlyList<string> sessionIds, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(sessionIds);
+        await revocations.RevokeUserAsync(userId.ToString(), timeProvider.GetUtcNow(), cancellationToken);
+        foreach (string sessionId in sessionIds)
+        {
+            await revocations.RevokeSessionAsync(sessionId, cancellationToken);
+        }
+    }
 }

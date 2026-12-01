@@ -170,6 +170,8 @@ public sealed class FakeIdentityAdmin : IIdentityAdmin
         Logouts.Clear();
         DeletedUsers.Clear();
         DeleteUnavailable = false;
+        DeleteDelay = TimeSpan.Zero;
+        OnClientsRead = null;
         DeletedSessions.Clear();
         LoginEvents.Clear();
         AdminEvents.Clear();
@@ -236,9 +238,19 @@ public sealed class FakeIdentityAdmin : IIdentityAdmin
     }
 
     // Как FGAP v2: учётка видит клиенты приложений и клиенты входа.
-    public Task<Result<IReadOnlyList<ClientInfo>, Error>> GetClientsAsync(CancellationToken cancellationToken) =>
-        Task.FromResult(Result.Success<IReadOnlyList<ClientInfo>, Error>(
-            [.. _appRoles.Keys.Order(StringComparer.Ordinal).Select(clientId => new ClientInfo(clientId, $"Приложение {clientId}"))]));
+    /// <summary>Вызывается в начале чтения списка приложений — первого шага проверки «последний админ» (тесту нужно «долгая проверка, за это время…»).</summary>
+    public Func<Task>? OnClientsRead { get; set; }
+
+    public async Task<Result<IReadOnlyList<ClientInfo>, Error>> GetClientsAsync(CancellationToken cancellationToken)
+    {
+        if (OnClientsRead is { } hook)
+        {
+            await hook();
+        }
+
+        return Result.Success<IReadOnlyList<ClientInfo>, Error>(
+            [.. _appRoles.Keys.Order(StringComparer.Ordinal).Select(clientId => new ClientInfo(clientId, $"Приложение {clientId}"))]);
+    }
 
     public Task<Result<IReadOnlyList<string>, Error>> GetClientRolesAsync(Guid userId, string clientId, CancellationToken cancellationToken) =>
         Task.FromResult(_accounts.TryGetValue(userId, out Account? account)
@@ -582,20 +594,28 @@ public sealed class FakeIdentityAdmin : IIdentityAdmin
     /// <summary>Удаление пользователя «падает» (Keycloak недоступен).</summary>
     public bool DeleteUnavailable { get; set; }
 
-    public Task<UnitResult<Error>> DeleteUserAsync(Guid userId, CancellationToken cancellationToken)
+    /// <summary>Сколько «длится» удаление пользователя (тесту нужно, чтобы две реплики пересеклись).</summary>
+    public TimeSpan DeleteDelay { get; set; }
+
+    public async Task<UnitResult<Error>> DeleteUserAsync(Guid userId, CancellationToken cancellationToken)
     {
         if (DeleteUnavailable)
         {
-            return Task.FromResult(UnitResult.Failure(IdentityProviderErrors.Unavailable()));
+            return UnitResult.Failure(IdentityProviderErrors.Unavailable());
+        }
+
+        if (DeleteDelay > TimeSpan.Zero)
+        {
+            await Task.Delay(DeleteDelay, cancellationToken);
         }
 
         if (!_accounts.TryRemove(userId, out _))
         {
-            return Task.FromResult(UnitResult.Failure(IdentityProviderErrors.UserNotFound()));
+            return UnitResult.Failure(IdentityProviderErrors.UserNotFound());
         }
 
         DeletedUsers.Add(userId);
-        return Task.FromResult(UnitResult.Success<Error>());
+        return UnitResult.Success<Error>();
     }
 
     public Task<UnitResult<Error>> LogoutUserAsync(Guid userId, CancellationToken cancellationToken)
