@@ -15,11 +15,15 @@ public sealed partial class AdminAudit(IAuditLog log, CurrentUser actor, TimePro
 {
     private static readonly JsonSerializerOptions _json = new(JsonSerializerDefaults.Web);
 
-    /// <summary>Действие с пользователем; app — приложение, которого оно касается (null — весь аккаунт).</summary>
-    public Task RecordAsync(string action, IdentityUser target, object changes, CancellationToken cancellationToken, string? app = null)
+    /// <summary>
+    /// Действие с пользователем; app — приложение, которого оно касается (null — весь аккаунт); events — события для подписчиков (14.2),
+    /// они записываются в очередь доставки вместе с записью журнала, в одной транзакции.
+    /// </summary>
+    public Task RecordAsync(
+        string action, IdentityUser target, object changes, CancellationToken cancellationToken, string? app = null, IReadOnlyList<OutboxEvent>? events = null)
     {
         ArgumentNullException.ThrowIfNull(target);
-        return RecordAsync(action, AuditActions.USER_OBJECT, target.Id, target.Username, changes, cancellationToken, app);
+        return RecordAsync(action, AuditActions.USER_OBJECT, target.Id, target.Username, changes, cancellationToken, app, events);
     }
 
     /// <summary>Действие над объектом любого типа: роль, право…</summary>

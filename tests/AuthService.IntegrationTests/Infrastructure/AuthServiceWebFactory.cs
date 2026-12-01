@@ -58,6 +58,15 @@ public sealed class AuthServiceWebFactory : WebApplicationFactory<Program>
     /// <summary>Ключи сервисов в памяти вместо Postgres.</summary>
     public InMemoryServiceKeyStore ServiceKeys { get; } = new();
 
+    /// <summary>Подписки на события в памяти вместо Postgres (14.2).</summary>
+    public InMemoryEventSubscriptions Subscriptions { get; } = new();
+
+    /// <summary>Позиция опроса Keycloak и отпечатки событий в памяти (14.2).</summary>
+    public InMemoryExternalEvents ExternalEvents { get; } = new();
+
+    /// <summary>Отправка вебхуков в памяти: что ушло подписчикам (14.2).</summary>
+    public RecordingWebhookSender Webhooks { get; } = new();
+
     /// <summary>Устройства сессий в памяти вместо Postgres.</summary>
     public InMemoryLoginDevices LoginDevices { get; } = new();
 
@@ -177,6 +186,8 @@ public sealed class AuthServiceWebFactory : WebApplicationFactory<Program>
         builder.UseSetting("Metrics:Port", "0");
         // Лимиты частоты в обычных тестах выключены (все запросы приходят с одного «адреса»); их проверяет RateLimitingTests.
         builder.UseSetting("RateLimiting:Enabled", "false");
+        // Опрос событий Keycloak в обычных тестах выключен (база недоступна); его проверяют KeycloakEventsPollerTests, вызывая опрос напрямую.
+        builder.UseSetting("Events:KeycloakPollSeconds", "0");
         builder.ConfigureLogging(logging => logging.AddProvider(Logs));
         builder.ConfigureTestServices(services =>
         {
@@ -198,6 +209,12 @@ public sealed class AuthServiceWebFactory : WebApplicationFactory<Program>
             services.AddSingleton<IServiceRegistry>(ServiceRegistry);
             services.RemoveAll<IServiceKeyStore>();
             services.AddSingleton<IServiceKeyStore>(ServiceKeys);
+            services.RemoveAll<IEventSubscriptionStore>();
+            services.AddSingleton<IEventSubscriptionStore>(Subscriptions);
+            services.RemoveAll<IExternalEventStore>();
+            services.AddSingleton<IExternalEventStore>(ExternalEvents);
+            services.RemoveAll<IWebhookSender>();
+            services.AddSingleton<IWebhookSender>(Webhooks);
             services.RemoveAll<ILoginDeviceStore>();
             services.AddSingleton<ILoginDeviceStore>(LoginDevices);
             services.RemoveAll<IProjectBranding>();

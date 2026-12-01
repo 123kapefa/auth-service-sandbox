@@ -3,6 +3,7 @@ using System.Text.Json;
 using AuthService.Core;
 using AuthService.Core.Abstractions;
 using AuthService.Domain.AuditLog;
+using AuthService.Domain.Events;
 using AuthService.Domain.Sessions;
 using AuthService.IntegrationTests.Infrastructure;
 using CSharpFunctionalExtensions;
@@ -173,6 +174,9 @@ public sealed class LoginFlowTests : IClassFixture<AuthServiceWebFactory>
     public async Task Callback_AfterPhoneChange_AuditedOnce_ByThePerson()
     {
         _factory.AuditLog.Reset();
+        _factory.Subscriptions.Reset();
+        await _factory.Subscriptions.AddAsync(
+            EventSubscription.Create("Профили", "https://hooks.example.test/events", [], null, "protected", DateTimeOffset.UtcNow, null), CancellationToken.None);
         _factory.IdentityAdmin.Add(TestUser.Customer);
         _factory.IdentityAdmin.SetPhoneChanged(TestUser.Customer, "+79990000001", "+79990000002", DateTimeOffset.UtcNow.AddSeconds(-5));
         _keycloak.TokenResult = FakeIdentityProvider.Tokens(_factory.CreateToken(TestUser.Customer), "refresh-1");
@@ -188,6 +192,13 @@ public sealed class LoginFlowTests : IClassFixture<AuthServiceWebFactory>
         using JsonDocument changes = JsonDocument.Parse(entry.Changes);
         Assert.Equal("+79990000001", changes.RootElement.GetProperty("phone").GetProperty("old").GetString());
         Assert.Equal("+79990000002", changes.RootElement.GetProperty("phone").GetProperty("new").GetString());
+
+        // Событие для подписчиков (14.2) — одно, как и запись журнала: повторный возврат из Keycloak не рассылает его снова.
+        OutboxEvent queued = Assert.Single(_factory.AuditLog.Events);
+        Assert.Equal("user.phone_changed", queued.Type);
+        using JsonDocument payload = JsonDocument.Parse(queued.PayloadJson);
+        Assert.Equal(TestUser.Customer.Id, payload.RootElement.GetProperty("userId").GetGuid());
+        Assert.Equal("+79990000002", payload.RootElement.GetProperty("data").GetProperty("phone").GetProperty("new").GetString());
     }
 
     [Theory]

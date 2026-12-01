@@ -1,5 +1,6 @@
 using AuthService.Contracts.Admin;
 using AuthService.Core.Abstractions;
+using AuthService.Core.Features.Events;
 using CSharpFunctionalExtensions;
 using FluentValidation;
 using FluentValidation.Results;
@@ -21,7 +22,8 @@ public sealed class AppAccessHandler(
     AdminTargets targets,
     ITokenRevocationStore revocations,
     AdminAudit audit,
-    TimeProvider timeProvider)
+    TimeProvider timeProvider,
+    UserEvents userEvents)
 {
     public async Task<Result<IReadOnlyList<AppAccessResponse>, Error>> GetAsync(
         Guid userId,
@@ -92,12 +94,15 @@ public sealed class AppAccessHandler(
                 await revocations.RevokeAppAsync(clientId, userId.ToString(), timeProvider.GetUtcNow(), cancellationToken);
             }
 
+            IReadOnlyList<OutboxEvent> events = await userEvents.TryBuildAsync(
+                hasAccess ? EventTypes.USER_APP_ACCESS_GRANTED : EventTypes.USER_APP_ACCESS_REVOKED, userId, clientId, new { app = clientId }, cancellationToken);
             await audit.RecordAsync(
                 AuditActions.USER_APP_ACCESS_CHANGED,
                 user.Value,
                 new { app = clientId, hasAccess = new { old = app.HasAccess, @new = hasAccess } },
                 cancellationToken,
-                clientId);
+                clientId,
+                events);
         }
 
         return await ListAsync(userId, cancellationToken);

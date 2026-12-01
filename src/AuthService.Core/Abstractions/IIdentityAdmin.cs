@@ -76,6 +76,18 @@ public interface IIdentityAdmin
         CancellationToken cancellationToken);
 
     /// <summary>
+    /// События администрирования Keycloak (admin-events, включены в realm): новые сверху. По ним сервис узнаёт, что пользователя создали или удалили не через него
+    /// (консоль Keycloak). Нет в источнике — пусто.
+    /// </summary>
+    Task<Result<IReadOnlyList<AdminEvent>, Error>> GetAdminEventsAsync(
+        IReadOnlyCollection<string> resourceTypes,
+        IReadOnlyCollection<string> operationTypes,
+        int first,
+        int max,
+        CancellationToken cancellationToken) =>
+        Task.FromResult(Result.Success<IReadOnlyList<AdminEvent>, Error>([]));
+
+    /// <summary>
     /// Роли клиента приложения с атрибутами: и роли (kind=role), и права (kind=permission). Служебной учётке нужно
     /// точечное право на клиент (FGAP v2). Нет такого клиента или нет права на него — NotFound.
     /// </summary>
@@ -210,6 +222,7 @@ public sealed record IdentitySession(
 /// <param name="Error">Причина ошибки (invalid_user_credentials, user_disabled…).</param>
 /// <param name="Username">Логин, если Keycloak его записал.</param>
 /// <param name="SessionId">Сессия (у LOGIN — начатая этим входом; у ошибки входа — null).</param>
+/// <param name="Details">Подробности события, как их записал Keycloak (у UPDATE_EMAIL — previous_email и updated_email).</param>
 public sealed record LoginEvent(
     DateTimeOffset Time,
     string Type,
@@ -218,7 +231,15 @@ public sealed record LoginEvent(
     string? ClientId,
     string? Error,
     string? Username,
-    string? SessionId = null);
+    string? SessionId = null,
+    IReadOnlyDictionary<string, string>? Details = null);
+
+/// <summary>Событие администрирования Keycloak (журнал admin-events): кто-то создал, изменил или удалил объект realm.</summary>
+/// <param name="Time">Когда.</param>
+/// <param name="OperationType">CREATE, UPDATE, DELETE, ACTION.</param>
+/// <param name="ResourceType">USER, CLIENT, REALM_ROLE…</param>
+/// <param name="ResourcePath">Путь объекта: users/{id}.</param>
+public sealed record AdminEvent(DateTimeOffset Time, string OperationType, string ResourceType, string ResourcePath);
 
 /// <summary>Типы событий входа Keycloak, которые показывает журнал.</summary>
 public static class LoginEventTypes

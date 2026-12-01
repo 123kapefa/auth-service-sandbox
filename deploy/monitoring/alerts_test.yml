@@ -391,3 +391,80 @@ tests:
     alert_rule_test:
       - { eval_time: 8m, alertname: AuthDependencyChecksStale, exp_alerts: [] }
 
+  # ── события для подписчиков (этап 14) ──────────────────────────────────────────────────────────
+  - name: очередь событий застряла — самое старое ждёт больше 10 минут
+    interval: 1m
+    input_series:
+      - series: 'auth_outbox_oldest_pending_age_seconds'
+        values: '0 0 100 700 800 900 1000 1100'
+    alert_rule_test:
+      - { eval_time: 3m, alertname: AuthOutboxStuck, exp_alerts: [] }
+      - eval_time: 6m
+        alertname: AuthOutboxStuck
+        exp_alerts:
+          - exp_labels: { severity: warning }
+            exp_annotations:
+              description: "Самое старое событие ждёт доставки 16m 40s: получатель вебхука не отвечает, отклоняет события (смотрите «Подписки» в админке: последняя ошибка у каждой) или доставка остановилась. События не теряются, пока не истекут попытки (до суток), потом уходят в «мёртвые» (auth_outbox_dead)."
+              summary: "События для подписчиков не доставляются больше 10 минут"
+
+  - name: очередь событий идёт — короткое ожидание не тревожит
+    interval: 1m
+    input_series:
+      - series: 'auth_outbox_oldest_pending_age_seconds'
+        values: '0 30 120 300 590 20 0 0'
+    alert_rule_test:
+      - { eval_time: 7m, alertname: AuthOutboxStuck, exp_alerts: [] }
+
+  - name: очередь событий застряла на одной из реплик, на другой пусто — всё равно тревога
+    interval: 1m
+    input_series:
+      - series: 'auth_outbox_oldest_pending_age_seconds{instance="a"}'
+        values: '900x8'
+      - series: 'auth_outbox_oldest_pending_age_seconds{instance="b"}'
+        values: '0x8'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: AuthOutboxStuck
+        exp_alerts:
+          - exp_labels: { severity: warning }
+            exp_annotations:
+              description: "Самое старое событие ждёт доставки 15m 0s: получатель вебхука не отвечает, отклоняет события (смотрите «Подписки» в админке: последняя ошибка у каждой) или доставка остановилась. События не теряются, пока не истекут попытки (до суток), потом уходят в «мёртвые» (auth_outbox_dead)."
+              summary: "События для подписчиков не доставляются больше 10 минут"
+
+  - name: есть недоставляемые события
+    interval: 1m
+    input_series:
+      - series: 'auth_outbox_dead'
+        values: '0 0 2 2 2 2 2 2 2'
+    alert_rule_test:
+      - { eval_time: 4m, alertname: AuthOutboxDead, exp_alerts: [] }
+      - eval_time: 8m
+        alertname: AuthOutboxDead
+        exp_alerts:
+          - exp_labels: { severity: warning }
+            exp_annotations:
+              description: "2 событий признаны недоставляемыми (исчерпаны попытки) и ждут разбора в таблице auth.outbox_messages (dead_at, last_error); через 90 дней они удаляются. Подписчик мог пропустить блокировку, смену ролей или закрытие доступа: сверьте его данные с сервисом входа."
+              summary: "Есть события, которые не удалось доставить подписчикам"
+
+  - name: недоставляемых событий нет — молчит
+    interval: 1m
+    input_series:
+      - series: 'auth_outbox_dead'
+        values: '0x10'
+    alert_rule_test:
+      - { eval_time: 9m, alertname: AuthOutboxDead, exp_alerts: [] }
+
+  - name: события не записались в очередь — база недоступна
+    interval: 1m
+    input_series:
+      - series: 'auth_events_not_queued_total'
+        values: '0 0 0 1 1 1 1 1'
+    alert_rule_test:
+      - { eval_time: 2m, alertname: AuthEventsNotQueued, exp_alerts: [] }
+      - eval_time: 5m
+        alertname: AuthEventsNotQueued
+        exp_alerts:
+          - exp_labels: { severity: critical }
+            exp_annotations:
+              description: "За 15 минут 1 действий (блокировка, роли, доступ) выполнены, но события не записаны: база недоступна. Подписчики о них не узнают — сверьте их данные после восстановления базы."
+              summary: "События о пользователях не попадают в очередь доставки"

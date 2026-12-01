@@ -23,6 +23,7 @@ export function navItems(access: AdminAccess): NavItem[] {
 
   if (access.projectServices) {
     items.push({ to: "/services", label: "Сервисы" });
+    items.push({ to: "/subscriptions", label: "Подписки" });
   }
 
   if (access.projectBranding) {

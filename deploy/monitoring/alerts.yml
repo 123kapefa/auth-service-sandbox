@@ -157,6 +157,34 @@ groups:
           summary: "SmartCaptcha недоступна в проекте {{ $labels.realm }}"
           description: "Сервис капчи не отвечает: капча считается пройденной (captcha-on-outage=pass, лимиты действуют) или не пройденной (reject)."
 
+  # События для подписчиков (этап 14): очередь доставки (outbox) и вебхуки. Живой проверки на стенде у этих правил пока нет (scripts/keycloak/check-events.sh
+  # проверяет доставку, а не оповещения); модульные тесты — в alerts_test.yml.
+  - name: auth-service-events
+    rules:
+      - alert: AuthOutboxStuck
+        expr: max(auth_outbox_oldest_pending_age_seconds) > 600
+        for: 1m
+        labels: { severity: warning }
+        annotations:
+          summary: "События для подписчиков не доставляются больше 10 минут"
+          description: "Самое старое событие ждёт доставки {{ $value | humanizeDuration }}: получатель вебхука не отвечает, отклоняет события (смотрите «Подписки» в админке: последняя ошибка у каждой) или доставка остановилась. События не теряются, пока не истекут попытки (до суток), потом уходят в «мёртвые» (auth_outbox_dead)."
+
+      - alert: AuthOutboxDead
+        expr: max(auth_outbox_dead) > 0
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "Есть события, которые не удалось доставить подписчикам"
+          description: "{{ $value }} событий признаны недоставляемыми (исчерпаны попытки) и ждут разбора в таблице auth.outbox_messages (dead_at, last_error); через 90 дней они удаляются. Подписчик мог пропустить блокировку, смену ролей или закрытие доступа: сверьте его данные с сервисом входа."
+
+      - alert: AuthEventsNotQueued
+        expr: sum(increase(auth_events_not_queued_total[15m])) > 0
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "События о пользователях не попадают в очередь доставки"
+          description: "За 15 минут {{ $value }} действий (блокировка, роли, доступ) выполнены, но события не записаны: база недоступна. Подписчики о них не узнают — сверьте их данные после восстановления базы."
+
   # Если сломан сам мониторинг, остальные правила молчат. Watchdog горит всегда: Alertmanager отправляет его во внешний «сторож»
   # (dead man's switch), и пропажа этого сигнала говорит, что Prometheus, Alertmanager или канал до получателя не работают.
   - name: auth-service-monitoring

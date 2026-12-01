@@ -39,6 +39,12 @@ public sealed class FakeIdentityAdmin : IIdentityAdmin
     /// <summary>События входа «Keycloak», новые сверху.</summary>
     public Collection<LoginEvent> LoginEvents { get; } = [];
 
+    /// <summary>События администрирования «Keycloak» (admin-events), новые сверху.</summary>
+    public Collection<AdminEvent> AdminEvents { get; } = [];
+
+    /// <summary>Чтение журнала событий «Keycloak» падает (недоступен).</summary>
+    public bool EventsUnavailable { get; set; }
+
     /// <summary>У кого включена 2FA (OTP и коды восстановления).</summary>
     private readonly ConcurrentDictionary<Guid, bool> _twoFactor = new();
 
@@ -154,6 +160,8 @@ public sealed class FakeIdentityAdmin : IIdentityAdmin
         Logouts.Clear();
         DeletedSessions.Clear();
         LoginEvents.Clear();
+        AdminEvents.Clear();
+        EventsUnavailable = false;
         _sessions.Clear();
         RoleChanges.Clear();
         Searches.Clear();
@@ -487,13 +495,29 @@ public sealed class FakeIdentityAdmin : IIdentityAdmin
                 [.. Apps.Append(MANAGER_1C).Order(StringComparer.Ordinal).Select(app => new AppAccessInfo(app, $"Приложение {app}", !account.DeniedApps.Contains(app)))])
             : IdentityProviderErrors.UserNotFound());
 
+    public Task<Result<IReadOnlyList<AdminEvent>, Error>> GetAdminEventsAsync(
+        IReadOnlyCollection<string> resourceTypes,
+        IReadOnlyCollection<string> operationTypes,
+        int first,
+        int max,
+        CancellationToken cancellationToken) =>
+        Task.FromResult(EventsUnavailable
+            ? Result.Failure<IReadOnlyList<AdminEvent>, Error>(IdentityProviderErrors.Unavailable())
+            : Result.Success<IReadOnlyList<AdminEvent>, Error>(
+            [
+                .. AdminEvents
+                    .Where(found => resourceTypes.Contains(found.ResourceType) && operationTypes.Contains(found.OperationType))
+                    .Skip(first)
+                    .Take(max),
+            ]));
+
     public Task<Result<IReadOnlyList<LoginEvent>, Error>> GetLoginEventsAsync(
         Guid? userId,
         IReadOnlyCollection<string> types,
         int first,
         int max,
         CancellationToken cancellationToken) =>
-        Task.FromResult(Result.Success<IReadOnlyList<LoginEvent>, Error>(
+        Task.FromResult(EventsUnavailable ? Result.Failure<IReadOnlyList<LoginEvent>, Error>(IdentityProviderErrors.Unavailable()) : Result.Success<IReadOnlyList<LoginEvent>, Error>(
         [
             .. LoginEvents
                 .Where(found => (userId is null || found.UserId == userId) && types.Contains(found.Type))

@@ -6,7 +6,7 @@ namespace AuthService.Core;
 /// Метрики сервиса входа (встроенные <see cref="Meter"/> .NET; в Prometheus их отдаёт порт метрик сервиса). Имена в Prometheus:
 /// <c>auth_logins_started_total</c>, <c>auth_logins_total{result}</c>, <c>auth_refreshes_total{result}</c>,
 /// <c>auth_logouts_total{result}</c>, <c>auth_backchannel_logouts_total{result}</c>, <c>auth_keycloak_requests_total{target,outcome}</c>,
-/// <c>auth_keycloak_request_duration_seconds{target}</c>, <c>auth_rate_limited_total{policy}</c>, <c>auth_catalog_cache_total{result}</c>, <c>auth_outbox_messages_total{result}</c>, <c>auth_audit_write_failed_total</c>. В метках — только короткие перечисления
+/// <c>auth_keycloak_request_duration_seconds{target}</c>, <c>auth_rate_limited_total{policy}</c>, <c>auth_catalog_cache_total{result}</c>, <c>auth_outbox_messages_total{result}</c>, <c>auth_audit_write_failed_total</c>, <c>auth_webhook_deliveries_total{result}</c>, <c>auth_events_not_queued_total</c>, <c>auth_keycloak_events_polled_total{result}</c>. В метках — только короткие перечисления
 /// исхода: ни адресов, ни кодов, ни идентификаторов людей и сессий. Проверка токенов и отзыв — <c>PlatformAuthMetrics</c>
 /// (пакет Platform.Authentication), ответы Keycloak — здесь же (<see cref="KeycloakRequested"/>).
 /// </summary>
@@ -58,6 +58,19 @@ public static class AuthMetrics
     private static readonly Counter<long> _auditWriteFailed = _meter.CreateCounter<long>(
         "audit_write_failed", description: "Запись журнала и событий не удалась (база недоступна): действие выполнено, записи нет — смотрите журнал сервиса.");
 
+    private static readonly Counter<long> _webhooks = _meter.CreateCounter<long>(
+        "webhook_deliveries",
+        description: "Доставка событий подписчикам (14.2): delivered — получатель ответил 2xx; failed — не вышло (будет повтор); skipped — подписку выключили или удалили, пока событие ждало. "
+            + "Ни адресов подписчиков, ни их названий в метках нет.");
+
+    private static readonly Counter<long> _eventsNotQueued = _meter.CreateCounter<long>(
+        "events_not_queued", description: "События пользователя не удалось положить в очередь доставки (база недоступна): действие выполнено, подписчики о нём не узнают.");
+
+    private static readonly Counter<long> _keycloakEventsPolled = _meter.CreateCounter<long>(
+        "keycloak_events_polled",
+        description: "Опрос событий Keycloak (создан, удалён, сменил почту): ok — круг прошёл; error — Keycloak или база не ответили, круг повторится; "
+            + "new — найдено нового события для подписчиков.");
+
     private static readonly Histogram<double> _keycloakDuration = _meter.CreateHistogram<double>(
         "keycloak_request_duration_seconds", unit: "s", description: "Время ответа Keycloak на запросы сервиса.");
 
@@ -107,6 +120,17 @@ public static class AuthMetrics
         }
 
         _auditWriteFailed.Add(0);
+        _eventsNotQueued.Add(0);
+        foreach (string result in new[] { "delivered", "failed", "skipped" })
+        {
+            _webhooks.Add(0, Result(result));
+        }
+
+        foreach (string result in new[] { "ok", "error", "new" })
+        {
+            _keycloakEventsPolled.Add(0, Result(result));
+        }
+
         foreach (string result in new[] { "hit", "miss", "skipped", "invalidated" })
         {
             _catalogCache.Add(0, Result(result));
@@ -126,6 +150,12 @@ public static class AuthMetrics
     public static void CatalogCache(string result) => _catalogCache.Add(1, Result(result));
 
     public static void OutboxResult(string result) => _outbox.Add(1, Result(result));
+
+    public static void WebhookResult(string result) => _webhooks.Add(1, Result(result));
+
+    public static void EventsNotQueued() => _eventsNotQueued.Add(1);
+
+    public static void KeycloakEventsPolled(string result, int count = 1) => _keycloakEventsPolled.Add(count, Result(result));
 
     public static void AuditWriteFailed() => _auditWriteFailed.Add(1);
 
