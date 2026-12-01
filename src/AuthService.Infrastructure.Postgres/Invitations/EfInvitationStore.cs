@@ -57,15 +57,25 @@ internal sealed class EfInvitationStore(AuthDbContext db) : IInvitationStore
                     .SetProperty(invitation => invitation.AcceptedBy, userId),
                 cancellationToken) == 1;
 
-    public async Task<bool> TryReopenAsync(Guid id, Guid userId, CancellationToken cancellationToken) =>
-        await db.Invitations
-            .Where(invitation => invitation.Id == id && invitation.Status == InvitationStatus.Accepted && invitation.AcceptedBy == userId)
-            .ExecuteUpdateAsync(
-                setters => setters
-                    .SetProperty(invitation => invitation.Status, InvitationStatus.Pending)
-                    .SetProperty(invitation => invitation.AcceptedAt, (DateTimeOffset?)null)
-                    .SetProperty(invitation => invitation.AcceptedBy, (Guid?)null),
-                cancellationToken) == 1;
+    public async Task<bool> TryReopenAsync(Guid id, Guid userId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await db.Invitations
+                .Where(invitation => invitation.Id == id && invitation.Status == InvitationStatus.Accepted && invitation.AcceptedBy == userId)
+                .ExecuteUpdateAsync(
+                    setters => setters
+                        .SetProperty(invitation => invitation.Status, InvitationStatus.Pending)
+                        .SetProperty(invitation => invitation.AcceptedAt, (DateTimeOffset?)null)
+                        .SetProperty(invitation => invitation.AcceptedBy, (Guid?)null),
+                    cancellationToken) == 1;
+        }
+        catch (DbUpdateException)
+        {
+            // Пока шла выдача, на тот же адрес создали новое приглашение — уникальный индекс не даёт второго «ожидающего»: это приглашение остаётся принятым.
+            return false;
+        }
+    }
 
     public async Task<bool> TryRevokeAsync(Guid id, DateTimeOffset now, CancellationToken cancellationToken) =>
         await db.Invitations

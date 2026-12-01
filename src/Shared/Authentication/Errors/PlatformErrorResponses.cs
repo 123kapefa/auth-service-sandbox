@@ -30,6 +30,10 @@ public static class PlatformErrorResponses
             return Task.CompletedTask;
         }
 
+        // UseExceptionHandler очищает заголовки ответа: ошибка может нести токен из адреса (приглашение) — не даём её кэшировать.
+        context.Response.Headers.CacheControl = "no-store";
+        context.Response.Headers["Referrer-Policy"] = "no-referrer";
+
         // Подробностей исключения наружу не отдаём: само исключение уже записал в журнал ExceptionHandlerMiddleware.
         Exception? exception = context.Features.Get<IExceptionHandlerFeature>()?.Error;
         if (exception is BadHttpRequestException bad)

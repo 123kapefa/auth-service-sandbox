@@ -108,10 +108,22 @@ public sealed partial class InvitationAcceptance(
             return await LostRaceAsync(invitation.Id, userId, cancellationToken);
         }
 
-        UnitResult<Error> granted = await GrantAsync(invitation, userId, now, cancellationToken);
+        UnitResult<Error> granted;
+        try
+        {
+            granted = await GrantAsync(invitation, userId, now, cancellationToken);
+        }
+#pragma warning disable CA1031 // любой сбой выдачи (Keycloak недоступен, исключение клиента): приглашение нужно вернуть в ожидание и пробросить ошибку дальше
+        catch (Exception)
+#pragma warning restore CA1031
+        {
+            await store.TryReopenAsync(invitation.Id, userId, CancellationToken.None);
+            throw;
+        }
+
         if (granted.IsFailure)
         {
-            await store.TryReopenAsync(invitation.Id, userId, cancellationToken); // роли не выданы — ссылка не сгорает
+            await store.TryReopenAsync(invitation.Id, userId, CancellationToken.None); // роли не выданы — ссылка не сгорает
             return granted;
         }
 

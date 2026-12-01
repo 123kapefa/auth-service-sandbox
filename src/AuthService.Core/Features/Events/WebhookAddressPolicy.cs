@@ -73,10 +73,19 @@ public static class WebhookAddressPolicy
         return allowPrivateAddresses || !IsInternal(address);
     }
 
-    private static bool IsLinkLocal(IPAddress address) =>
-        address.AddressFamily == AddressFamily.InterNetworkV6
-            ? address.IsIPv6LinkLocal
-            : address.GetAddressBytes() is [169, 254, ..];
+    private static bool IsLinkLocal(IPAddress address)
+    {
+        if (address.AddressFamily != AddressFamily.InterNetworkV6)
+        {
+            return address.GetAddressBytes() is [169, 254, ..];
+        }
+
+        // NAT64 (64:ff9b::/96) и 6to4 (2002::/16) несут IPv4 внутри: метаданные облака 169.254.x.x не должны пройти через них.
+        byte[] v6 = address.GetAddressBytes();
+        return address.IsIPv6LinkLocal
+            || (v6[0] == 0x00 && v6[1] == 0x64 && v6[2] == 0xFF && v6[3] == 0x9B && v6[12] == 169 && v6[13] == 254)
+            || (v6[0] == 0x20 && v6[1] == 0x02 && v6[2] == 169 && v6[3] == 254);
+    }
 
     private static bool IsMulticast(IPAddress address) =>
         address.AddressFamily switch

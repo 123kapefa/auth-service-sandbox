@@ -42,7 +42,8 @@ public sealed class PlatformAuthorizationResultHandler : IAuthorizationMiddlewar
                     return (ApiErrorCodes.PERMISSION_MISSING, "Недостаточно прав: нужного права нет у вашей роли в этом приложении.");
                 case ActiveModeRequirement:
                     return (ApiErrorCodes.MODE_REQUIRED, "Действие недоступно в текущем режиме: переключите режим и повторите.");
-                case Microsoft.AspNetCore.Authorization.Infrastructure.ClaimsAuthorizationRequirement:
+                case Microsoft.AspNetCore.Authorization.Infrastructure.ClaimsAuthorizationRequirement claimRequirement
+                    when string.Equals(claimRequirement.ClaimType, AuthClaims.CLIENT_ID, StringComparison.Ordinal):
                     return (ApiErrorCodes.SERVICE_ONLY, "Это действие доступно только сервису по ключу доступа, а не человеку.");
                 case Microsoft.AspNetCore.Authorization.Infrastructure.AssertionRequirement:
                     return (ApiErrorCodes.USER_ONLY, "Это действие доступно только человеку, а не сервису по ключу доступа.");

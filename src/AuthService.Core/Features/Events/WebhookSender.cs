@@ -51,9 +51,12 @@ public sealed class WebhookSender : IWebhookSender, IDisposable
             request.Headers.TryAddWithoutValidation(header.Key, header.Value);
         }
 
+        // Срок — на всю доставку, включая чтение ответа: получатель, отдающий тело по байту в секунду, не должен держать очередь.
+        using CancellationTokenSource total = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        total.CancelAfter(TimeSpan.FromSeconds(Math.Clamp(_options.TimeoutSeconds, 1, 60)));
         try
         {
-            using HttpResponseMessage response = await _client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+            using HttpResponseMessage response = await _client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, total.Token);
             int status = (int)response.StatusCode;
             if (status is >= 300 and < 400)
             {
@@ -65,7 +68,7 @@ public sealed class WebhookSender : IWebhookSender, IDisposable
                 throw new WebhookDeliveryException($"Получатель ответил HTTP {status}.");
             }
 
-            await DrainAsync(response, cancellationToken);
+            await DrainAsync(response, total.Token);
         }
         catch (HttpRequestException exception)
         {
@@ -73,6 +76,10 @@ public sealed class WebhookSender : IWebhookSender, IDisposable
             throw exception.InnerException is WebhookDeliveryException policy
                 ? new WebhookDeliveryException(policy.Message)
                 : new WebhookDeliveryException($"Нет соединения с получателем ({exception.HttpRequestError}).");
+        }
+        catch (IOException)
+        {
+            throw new WebhookDeliveryException("Соединение с получателем оборвано при чтении ответа.");
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
