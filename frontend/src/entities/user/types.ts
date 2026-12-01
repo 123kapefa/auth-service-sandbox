@@ -26,6 +26,17 @@ export interface UserDetail extends UserListItem {
   hasPassword: boolean;
   lastLoginAt: string | null;
   hasTwoFactor: boolean;
+  /** Согласие на обработку данных; null — не давал. */
+  consent: UserConsent | null;
+}
+
+/** Согласие пользователя: версия, когда и каким способом входа. */
+export interface UserConsent {
+  version: string;
+  at: string | null;
+  channel: string | null;
+  /** Версия не та, что сейчас у проекта (при включённом согласии). */
+  outdated: boolean;
 }
 
 /** Доступ к приложению (GET /auth/admin/users/{id}/apps). */

@@ -853,7 +853,12 @@ internal sealed partial class KeycloakAdminClient(
             DateTimeOffset.TryParse(Attribute(user, UserAttributes.PHONE_CHANGED_AT), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out DateTimeOffset phoneChangedAt)
                 ? phoneChangedAt
                 : null,
-            Attribute(user, UserAttributes.PHONE_PREVIOUS));
+            Attribute(user, UserAttributes.PHONE_PREVIOUS),
+            Attribute(user, UserAttributes.CONSENT_VERSION),
+            DateTimeOffset.TryParse(Attribute(user, UserAttributes.CONSENT_AT), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out DateTimeOffset consentAt)
+                ? consentAt
+                : null,
+            Attribute(user, UserAttributes.CONSENT_CHANNEL));
 
     private static string? Attribute(UserRepresentation user, string name) =>
         user.Attributes is not null && user.Attributes.TryGetValue(name, out string[]? values) && values.Length > 0 ? values[0] : null;

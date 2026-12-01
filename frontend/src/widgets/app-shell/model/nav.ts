@@ -32,6 +32,7 @@ export function navItems(access: AdminAccess): NavItem[] {
 
   if (access.projectSignIn) {
     items.push({ to: "/sign-in", label: "Вход и коды" });
+    items.push({ to: "/consent", label: "Согласие" });
   }
 
   // Приложение — в меню, если в его разделе есть хоть одна вкладка (выдача ролей, роли и права, журнал).

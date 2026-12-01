@@ -84,6 +84,19 @@ export function UserPage() {
           <dd>
             {user.hasPassword ? "задан" : "нет"} · {user.hasTwoFactor ? "включена" : "нет"}
           </dd>
+          <dt className="text-muted-foreground">Согласие на данные</dt>
+          <dd>
+            {user.consent ? (
+              <>
+                версия {user.consent.version}
+                {user.consent.at && ` · ${formatDateTime(user.consent.at)}`}
+                {user.consent.channel && ` · ${user.consent.channel}`}{" "}
+                {user.consent.outdated && <Badge variant="warning">не актуально</Badge>}
+              </>
+            ) : (
+              "нет"
+            )}
+          </dd>
           <dt className="text-muted-foreground">Статус</dt>
           <dd>
             {user.isRestricted ? (

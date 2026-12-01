@@ -57,7 +57,9 @@ export function LoginEvents() {
               {query.data.items.map((event, index) => (
                 <tr key={`${event.time}-${index}`} className="border-b border-border last:border-0">
                   <td className="px-4 py-2 whitespace-nowrap">{formatDateTime(event.time)}</td>
-                  <td className="px-4 py-2">{LOGIN_EVENT_LABELS[event.type] ?? event.type}</td>
+                  <td className="px-4 py-2">
+                    {event.description ?? LOGIN_EVENT_LABELS[event.type] ?? event.type}
+                  </td>
                   <td className="px-4 py-2">
                     {event.userId ? (
                       <button

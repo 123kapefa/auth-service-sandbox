@@ -19,6 +19,7 @@ export const ACTION_LABELS: Record<string, string> = {
   AppBrandingChanged: "Оформление приложения",
   ProjectCodesChanged: "Коды подтверждения",
   ProjectSignInChanged: "Способы входа",
+  ProjectConsentChanged: "Согласие: настройки изменены",
 };
 
 export const actionLabel = (action: string) => ACTION_LABELS[action] ?? action;
@@ -27,6 +28,8 @@ export const LOGIN_EVENT_LABELS: Record<string, string> = {
   LOGIN: "Вход",
   LOGIN_ERROR: "Ошибка входа",
   LOGOUT: "Выход",
+  CUSTOM_REQUIRED_ACTION: "Согласие",
+  CUSTOM_REQUIRED_ACTION_ERROR: "Согласие",
 };
 
 const show = (value: unknown): string => {

@@ -123,6 +123,8 @@ internal static class ApiDescriptions
         ["GET /auth/admin/codes/settings"] = "Настройки входа по коду",
         ["PUT /auth/admin/codes/settings"] = "Изменить настройки входа по коду",
         ["GET /auth/admin/codes/usage"] = "Расход кодов входа",
+        ["GET /auth/admin/consent-settings"] = "Настройки согласия на обработку персональных данных",
+        ["PUT /auth/admin/consent-settings"] = "Изменить настройки согласия на обработку персональных данных (смена версии — согласие заново)",
         ["GET /auth/admin/branding"] = "Оформление проекта",
         ["PUT /auth/admin/branding"] = "Изменить оформление проекта",
         ["GET /auth/admin/apps/{clientId}/branding"] = "Оформление приложения",

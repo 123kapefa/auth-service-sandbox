@@ -44,6 +44,8 @@ export interface LoginEvent {
   ipAddress: string | null;
   clientId: string | null;
   error: string | null;
+  /** Подпись события согласия («Согласие на обработку данных (версия 2)», «Отказ от согласия»); у остальных null. */
+  description: string | null;
 }
 
 export interface LoginEventsPage {
