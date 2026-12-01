@@ -1,0 +1,42 @@
+using AuthService.Domain.Invitations;
+
+namespace AuthService.Core.Abstractions;
+
+/// <summary>
+/// Приглашения сотрудников (таблица auth.invitations, 14.7). Каждый переход состояния — одно атомарное обновление с условием
+/// на прежнее состояние: два одновременных принятия или принятие вместе с отзывом дают победителя ровно одному.
+/// </summary>
+public interface IInvitationStore
+{
+    /// <summary>Добавить. false — у этого адреса в приложении уже есть ожидающее приглашение (уникальный индекс, гонка двух созданий).</summary>
+    Task<bool> AddAsync(Invitation invitation, CancellationToken cancellationToken);
+
+    Task<Invitation?> FindAsync(Guid id, CancellationToken cancellationToken);
+
+    /// <summary>По хешу токена ссылки (SHA-256).</summary>
+    Task<Invitation?> FindByTokenHashAsync(string tokenHash, CancellationToken cancellationToken);
+
+    /// <summary>Ожидающее приглашение адреса в приложении (срок может быть уже истёкшим).</summary>
+    Task<Invitation?> FindPendingAsync(string clientId, InvitationChannel channel, string address, CancellationToken cancellationToken);
+
+    /// <summary>Приглашения приложения, новые сверху (не больше limit).</summary>
+    Task<IReadOnlyList<Invitation>> ListAsync(string clientId, int limit, CancellationToken cancellationToken);
+
+    /// <summary>Ожидает → принято, если срок не истёк. false — приглашение уже не ожидает или просрочено.</summary>
+    Task<bool> TryAcceptAsync(Guid id, Guid userId, DateTimeOffset now, CancellationToken cancellationToken);
+
+    /// <summary>Принято → снова ожидает: роль выдать не удалось, человек может повторить. Только для принявшего userId.</summary>
+    Task<bool> TryReopenAsync(Guid id, Guid userId, CancellationToken cancellationToken);
+
+    /// <summary>Ожидает → отозвано. false — приглашение уже не ожидает.</summary>
+    Task<bool> TryRevokeAsync(Guid id, DateTimeOffset now, CancellationToken cancellationToken);
+
+    /// <summary>Ожидает с истёкшим сроком → просрочено. true — перевод сделан именно этим вызовом (счётчик «просрочено» считает один раз).</summary>
+    Task<bool> TryExpireAsync(Guid id, DateTimeOffset now, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Новая ссылка: новый хеш токена и срок; ожидающее или просроченное приглашение снова ожидает. Прежняя ссылка перестаёт работать.
+    /// false — приглашение принято, отозвано, либо на этот адрес уже есть другое ожидающее.
+    /// </summary>
+    Task<bool> TryRenewAsync(Guid id, string tokenHash, DateTimeOffset expiresAt, CancellationToken cancellationToken);
+}

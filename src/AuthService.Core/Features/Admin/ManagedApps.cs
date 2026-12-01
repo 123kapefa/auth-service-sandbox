@@ -21,6 +21,7 @@ public sealed class ManagedApps(IIdentityAdmin identityAdmin, AppCatalog catalog
         AuthServicePermissions.Users.MANAGE_ROLES,
         AuthServicePermissions.Users.BLOCK,
         AuthServicePermissions.Audit.VIEW,
+        AuthServicePermissions.StaffInvitations.MANAGE,
     ];
 
     public async Task<Result<IReadOnlyList<ManagedAppResponse>, Error>> ListAsync(CurrentUser caller, CancellationToken cancellationToken)

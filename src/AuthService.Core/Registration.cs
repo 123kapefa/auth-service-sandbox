@@ -1,3 +1,4 @@
+using AuthService.Core.Abstractions;
 using AuthService.Core.Features.Admin;
 using AuthService.Core.Features.Admin.Catalog;
 using AuthService.Core.Features.Admin.UseCases.AppAccess;
@@ -12,9 +13,13 @@ using AuthService.Core.Features.Admin.UseCases.RoleCatalog;
 using AuthService.Core.Features.Admin.UseCases.SetRestriction;
 using AuthService.Core.Features.Admin.UseCases.ServiceKeys;
 using AuthService.Core.Features.Admin.UseCases.SetRole;
+using AuthService.Core.Features.Admin.UseCases.Subscriptions;
 using AuthService.Core.Features.Admin.UseCases.SignInCodes;
 using AuthService.Core.Features.Admin.UseCases.UserCredentials;
 using AuthService.Core.Features.Auth.Cookies;
+using AuthService.Core.Features.Events;
+using AuthService.Core.Features.Invitations;
+using AuthService.Core.Features.Outbox;
 using AuthService.Core.Features.Auth.UseCases.BackchannelLogout;
 using AuthService.Core.Features.Auth.ReturnUrls;
 using AuthService.Core.Features.Auth.UseCases.Callback;
@@ -29,6 +34,7 @@ using FluentValidation;
 using Framework.Endpoints;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace AuthService.Core;
 
@@ -76,6 +82,15 @@ public static class Registration
         services.AddScoped<CredentialsHandler>();
         services.AddScoped<SignInMethodsHandler>();
         services.AddHostedService<PermissionCatalogSync>();
+        services.Configure<OutboxOptions>(configuration.GetSection(OutboxOptions.SECTION_NAME));
+        services.TryAddSingleton<IOutboxObserver, NoOutboxObserver>();
+        services.AddHostedService<OutboxDispatcher>();
+        services.Configure<EventsOptions>(configuration.GetSection(EventsOptions.SECTION_NAME));
+        services.TryAddSingleton<IWebhookSender, WebhookSender>();
+        services.AddSingleton<IOutboxHandler, WebhookOutboxHandler>();
+        services.AddScoped<UserEvents>();
+        services.AddScoped<SubscriptionsHandler>();
+        services.AddHostedService<KeycloakEventsPoller>();
         services.AddScoped<SessionsHandler>();
         services.AddScoped<LoginDevices>();
         services.AddScoped<LoginDeviceRecorder>();
@@ -88,6 +103,9 @@ public static class Registration
         services.AddScoped<AppBrandingHandler>();
         services.AddScoped<CodeSettingsHandler>();
         services.AddScoped<ProjectSignInHandler>();
+        services.Configure<InvitationOptions>(configuration.GetSection(InvitationOptions.SECTION_NAME));
+        services.AddScoped<InvitationsHandler>();
+        services.AddScoped<InvitationAcceptance>();
 
         return services;
     }

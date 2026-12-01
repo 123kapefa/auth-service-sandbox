@@ -115,10 +115,13 @@ check "шестой — 429" "$(head -1 "$HEAD" | cut -d' ' -f2)" 429
 RETRY=$(header "$HEAD" retry-after)
 check "Retry-After — число секунд не больше окна" "$([ "${RETRY:-0}" -ge 1 ] && [ "${RETRY:-0}" -le "$WINDOW" ] && echo да || echo "нет ($RETRY)")" да
 check "в ответе X-Trace-Id" "$([ -n "$(header "$HEAD" x-trace-id)" ] && echo да || echo нет)" да
-check "тело — обычная ошибка: RATE_LIMIT, auth.rate_limited, isError" "$(python3 -c '
+check "тело — единая ошибка (14.4): RATE_LIMIT, auth.rate_limited, Transient, isError" "$(python3 -c '
 import json,sys
 d=json.load(open(sys.argv[1])); e=d["error"]
-print(e["type"], e["messages"][0]["code"], d["isError"])' "$WORK/body.json")" "RATE_LIMIT auth.rate_limited True"
+print(e["type"], e["messages"][0]["code"], e["behavior"], d["isError"])' "$WORK/body.json")" "RATE_LIMIT auth.rate_limited Transient True"
+check "traceId в теле — как в заголовке X-Trace-Id" "$(python3 -c '
+import json,sys
+print(json.load(open(sys.argv[1]))["traceId"])' "$WORK/body.json")" "$(header "$HEAD" x-trace-id)"
 check "другой IP (X-Forwarded-For) не задет" "$(code $IP2 GET "/auth/login?return_to=/me/")" 302
 check "обычный вход человека целиком проходит (свой IP)" "$(
   curl() { command curl -H "$CSRF_HEADER" -H "X-Forwarded-For: 203.0.113.13" "$@"; }

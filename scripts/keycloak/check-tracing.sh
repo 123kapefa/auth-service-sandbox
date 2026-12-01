@@ -33,6 +33,10 @@ check "заголовок X-Trace-Id — идентификатор из tracepa
 check "в теле ответа с ошибкой — тот же traceId" "$(json_field traceId)" "$T"
 check "успешный ответ несёт X-Trace-Id (без traceId в теле)" \
   "$(command curl -s -o /dev/null -D "$WORK/h2" "$API/health/live"; header "$WORK/h2" X-Trace-Id | grep -c -E '^[0-9a-f]{32}$')" 1
+command curl -s -D "$WORK/h4" -o "$WORK/b4" "$API/no/such/route"
+check "404 неизвестного адреса — единая ошибка (not_found) с traceId = X-Trace-Id" \
+  "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["error"]["messages"][0]["code"], d["traceId"])' "$WORK/b4")" \
+  "not_found $(header "$WORK/h4" X-Trace-Id)"
 command curl -s -D "$WORK/h3" -o "$WORK/b3" -X POST -H 'Cookie: accessToken=x' "$API/auth/logout"
 check "403 защиты от CSRF тоже несёт идентификатор" "$(header "$WORK/h3" X-Trace-Id | grep -c -E '^[0-9a-f]{32}$')" 1
 

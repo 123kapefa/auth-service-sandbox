@@ -16,6 +16,10 @@ export function appTabs(app: ManagedApp): AppTab[] {
     tabs.push({ to: "roles", label: "Роли и права" });
   }
 
+  if (app.permissions.includes(Permissions.invitationsManage)) {
+    tabs.push({ to: "invitations", label: "Приглашения" });
+  }
+
   if (app.permissions.includes(Permissions.auditView)) {
     tabs.push({ to: "journal", label: "Журнал" });
   }

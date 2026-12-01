@@ -1,5 +1,6 @@
 import { createBrowserRouter } from "react-router";
 import { AppBrandingPage } from "@/pages/app-branding";
+import { AppInvitationsPage } from "@/pages/app-invitations";
 import { AppJournalPage } from "@/pages/app-journal";
 import { AppRolesPage } from "@/pages/app-roles";
 import { AppUserPage } from "@/pages/app-user";
@@ -10,6 +11,7 @@ import { NotFoundPage } from "@/pages/not-found";
 import { OverviewPage } from "@/pages/overview";
 import { ServicesPage } from "@/pages/services";
 import { SignInSettingsPage } from "@/pages/sign-in-settings";
+import { SubscriptionsPage } from "@/pages/subscriptions";
 import { UserPage } from "@/pages/user";
 import { UsersPage } from "@/pages/users";
 import { ADMIN_BASE } from "@/shared/config/routes";
@@ -26,6 +28,7 @@ export const router = createBrowserRouter(
         { path: "users/:userId", element: <UserPage /> },
         { path: "journal", element: <JournalPage /> },
         { path: "services", element: <ServicesPage /> },
+        { path: "subscriptions", element: <SubscriptionsPage /> },
         { path: "branding", element: <BrandingPage /> },
         { path: "sign-in", element: <SignInSettingsPage /> },
         {
@@ -36,6 +39,7 @@ export const router = createBrowserRouter(
             { path: "users", element: <AppUsersPage /> },
             { path: "users/:userId", element: <AppUserPage /> },
             { path: "roles", element: <AppRolesPage /> },
+            { path: "invitations", element: <AppInvitationsPage /> },
             { path: "journal", element: <AppJournalPage /> },
             { path: "branding", element: <AppBrandingPage /> },
           ],

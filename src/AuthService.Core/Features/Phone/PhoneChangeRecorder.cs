@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json;
 using AuthService.Core.Abstractions;
+using AuthService.Core.Features.Events;
 using AuthService.Domain.AuditLog;
 using CSharpFunctionalExtensions;
 using Microsoft.Extensions.Logging;
@@ -20,6 +21,7 @@ namespace AuthService.Core.Features.Phone;
 public sealed partial class PhoneChangeRecorder(
     IIdentityAdmin identityAdmin,
     IAuditLog log,
+    UserEvents userEvents,
     TimeProvider timeProvider,
     ILogger<PhoneChangeRecorder> logger)
 {
@@ -48,6 +50,12 @@ public sealed partial class PhoneChangeRecorder(
                 return;
             }
 
+            IReadOnlyList<OutboxEvent> events = await userEvents.TryBuildAsync(
+                EventTypes.USER_PHONE_CHANGED,
+                token.UserId,
+                null,
+                new { phone = new { old = user.Value.PreviousPhone, @new = user.Value.Phone } },
+                cancellationToken);
             await log.RecordAsync(
                 AuditEntry.Create(
                     timeProvider.GetUtcNow(),
@@ -60,6 +68,7 @@ public sealed partial class PhoneChangeRecorder(
                     user.Value.Phone,
                     token.ActiveMode,
                     Activity.Current?.TraceId.ToString()),
+                events,
                 cancellationToken);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)

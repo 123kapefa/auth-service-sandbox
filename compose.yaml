@@ -50,6 +50,9 @@ services:
     image: auth_service-api:local
     # dotnet не должен быть PID 1: иначе упавший при старте процесс зависает, а контейнер остаётся "running".
     init: true
+    # Приёмник вебхуков проверки событий работает на машине-хозяине (scripts/keycloak/check-events.sh); на Linux имя нужно подсказать.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     ports:
       - "8080:8080"
       # Метрики Prometheus (Metrics:Port, 9100): только с этой машины; наружу не публикуются.
@@ -75,8 +78,14 @@ services:
       # высокие; рабочие значения — в appsettings.json (RateLimiting), их проверяет scripts/keycloak/check-rate-limits.sh.
       RateLimiting__Login__PermitLimit: ${AUTH_RATE_LIMIT_LOGIN:-100000}
       RateLimiting__Refresh__PermitLimit: ${AUTH_RATE_LIMIT_REFRESH:-100000}
+      RateLimiting__Invite__PermitLimit: ${AUTH_RATE_LIMIT_INVITE:-100000}
       RateLimiting__Services__PermitLimit: ${AUTH_RATE_LIMIT_SERVICES:-100000}
       RateLimiting__ServicesAnonymous__PermitLimit: ${AUTH_RATE_LIMIT_SERVICES_ANONYMOUS:-100000}
+      # События для подписчиков (14.2). В бою вебхуки — только https и только публичные адреса (по умолчанию). Стенд проверяет доставку на приёмник
+      # во внутренней сети compose (scripts/keycloak/check-events.sh), поэтому здесь разрешены http и внутренние адреса. Опрос журнала Keycloak — раз в 5 с.
+      Events__AllowHttp: ${AUTH_EVENTS_ALLOW_HTTP:-true}
+      Events__AllowPrivateAddresses: ${AUTH_EVENTS_ALLOW_PRIVATE:-true}
+      Events__KeycloakPollSeconds: ${AUTH_EVENTS_POLL_SECONDS:-5}
     depends_on:
       postgres:
         condition: service_healthy

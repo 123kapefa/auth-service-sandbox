@@ -316,7 +316,38 @@ internal sealed partial class KeycloakAdminClient(
                     found.ClientId,
                     found.Error,
                     found.Details?.GetValueOrDefault("username"),
-                    found.SessionId)),
+                    found.SessionId,
+                    found.Details)),
+            ]);
+    }
+
+    public async Task<Result<IReadOnlyList<AdminEvent>, Error>> GetAdminEventsAsync(
+        IReadOnlyCollection<string> resourceTypes,
+        IReadOnlyCollection<string> operationTypes,
+        int first,
+        int max,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(resourceTypes);
+        ArgumentNullException.ThrowIfNull(operationTypes);
+
+        List<KeyValuePair<string, string?>> query =
+        [
+            .. resourceTypes.Select(type => new KeyValuePair<string, string?>("resourceTypes", type)),
+            .. operationTypes.Select(type => new KeyValuePair<string, string?>("operationTypes", type)),
+            new("first", first.ToString(CultureInfo.InvariantCulture)),
+            new("max", max.ToString(CultureInfo.InvariantCulture)),
+        ];
+        Result<AdminEventRepresentation[], Error> events =
+            await GetJsonAsync<AdminEventRepresentation[]>(QueryHelpers.AddQueryString("admin-events", query), cancellationToken);
+        return events.IsFailure
+            ? events.Error
+            : Result.Success<IReadOnlyList<AdminEvent>, Error>(
+            [
+                .. events.Value
+                    .Where(found => found.ResourcePath is not null)
+                    .Select(found => new AdminEvent(
+                        DateTimeOffset.FromUnixTimeMilliseconds(found.Time), found.OperationType ?? string.Empty, found.ResourceType ?? string.Empty, found.ResourcePath!)),
             ]);
     }
 
@@ -869,6 +900,12 @@ internal sealed partial class KeycloakAdminClient(
         [property: JsonPropertyName("error")] string? Error,
         [property: JsonPropertyName("details")] Dictionary<string, string>? Details,
         [property: JsonPropertyName("sessionId")] string? SessionId = null);
+
+    private sealed record AdminEventRepresentation(
+        [property: JsonPropertyName("time")] long Time,
+        [property: JsonPropertyName("operationType")] string? OperationType,
+        [property: JsonPropertyName("resourceType")] string? ResourceType,
+        [property: JsonPropertyName("resourcePath")] string? ResourcePath);
 
     private sealed record FederatedIdentity([property: JsonPropertyName("identityProvider")] string IdentityProvider);
 

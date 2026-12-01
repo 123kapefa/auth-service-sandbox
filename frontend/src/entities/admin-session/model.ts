@@ -12,6 +12,7 @@ export const Permissions = {
   servicesManage: "services.manage",
   brandingManage: "branding.manage",
   signInManage: "sign-in.manage",
+  invitationsManage: "invitations.manage",
 } as const;
 
 /** Что вызвавшему видно в админке. Только для интерфейса — доступ проверяет сервер. */

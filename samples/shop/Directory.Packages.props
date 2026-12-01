@@ -15,5 +15,6 @@
     <PackageVersion Include="Platform.Authentication" Version="$(PlatformVersion)" />
     <PackageVersion Include="Platform.Authentication.Redis" Version="$(PlatformVersion)" />
     <PackageVersion Include="Platform.AuthService.Client" Version="$(PlatformVersion)" />
+    <PackageVersion Include="Platform.AuthService.Events" Version="$(PlatformVersion)" />
   </ItemGroup>
 </Project>

@@ -1,6 +1,7 @@
 using AuthService.Contracts.Admin;
 using AuthService.Core.Abstractions;
 using AuthService.Core.Authorization;
+using AuthService.Core.Features.Events;
 using AuthService.Domain.AuditLog;
 using CSharpFunctionalExtensions;
 using FluentValidation;
@@ -39,13 +40,14 @@ public sealed class UserRolesHandler(
     AccessChanges accessChanges,
     AdminAudit audit,
     OwnRights ownRights,
-    TimeProvider timeProvider)
+    TimeProvider timeProvider,
+    UserEvents userEvents)
 {
     /// <summary>Сколько после входа можно выдавать роли с управлением ролями без повторного входа.</summary>
     public static readonly TimeSpan RecentLogin = TimeSpan.FromMinutes(5);
 
     /// <summary>Права, с которыми роль раздаёт права: её выдача требует недавнего входа.</summary>
-    private static readonly string[] _privileged = [AuthServicePermissions.Users.MANAGE_ROLES, AuthServicePermissions.Roles.MANAGE];
+    public static IReadOnlyList<string> PrivilegedPermissions { get; } = [AuthServicePermissions.Users.MANAGE_ROLES, AuthServicePermissions.Roles.MANAGE];
 
     public async Task<Result<UserRolesResponse, Error>> GetAsync(string clientId, Guid userId, CancellationToken cancellationToken)
     {
@@ -152,7 +154,7 @@ public sealed class UserRolesHandler(
             return withinOwn;
         }
 
-        bool privileged = granted.Value.Overlaps(_privileged);
+        bool privileged = granted.Value.Overlaps(PrivilegedPermissions);
         if (privileged && (actor.AuthenticatedAt is not { } loggedIn || timeProvider.GetUtcNow() - loggedIn > RecentLogin))
         {
             return AdminErrors.ReauthenticationRequired();
@@ -164,12 +166,16 @@ public sealed class UserRolesHandler(
             return applied;
         }
 
+        // Событие несёт и что изменилось, и что стало: получателю не нужно спрашивать роли заново (но он может — роли в Keycloak уже новые).
+        IReadOnlyList<OutboxEvent> events = await userEvents.TryBuildAsync(
+            EventTypes.USER_ROLES_CHANGED, userId, clientId, new { app = clientId, roles = wanted, granted = grant, revoked = revoke }, cancellationToken);
         await audit.RecordAsync(
             AuditActions.USER_ROLE_CHANGED,
             user.Value,
             new { app = clientId, role = new { old = StaffRoles.Describe(roles.Value.Assigned), @new = StaffRoles.Describe(wanted) } },
             cancellationToken,
-            clientId);
+            clientId,
+            events);
         return UnitResult.Success<Error>();
     }
 

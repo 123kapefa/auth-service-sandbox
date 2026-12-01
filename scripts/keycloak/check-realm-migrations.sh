@@ -38,7 +38,7 @@ migrated() {
   echo "почта: $(kc_get /authentication/required-actions/UPDATE_EMAIL 'r["enabled"], r["config"].get("verifyEmail")')" \
     "· возврат: $(kc_get "/clients/$BFF_ID" 'bool(r.get("baseUrl"))')" \
     "· учётка: $(kc_get "/users/$SA_ID/role-mappings/realm" 'sorted(x["name"] for x in r if x["name"].startswith("manage-"))')" \
-    "· admin: $(kc_get "/clients/$API_ID/roles/admin/composites" 'sorted(x["name"] for x in r if x["name"] in ("branding.manage", "sign-in.manage"))')" \
+    "· admin: $(kc_get "/clients/$API_ID/roles/admin/composites" 'sorted(x["name"] for x in r if x["name"] in ("branding.manage", "invitations.manage", "sign-in.manage"))')" \
     "· номер: $(kc_get /authentication/required-actions/platform-update-phone 'r["enabled"]')" \
     "· ключ: $(kc_get /authentication/required-actions/platform-passkey-offer 'r["enabled"]')" \
     "· капча: $(kc_get "" '"'"$CAPTCHA"'" in r["browserSecurityHeaders"]["contentSecurityPolicy"]')" \
@@ -55,7 +55,7 @@ snapshot() {
 # deploy — развёртывание: контейнер мигратора, как при docker compose up. Печатает его вывод.
 deploy() { COMPOSE_IGNORE_ORPHANS=1 docker compose --project-directory "$ROOT" --progress quiet run --rm --no-deps realm-migrator 2>&1; }
 
-TEMPLATE="почта: True true · возврат: True · учётка: ['manage-branding', 'manage-sign-in'] · admin: ['branding.manage', 'sign-in.manage'] · номер: True · ключ: True · капча: True · сброс: platform reset credentials: platform-reset-choose-user · кабинет Keycloak: False/False"
+TEMPLATE="почта: True true · возврат: True · учётка: ['manage-branding', 'manage-sign-in'] · admin: ['branding.manage', 'invitations.manage', 'sign-in.manage'] · номер: True · ключ: True · капча: True · сброс: platform reset credentials: platform-reset-choose-user · кабинет Keycloak: False/False"
 
 echo "1. Стенд из шаблона"
 check "realm — как из шаблона, версия — последняя" "$(migrated) / $(kc_get "" 'r["attributes"].get("platform.realmVersion")')" "$TEMPLATE / $LATEST"
@@ -73,7 +73,7 @@ for action in platform-update-phone platform-passkey-offer; do
 done
 kc_put PUT "/clients/$BFF_ID" "$(kc_get "/clients/$BFF_ID" 'json.dumps({**r, "baseUrl": ""})')" > /dev/null
 kc_put DELETE "/clients/$API_ID/roles/admin/composites" \
-  "[$(kc_get "/clients/$API_ID/roles/branding.manage" 'json.dumps(r)'), $(kc_get "/clients/$API_ID/roles/sign-in.manage" 'json.dumps(r)')]" > /dev/null
+  "[$(kc_get "/clients/$API_ID/roles/branding.manage" 'json.dumps(r)'), $(kc_get "/clients/$API_ID/roles/sign-in.manage" 'json.dumps(r)'), $(kc_get "/clients/$API_ID/roles/invitations.manage" 'json.dumps(r)')]" > /dev/null
 kc_put DELETE /roles/manage-branding "" > /dev/null
 kc_put DELETE /roles/manage-sign-in "" > /dev/null
 CSP_OLD=$(kc_get "" 'r["browserSecurityHeaders"]["contentSecurityPolicy"].replace(" '"$CAPTCHA"'", "")')

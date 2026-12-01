@@ -45,6 +45,10 @@ jobs:
       - name: Build
         run: dotnet build AuthService.slnx -c Release --no-restore
 
+      # Описание публичного API (docs/api/openapi.json) совпадает с тем, что сервис генерирует из кода (14.5); обновление — scripts/api/update-openapi.sh.
+      - name: OpenAPI в репозитории
+        run: scripts/ci/check-openapi.sh --configuration Release --no-build
+
       # Модель EF не разошлась с миграциями базы сервиса (docs/migrations.md). dotnet-ef — версия пакетов EF Core.
       - name: EF model vs migrations
         run: |

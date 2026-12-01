@@ -1,4 +1,7 @@
 using AuthService.Domain.AuditLog;
+using AuthService.Domain.Events;
+using AuthService.Domain.Invitations;
+using AuthService.Domain.Outbox;
 using AuthService.Domain.ServiceKeys;
 using AuthService.Domain.Sessions;
 using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
@@ -16,6 +19,19 @@ public sealed class AuthDbContext(DbContextOptions<AuthDbContext> options) : DbC
     public const string MIGRATIONS_HISTORY_TABLE = "__ef_migrations_history";
 
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
+
+    /// <summary>Очередь доставки событий (outbox, 14.1): пишется вместе с журналом, доставляется фоном с повторами.</summary>
+    public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
+
+    /// <summary>Подписки сервисов проекта на события пользователя и доступа (14.2).</summary>
+    public DbSet<EventSubscription> EventSubscriptions => Set<EventSubscription>();
+
+    /// <summary>Какие события Keycloak уже взяты (отпечатки) и до какого времени прочитан его журнал (14.2).</summary>
+    public DbSet<ProcessedExternalEvent> ProcessedExternalEvents => Set<ProcessedExternalEvent>();
+
+    public DbSet<ExternalEventCursor> ExternalEventCursors => Set<ExternalEventCursor>();
+    /// <summary>Приглашения сотрудников (14.7): хеш токена ссылки, роли приложения, адрес, срок и состояние.</summary>
+    public DbSet<Invitation> Invitations => Set<Invitation>();
 
     public DbSet<ServiceKey> ServiceKeys => Set<ServiceKey>();
 

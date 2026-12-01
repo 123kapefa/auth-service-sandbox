@@ -2,6 +2,7 @@ using System.Globalization;
 using AuthService.Contracts.Admin;
 using AuthService.Core.Abstractions;
 using AuthService.Core.Features.Admin.UseCases.GetUser;
+using AuthService.Core.Features.Events;
 using CSharpFunctionalExtensions;
 using FluentValidation;
 using FluentValidation.Results;
@@ -24,7 +25,8 @@ public sealed class SetRestrictionHandler(
     AccessRevoker revoker,
     AdminAudit audit,
     TimeProvider timeProvider,
-    GetUserHandler getUser)
+    GetUserHandler getUser,
+    UserEvents userEvents)
 {
     public async Task<Result<UserDetailResponse, Error>> Handle(
         Guid? callerId,
@@ -63,11 +65,15 @@ public sealed class SetRestrictionHandler(
 
         if (restricted == user.Value.Enabled)
         {
+            string? reason = restricted ? request.Reason?.Trim() : null;
+            IReadOnlyList<OutboxEvent> events = await userEvents.TryBuildAsync(
+                restricted ? EventTypes.USER_BLOCKED : EventTypes.USER_UNBLOCKED, user.Value.Id, null, new { reason }, cancellationToken);
             await audit.RecordAsync(
                 AuditActions.USER_RESTRICTION_CHANGED,
                 user.Value,
-                new { restricted = new { old = !user.Value.Enabled, @new = restricted }, reason = restricted ? request.Reason?.Trim() : null },
-                cancellationToken);
+                new { restricted = new { old = !user.Value.Enabled, @new = restricted }, reason },
+                cancellationToken,
+                events: events);
         }
 
         return await getUser.Handle(userId, onlyCustomers: false, cancellationToken);

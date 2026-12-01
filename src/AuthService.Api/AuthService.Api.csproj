@@ -9,11 +9,16 @@
     <ProjectReference Include="../Shared/Authentication.Redis/Authentication.Redis.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
     <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore" />
     <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />
     <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
     <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" />
     <PackageReference Include="OpenTelemetry.Instrumentation.Http" />
     <PackageReference Include="prometheus-net.AspNetCore" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Описание API (14.5): хранится в репозитории, сервис отдаёт его по /openapi/v1.json; актуальность проверяет scripts/ci/check-openapi.sh. -->
+    <EmbeddedResource Include="../../docs/api/openapi.json" LogicalName="openapi.json" />
   </ItemGroup>
 </Project>

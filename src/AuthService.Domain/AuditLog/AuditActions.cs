@@ -34,16 +34,30 @@ public static class AuditActions
     public const string SERVICE_KEY_REVOKED = "ServiceKeyRevoked";
     public const string SERVICE_KEY_PERMISSIONS_CHANGED = "ServiceKeyPermissionsChanged";
 
+    /// <summary>Подписки сервисов на события пользователя и доступа (14.2).</summary>
+    public const string SUBSCRIPTION_CREATED = "SubscriptionCreated";
+    public const string SUBSCRIPTION_UPDATED = "SubscriptionUpdated";
+    public const string SUBSCRIPTION_SECRET_ROTATED = "SubscriptionSecretRotated";
+    public const string SUBSCRIPTION_DELETED = "SubscriptionDeleted";
+
     public const string PROJECT_BRANDING_CHANGED = "ProjectBrandingChanged";
     public const string APP_BRANDING_CHANGED = "AppBrandingChanged";
 
     public const string PROJECT_CODES_CHANGED = "ProjectCodesChanged";
     public const string PROJECT_SIGN_IN_CHANGED = "ProjectSignInChanged";
 
+    /// <summary>Приглашение сотрудника (14.7): создано, отправлено заново, отозвано, принято. Объект — приглашение; токена ссылки в записи нет.</summary>
+    public const string INVITATION_CREATED = "InvitationCreated";
+    public const string INVITATION_RESENT = "InvitationResent";
+    public const string INVITATION_REVOKED = "InvitationRevoked";
+    public const string INVITATION_ACCEPTED = "InvitationAccepted";
+
     public const string USER_OBJECT = "user";
     public const string ROLE_OBJECT = "role";
     public const string PERMISSION_OBJECT = "permission";
     public const string SERVICE_OBJECT = "service";
+    public const string SUBSCRIPTION_OBJECT = "subscription";
     public const string PROJECT_OBJECT = "project";
     public const string APP_OBJECT = "app";
+    public const string INVITATION_OBJECT = "invitation";
 }

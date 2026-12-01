@@ -3,5 +3,6 @@
     <PackageReference Include="Platform.Authentication" />
     <PackageReference Include="Platform.Authentication.Redis" />
     <PackageReference Include="Platform.AuthService.Client" />
+    <PackageReference Include="Platform.AuthService.Events" />
   </ItemGroup>
 </Project>

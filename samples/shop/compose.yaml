@@ -48,6 +48,8 @@ services:
       Authentication__InternalAuthority: http://keycloak:8180/realms/demo-shop
       ConnectionStrings__Redis: redis:6379
       Notifications__SmtpHost: mailpit
+      # Ключ подписки событий (whsec_…) — из подписки в «Сервисах и ключах»; без него действует учебный из appsettings.json.
+      AuthServiceEvents__SigningSecret: ${SHOP_EVENTS_SECRET:-whsec_dev-shop-notifications}
       AuthService__BaseUrl: http://auth-service-demo-shop:8080/
       ServiceToken__ClientSecretFile: /run/secrets/shop-notifications-key
     secrets:
