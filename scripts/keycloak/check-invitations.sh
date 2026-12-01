@@ -64,7 +64,7 @@ LINK=$(field 'r["link"]'); INV=$(field 'r["invitation"]["id"]'); TOKEN=$(token_o
 check "ссылка вида /auth/invite/{токен}" "$([[ "$LINK" == */auth/invite/* ]] && echo yes)" yes
 check "доставка — вручную (сервис не рассылает)" "$(field 'r["delivery"]')" manual
 check "статус — ожидает" "$(field 'r["invitation"]["status"]')" pending
-check "список токена не содержит" "$(curl -s -b "$ADMIN" "$API/auth/admin/apps/$APP/invitations" | grep -c "$TOKEN")" 0
+check "список токена не содержит" "$(curl -s -b "$ADMIN" "$API/auth/admin/apps/$APP/invitations" | grep -c -F -e "$TOKEN")" 0
 check "второе приглашение на тот же номер — конфликт" "$(invite "$INVITEE")" "409 invitation.already_pending"
 check "роль выше своих прав / неизвестная — отказ" \
   "$(api POST "/auth/admin/apps/$APP/invitations" '{"channel":"phone","address":"+79990000099","roles":["no-such-role"]}')" "400 roles.unknown_role"
@@ -73,7 +73,7 @@ echo "2. Ссылка открывается без токена в адресе
 H="$WORK/h"
 curl -s -o /dev/null -D "$H" "$API/auth/invite/$TOKEN"
 check "редирект на вход Keycloak" "$([[ "$(header "$H" location)" == */openid-connect/auth* ]] && echo yes)" yes
-check "токена нет в адресе перехода" "$(header "$H" location | grep -c "$TOKEN")" 0
+check "токена нет в адресе перехода" "$(header "$H" location | grep -c -F -e "$TOKEN")" 0
 check "Referrer-Policy: no-referrer" "$(header "$H" referrer-policy)" no-referrer
 check "неизвестный токен — 404" "$(curl -s -o /dev/null -w '%{http_code}' "$API/auth/invite/not-a-token")" 404
 
@@ -128,7 +128,7 @@ fi
 
 echo "8. Токена нет в журнале сервиса"
 if command -v docker > /dev/null && docker compose ps --status running 2> /dev/null | grep -q auth-service; then
-  check "в логах сервиса токена нет" "$(docker compose logs auth-service 2>&1 | grep -c "$TOKEN")" 0
+  check "в логах сервиса токена нет" "$(docker compose logs auth-service 2>&1 | grep -c -F -e "$TOKEN")" 0
 fi
 
 echo "9. Лимит запросов на /auth/invite/*"
