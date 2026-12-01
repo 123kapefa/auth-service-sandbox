@@ -1,0 +1,9 @@
+{
+  "name": "education-browser-check",
+  "private": true,
+  "type": "module",
+  "description": "Проверка полного входа фронтенда education-platform в настоящем Chrome (scripts/keycloak/check-education-platform.sh)",
+  "dependencies": {
+    "puppeteer-core": "25.19.0"
+  }
+}

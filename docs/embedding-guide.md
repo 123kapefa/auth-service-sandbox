@@ -203,27 +203,33 @@ builder.Services.AddHttpClient<NotificationsClient>(c => c.BaseAddress = new Uri
 
 ### Пример: education-platform
 
-LMS с собственным сервером входа (OpenIddict + ASP.NET Core Identity), десять сервисов, фронтенд на Next.js. Проверены
-на настоящих сервисах два (`tag-service` и `education-service`) и вход фронтенда на страницы входа проекта.
+LMS с собственным сервером входа (OpenIddict + ASP.NET Core Identity), двенадцать сервисов, фронтенд на Next.js. Подключены и проверены
+на настоящих сервисах одиннадцать (все, кроме `telegram-bot-service`: ему нужен приватный submodule), вход фронтенда на страницы входа
+проекта — в настоящем Chrome до кабинета и выхода, события сервиса входа — в `progress-service`.
 
 | Слой | Было | Стало |
 |---|---|---|
 | Вход в браузере | NextAuth → `/connect/authorize` своего сервера | NextAuth → `/protocol/openid-connect/auth` (realm проекта, клиент `education-web`, PKCE) |
 | Проверка токенов | `OpenIddict.Validation` | `Platform.Authentication` (+ `Platform.Authentication.Redis` — мгновенный отзыв) |
-| Вызовы сервис сервису | роль `platform-service` из токена Identity | ключи `service-tag`, `service-content` (токен по `client_credentials`) |
+| Вызовы сервис сервису | роль `platform-service` из токена Identity | свой ключ каждому сервису (`service-tag`, `service-content`, …; токен по `client_credentials`) |
+| Профиль пользователя | сообщения RabbitMQ от AuthService | события сервиса входа вебхуком: `user.created` → профиль, `user.blocked` → блокировка (подписка `/auth/admin/subscriptions`) |
 
 В коде проекта поменялось: подключение пакетов и три строки регистрации в `Shared/Authentication`, провайдер NextAuth
 на `oidc` (роли из claim `role`), override-файл Compose с `AUTHENTICATION__*`. Роли и права остались в коде проекта.
 
-Запуск: `samples/education/apply.sh` (realm, приложения, ключи, `.env`-блок для проекта), затем сервисы проекта через
-свой `docker-compose.keycloak.yml` (профили `infra` и `app`/`frontend`). Проверка — `scripts/keycloak/check-education-platform.sh`
-(29 проверок: токены, вход PKCE, изоляция проектов, вызовы настоящих сервисов).
+Запуск: `samples/education/apply.sh` (realm, приложения, роли проекта, ключи, подписка на события, `.env`-блок для проекта; с
+`EDUCATION_ENV_FILE=<.env проекта>` пишет его сам), затем сервисы проекта через свой `docker-compose.keycloak.yml` (профили `infra`,
+`app`, `frontend`). Проверка — `scripts/keycloak/check-education-platform.sh` (95 проверок: токены всех ключей, вход PKCE, изоляция
+проектов, вызовы настоящих сервисов, события, вход в Chrome через `bun`).
 
 Что надо знать, если у вас похоже:
 - сервисы проекта проверяют адресата (`aud`): ключу нужно право в том приложении, чьё имя они ждут (`education:internal.access`),
   иначе все вызовы между сервисами — 401;
 - их внутренние endpoint'ы проверяют роль `platform-service` в токене ключа — её добавляет маппер Keycloak, привязанный к клиенту
   ключа; ключ, выданный заново, приходит без маппера (запустить `apply.sh` снова);
+- роли приложения называются так, как их знает код проекта (`platform-participant` … `platform-owner`) — иначе токен принят, а прав нет;
+- события: сервис, которому нужны `user.created` и `user.blocked`, подписывается на `…/auth/events` через пакет `Platform.AuthService.Events`
+  (ключ подписи — из подписки, показывается один раз); в Docker сервису входа проекта нужны `Events:AllowHttp` и `Events:AllowPrivateAddresses`;
 - собственная сборка проекта с именем `Authentication` не конфликтует с пакетом (имя сборки пакета — `Platform.Authentication`),
   а проверки здоровья пакета не занимают общее имя `redis` (`token-revocation-redis`).
 Подробно — [pitfalls.md](tech/pitfalls.md#существующий-проект-education-platform).
