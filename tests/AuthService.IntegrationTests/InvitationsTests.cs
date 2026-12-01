@@ -312,16 +312,28 @@ public sealed class InvitationsTests
     {
         string id = await CreateIdAsync(EMAIL);
         string token = TokenOf(id);
-        List<string> tags = [];
+        System.Collections.Concurrent.ConcurrentQueue<string> tags = new();
         using var listener = new ActivityListener
         {
             ShouldListenTo = source => source.Name == "Microsoft.AspNetCore",
             Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
-            ActivityStopped = activity => tags.AddRange(activity.TagObjects.Select(tag => $"{tag.Key}={tag.Value}").Append(activity.DisplayName)),
+            ActivityStopped = activity =>
+            {
+                foreach (string tag in activity.TagObjects.Select(tag => $"{tag.Key}={tag.Value}").Append(activity.DisplayName))
+                {
+                    tags.Enqueue(tag);
+                }
+            },
         };
         ActivitySource.AddActivityListener(listener);
 
         await AcceptAsync(token, _invitee);
+
+        // Активность запроса закрывается уже после ответа сервера: ждём её, а не проверяем на бегу (в CI ответ приходит раньше).
+        for (int i = 0; i < 100 && !tags.Contains("url.path=/auth/invite/*"); i++)
+        {
+            await Task.Delay(50);
+        }
 
         Assert.DoesNotContain(token, string.Join('\n', _factory.Logs.Entries.Select(entry => entry.Everything)), StringComparison.Ordinal);
         Assert.DoesNotContain(tags, tag => tag.Contains(token, StringComparison.Ordinal));
