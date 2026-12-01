@@ -49,6 +49,19 @@ public sealed class AuthServiceClientTests
     }
 
     [Fact]
+    public async Task RateLimited_TransientRateLimitError_WithServiceCode()
+    {
+        Stub api = new(HttpStatusCode.TooManyRequests, """{"result":null,"error":{"messages":[{"code":"auth.rate_limited","message":"Слишком много запросов."}],"type":"RATE_LIMIT","behavior":"Transient"},"isError":true}""");
+
+        Result<ServiceUserResponse, Error> user = await Client(api).GetUserAsync(_user, default);
+
+        Assert.True(user.IsFailure);
+        Assert.Equal(ErrorType.RATE_LIMIT, user.Error.Type);
+        Assert.Equal(ErrorBehavior.Transient, user.Error.Behavior);
+        Assert.Equal("auth.rate_limited", user.Error.Messages[0].Code);
+    }
+
+    [Fact]
     public async Task NotJson_TransientFailure_NotException()
     {
         Stub api = new(HttpStatusCode.BadGateway, "<html>502 Bad Gateway</html>");

@@ -113,6 +113,8 @@ public sealed class AuthServiceClient(HttpClient http) : IAuthServiceClient
             HttpStatusCode.Unauthorized => Error.Authentication(code, message),
             HttpStatusCode.Forbidden => Error.Authorization(code, message),
             HttpStatusCode.Conflict => Error.Conflict(code, message),
+            HttpStatusCode.TooManyRequests => Error.RateLimit(code, message).AsTransient(),
+            HttpStatusCode.MethodNotAllowed or HttpStatusCode.UnsupportedMediaType or HttpStatusCode.RequestEntityTooLarge => Error.Validation(code, message),
             _ => Error.Failure(code, message).AsTransient(),
         };
     }

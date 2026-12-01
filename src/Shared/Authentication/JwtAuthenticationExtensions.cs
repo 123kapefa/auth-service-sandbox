@@ -8,8 +8,8 @@ using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.Net.Http.Headers;
 using PlatformAuth.Csrf;
+using PlatformAuth.Errors;
 using PlatformAuth.Revocation;
-using PlatformAuth.Telemetry;
 
 namespace PlatformAuth;
 
@@ -79,7 +79,8 @@ public static class JwtAuthenticationExtensions
         {
             OnMessageReceived = context => ReadTokenFromCookie(context, settings),
             OnTokenValidated = RejectRevokedAsync,
-            OnChallenge = ExplainAccessChangedAsync,
+            OnChallenge = ExplainChallengeAsync,
+            OnForbidden = ExplainForbiddenAsync,
         };
     }
 
@@ -113,75 +114,59 @@ public static class JwtAuthenticationExtensions
         }
     }
 
-    // Доступ изменился — 401 с объяснением: error_description=access_changed в WWW-Authenticate и код
-    // auth.access_changed в теле. Клиент обновляет токен без перелогина и повторяет запрос.
-    private static async Task ExplainAccessChangedAsync(JwtBearerChallengeContext context)
+    // Любой 401 — в едином формате ошибок (14.4). Доступ изменился: error_description=access_changed в WWW-Authenticate и код
+    // auth.access_changed в теле, клиент обновляет токен без перелогина и повторяет запрос. Хранилище отзывов недоступно — 503.
+    private static async Task ExplainChallengeAsync(JwtBearerChallengeContext context)
     {
-        if (context.HttpContext.Items.ContainsKey(REVOCATION_UNAVAILABLE_ITEM))
-        {
-            await WriteRevocationUnavailableAsync(context);
-            return;
-        }
-
-        if (!context.HttpContext.Items.ContainsKey(ACCESS_CHANGED_ITEM))
-        {
-            return;
-        }
-
         context.HandleResponse();
-        context.Response.StatusCode = StatusCodes.Status401Unauthorized;
-        context.Response.Headers[HeaderNames.WWWAuthenticate] = $"Bearer error=\"invalid_token\", error_description=\"{ACCESS_CHANGED}\"";
-        await context.Response.WriteAsJsonAsync(
-            new
-            {
-                result = (object?)null,
-                error = new
-                {
-                    messages = new[]
-                    {
-                        new
-                        {
-                            code = "auth." + ACCESS_CHANGED,
-                            message = "Доступ изменился: обновите токен (POST /auth/refresh) и повторите запрос.",
-                            invalidField = (string?)null,
-                        },
-                    },
-                    type = "AUTHENTICATION",
-                },
-                isError = true,
-                traceId = TraceContext.CurrentId(context.HttpContext),
-            },
-            context.HttpContext.RequestAborted);
+        HttpContext http = context.HttpContext;
+        if (http.Items.ContainsKey(REVOCATION_UNAVAILABLE_ITEM))
+        {
+            http.Response.Headers[HeaderNames.RetryAfter] = "5";
+            await ApiError.WriteAsync(
+                http,
+                StatusCodes.Status503ServiceUnavailable,
+                ApiErrorCodes.REVOCATION_UNAVAILABLE,
+                "Не удаётся проверить токен: хранилище отзывов недоступно. Повторите запрос позже.",
+                type: "FAILURE",
+                transient: true);
+            return;
+        }
+
+        if (http.Items.ContainsKey(ACCESS_CHANGED_ITEM))
+        {
+            http.Response.Headers[HeaderNames.WWWAuthenticate] = $"Bearer error=\"invalid_token\", error_description=\"{ACCESS_CHANGED}\"";
+            await ApiError.WriteAsync(
+                http,
+                StatusCodes.Status401Unauthorized,
+                ApiErrorCodes.ACCESS_CHANGED,
+                "Доступ изменился: обновите токен (POST /auth/refresh) и повторите запрос.");
+            return;
+        }
+
+        if (context.AuthenticateFailure is null)
+        {
+            http.Response.Headers[HeaderNames.WWWAuthenticate] = "Bearer";
+            await ApiError.WriteAsync(http, StatusCodes.Status401Unauthorized, ApiErrorCodes.UNAUTHORIZED, "Нужен вход: токен не передан.");
+            return;
+        }
+
+        if (context.AuthenticateFailure is SecurityTokenExpiredException)
+        {
+            http.Response.Headers[HeaderNames.WWWAuthenticate] = "Bearer error=\"invalid_token\", error_description=\"The token expired\"";
+            await ApiError.WriteAsync(http, StatusCodes.Status401Unauthorized, ApiErrorCodes.TOKEN_EXPIRED, "Токен просрочен: обновите его (POST /auth/refresh) или войдите заново.");
+            return;
+        }
+
+        http.Response.Headers[HeaderNames.WWWAuthenticate] = "Bearer error=\"invalid_token\"";
+        await ApiError.WriteAsync(http, StatusCodes.Status401Unauthorized, ApiErrorCodes.TOKEN_INVALID, "Токен не принят: он недействителен или отозван. Войдите заново.");
     }
 
-    // Режим «закрыто» и хранилище отзывов недоступно: 503, а не 401 — человек не разлогинен, сервис временно не может проверить
-    // токен; клиент повторяет запрос позже (Retry-After), а не гонит человека на вход.
-    private static async Task WriteRevocationUnavailableAsync(JwtBearerChallengeContext context)
+    // 403 в едином формате: причину (нет права, не тот режим, не тот вид доступа) кладёт PlatformAuthorizationResultHandler.
+    private static Task ExplainForbiddenAsync(ForbiddenContext context)
     {
-        context.HandleResponse();
-        context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
-        context.Response.Headers[HeaderNames.RetryAfter] = "5";
-        await context.Response.WriteAsJsonAsync(
-            new
-            {
-                result = (object?)null,
-                error = new
-                {
-                    messages = new[]
-                    {
-                        new
-                        {
-                            code = "auth." + REVOCATION_UNAVAILABLE,
-                            message = "Не удаётся проверить токен: хранилище отзывов недоступно. Повторите запрос позже.",
-                            invalidField = (string?)null,
-                        },
-                    },
-                    type = "FAILURE",
-                },
-                isError = true,
-                traceId = TraceContext.CurrentId(context.HttpContext),
-            },
-            context.HttpContext.RequestAborted);
+        (string code, string message) = PlatformAuthorizationResultHandler.ReasonOf(context.HttpContext);
+        return ApiError.WriteAsync(context.HttpContext, StatusCodes.Status403Forbidden, code, message);
     }
 
     // Заголовок Authorization главнее: явно переданный токен (например, от другого сервиса)
