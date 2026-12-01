@@ -66,6 +66,8 @@ public sealed class AuthServiceWebFactory : WebApplicationFactory<Program>
 
     /// <summary>Отправка вебхуков в памяти: что ушло подписчикам (14.2).</summary>
     public RecordingWebhookSender Webhooks { get; } = new();
+    /// <summary>Приглашения сотрудников в памяти вместо Postgres.</summary>
+    public InMemoryInvitationStore Invitations { get; } = new();
 
     /// <summary>Устройства сессий в памяти вместо Postgres.</summary>
     public InMemoryLoginDevices LoginDevices { get; } = new();
@@ -215,6 +217,8 @@ public sealed class AuthServiceWebFactory : WebApplicationFactory<Program>
             services.AddSingleton<IExternalEventStore>(ExternalEvents);
             services.RemoveAll<IWebhookSender>();
             services.AddSingleton<IWebhookSender>(Webhooks);
+            services.RemoveAll<IInvitationStore>();
+            services.AddSingleton<IInvitationStore>(Invitations);
             services.RemoveAll<ILoginDeviceStore>();
             services.AddSingleton<ILoginDeviceStore>(LoginDevices);
             services.RemoveAll<IProjectBranding>();

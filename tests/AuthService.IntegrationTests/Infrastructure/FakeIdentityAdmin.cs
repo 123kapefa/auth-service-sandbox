@@ -362,7 +362,7 @@ public sealed class FakeIdentityAdmin : IIdentityAdmin
         _composites["sandbox-api/customer"] = ["profile.view"];
         _composites["sandbox-api/manager"] = ["profile.view", "users.view", "users.block"];
         _composites["sandbox-api/admin"] =
-            ["profile.view", "users.view", "users.block", "users.roles.manage", "users.sessions.manage", "users.credentials.manage", "audit.view", "roles.manage"];
+            ["profile.view", "users.view", "users.block", "users.roles.manage", "users.sessions.manage", "users.credentials.manage", "audit.view", "roles.manage", "invitations.manage"];
         foreach (string role in new[] { "customer", "manager", "admin" })
         {
             _appRoles["sandbox-api"][role] = new AppRole(Guid.NewGuid(), role, role, AppRoleKinds.ROLE, null, true);
@@ -370,7 +370,7 @@ public sealed class FakeIdentityAdmin : IIdentityAdmin
 
         // «Менеджер 1С»: свои права и роли, admin — с управлением ролями приложения.
         _appRoles[MANAGER_1C] = new(StringComparer.Ordinal);
-        foreach (string permission in new[] { "orders.view", "orders.edit", "reports.view", "users.roles.manage", "roles.manage", "users.block", "audit.view" })
+        foreach (string permission in new[] { "orders.view", "orders.edit", "reports.view", "users.roles.manage", "roles.manage", "users.block", "audit.view", "invitations.manage" })
         {
             _appRoles[MANAGER_1C][permission] = new AppRole(Guid.NewGuid(), permission, permission, AppRoleKinds.PERMISSION, AppRoleKinds.SOURCE_CODE, false);
         }
@@ -379,7 +379,7 @@ public sealed class FakeIdentityAdmin : IIdentityAdmin
         {
             ("operator", new[] { "orders.view", "orders.edit" }),
             ("accountant", new[] { "orders.view", "reports.view" }),
-            ("admin", new[] { "orders.view", "orders.edit", "reports.view", "users.roles.manage", "roles.manage", "users.block", "audit.view" }),
+            ("admin", new[] { "orders.view", "orders.edit", "reports.view", "users.roles.manage", "roles.manage", "users.block", "audit.view", "invitations.manage" }),
         })
         {
             _appRoles[MANAGER_1C][role] = new AppRole(Guid.NewGuid(), role, role, AppRoleKinds.ROLE, null, true);

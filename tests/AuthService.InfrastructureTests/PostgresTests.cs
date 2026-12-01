@@ -45,8 +45,8 @@ public sealed class MigrationsTests(InfrastructureFixture fixture)
 
         Assert.Equal(
             [
-                "__ef_migrations_history", "audit_entries", "data_protection_keys", "event_subscriptions", "external_event_cursors", "login_devices", "outbox_messages",
-                "processed_external_events", "service_keys",
+                "__ef_migrations_history", "audit_entries", "data_protection_keys", "event_subscriptions", "external_event_cursors", "invitations",
+                "login_devices", "outbox_messages", "processed_external_events", "service_keys",
             ],
             tables);
     }

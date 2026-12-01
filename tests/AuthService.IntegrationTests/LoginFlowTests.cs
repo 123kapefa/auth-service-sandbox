@@ -17,7 +17,8 @@ using Xunit;
 namespace AuthService.IntegrationTests;
 
 /// <summary>Вход, обновление и выход через эндпоинты /auth/* с подставным сервером входа.</summary>
-public sealed class LoginFlowTests : IClassFixture<AuthServiceWebFactory>
+[Collection(LoginCallbackCollection.NAME)]
+public sealed class LoginFlowTests
 {
     private const string LOGIN_COOKIE = "auth_login";
 

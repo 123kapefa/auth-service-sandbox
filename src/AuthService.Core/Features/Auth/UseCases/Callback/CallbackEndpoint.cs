@@ -1,6 +1,7 @@
 using AuthService.Contracts.Auth;
 using AuthService.Core.Features.Auth.Cookies;
 using AuthService.Core.Features.Auth.ReturnUrls;
+using AuthService.Core.Features.Invitations;
 using AuthService.Core.Features.Phone;
 using AuthService.Core.Features.Security;
 using AuthService.Core.Features.SignInMethods;
@@ -71,6 +72,7 @@ public sealed class CallbackEndpoint : IEndpoint
         [FromServices] PhoneChangeRecorder phoneChanges,
         [FromServices] SignInMethodsHandler signInMethods,
         [FromServices] ReturnUrlValidator returnUrls,
+        [FromServices] InvitationAcceptance invitations,
         CancellationToken cancellationToken)
     {
         LoginState? saved = loginState.Take(httpContext.Request, httpContext.Response);
@@ -103,8 +105,19 @@ public sealed class CallbackEndpoint : IEndpoint
             await signInMethods.ForgetSuspendedAfterLoginAsync(completed.Value.Tokens.AccessToken, cancellationToken);
         }
 
+        string returnTo = completed.Value.ReturnTo;
+        if (saved?.InvitationId is { } invitationId)
+        {
+            // Вход по ссылке приглашения (14.7): человек уже вошёл, поэтому отказ принять приглашение (чужой адрес, срок, отзыв) не отменяет вход —
+            // он попадает в приложение с кодом причины в адресе возврата, а роли не получает.
+            UnitResult<Error> accepted = await invitations.AcceptAsync(invitationId, completed.Value.Tokens.AccessToken, cancellationToken);
+            returnTo = accepted.IsSuccess
+                ? ReturnQuery.With(returnTo, "invitation", "accepted")
+                : ReturnQuery.With(returnTo, "invitation_error", accepted.Error.Messages.Count > 0 ? accepted.Error.Messages[0].Code : "invitation.failed");
+        }
+
         cookies.SetTokens(httpContext.Response, completed.Value.Tokens);
         // Адрес возврата проверяется ещё раз: он лежит в cookie, выданной до обновления правил проверки (cookie живёт 10 минут).
-        return Results.Redirect(ReturnUrlValidator.ToLocation(returnUrls.Resolve(completed.Value.ReturnTo)));
+        return Results.Redirect(ReturnUrlValidator.ToLocation(returnUrls.Resolve(returnTo)));
     }
 }

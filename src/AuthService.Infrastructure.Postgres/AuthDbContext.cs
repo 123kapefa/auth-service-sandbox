@@ -1,5 +1,6 @@
 using AuthService.Domain.AuditLog;
 using AuthService.Domain.Events;
+using AuthService.Domain.Invitations;
 using AuthService.Domain.Outbox;
 using AuthService.Domain.ServiceKeys;
 using AuthService.Domain.Sessions;
@@ -29,6 +30,8 @@ public sealed class AuthDbContext(DbContextOptions<AuthDbContext> options) : DbC
     public DbSet<ProcessedExternalEvent> ProcessedExternalEvents => Set<ProcessedExternalEvent>();
 
     public DbSet<ExternalEventCursor> ExternalEventCursors => Set<ExternalEventCursor>();
+    /// <summary>Приглашения сотрудников (14.7): хеш токена ссылки, роли приложения, адрес, срок и состояние.</summary>
+    public DbSet<Invitation> Invitations => Set<Invitation>();
 
     public DbSet<ServiceKey> ServiceKeys => Set<ServiceKey>();
 

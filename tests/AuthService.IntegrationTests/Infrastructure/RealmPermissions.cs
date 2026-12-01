@@ -37,6 +37,7 @@ public static class RealmPermissions
                 AuthServicePermissions.ProjectServices.MANAGE,
                 AuthServicePermissions.Branding.MANAGE,
                 AuthServicePermissions.SignIn.MANAGE,
+                AuthServicePermissions.StaffInvitations.MANAGE,
             ],
             _ => [],
         };

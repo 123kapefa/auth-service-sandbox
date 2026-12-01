@@ -18,6 +18,7 @@ public static class DependencyInjectionExtensions
         services.AddAuthServiceHealthChecks();
         services.AddAuthServiceMetrics(configuration);
         services.AddAuthServiceTelemetry(configuration);
+        services.AddInviteTokenMask();
 
         return services;
     }

@@ -47,7 +47,7 @@ public sealed class UserRolesHandler(
     public static readonly TimeSpan RecentLogin = TimeSpan.FromMinutes(5);
 
     /// <summary>Права, с которыми роль раздаёт права: её выдача требует недавнего входа.</summary>
-    private static readonly string[] _privileged = [AuthServicePermissions.Users.MANAGE_ROLES, AuthServicePermissions.Roles.MANAGE];
+    public static IReadOnlyList<string> PrivilegedPermissions { get; } = [AuthServicePermissions.Users.MANAGE_ROLES, AuthServicePermissions.Roles.MANAGE];
 
     public async Task<Result<UserRolesResponse, Error>> GetAsync(string clientId, Guid userId, CancellationToken cancellationToken)
     {
@@ -154,7 +154,7 @@ public sealed class UserRolesHandler(
             return withinOwn;
         }
 
-        bool privileged = granted.Value.Overlaps(_privileged);
+        bool privileged = granted.Value.Overlaps(PrivilegedPermissions);
         if (privileged && (actor.AuthenticatedAt is not { } loggedIn || timeProvider.GetUtcNow() - loggedIn > RecentLogin))
         {
             return AdminErrors.ReauthenticationRequired();

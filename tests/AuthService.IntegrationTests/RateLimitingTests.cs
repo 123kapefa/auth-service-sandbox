@@ -54,6 +54,36 @@ public sealed class RateLimitingTests : IClassFixture<AuthServiceWebFactory>, ID
         Assert.Contains($"{retryAfter}", error.GetProperty("messages")[0].GetProperty("message").GetString(), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task Invite_OverLimit_429_OwnPolicy_LoginNotAffected()
+    {
+        using HttpClient client = Limited(("Invite:PermitLimit", "3"));
+
+        for (int i = 0; i < 3; i++)
+        {
+            Assert.Equal(HttpStatusCode.NotFound, (await Get(client, "/auth/invite/unknown-token")).StatusCode);
+        }
+
+        using HttpResponseMessage rejected = await Get(client, "/auth/invite/unknown-token");
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, rejected.StatusCode);
+        Assert.NotEmpty(rejected.Headers.GetValues("Retry-After"));
+        using JsonDocument body = JsonDocument.Parse(await rejected.Content.ReadAsStringAsync());
+        Assert.Equal("auth.rate_limited", body.RootElement.GetProperty("error").GetProperty("messages")[0].GetProperty("code").GetString());
+        Assert.Equal(HttpStatusCode.Redirect, (await Get(client, LOGIN)).StatusCode); // вход считается отдельно
+    }
+
+    [Theory]
+    [InlineData("/AUTH/INVITE/x")]
+    [InlineData("/auth/invite/x/")]
+    public async Task Invite_PathVariants_StillLimited(string path)
+    {
+        using HttpClient client = Limited(("Invite:PermitLimit", "1"));
+        await Get(client, path);
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await Get(client, path)).StatusCode);
+    }
+
     [Theory]
     [InlineData("/AUTH/LOGIN?return_to=/me/")]
     [InlineData("/auth/login/?return_to=/me/")]

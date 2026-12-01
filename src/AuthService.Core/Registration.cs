@@ -18,6 +18,7 @@ using AuthService.Core.Features.Admin.UseCases.SignInCodes;
 using AuthService.Core.Features.Admin.UseCases.UserCredentials;
 using AuthService.Core.Features.Auth.Cookies;
 using AuthService.Core.Features.Events;
+using AuthService.Core.Features.Invitations;
 using AuthService.Core.Features.Outbox;
 using AuthService.Core.Features.Auth.UseCases.BackchannelLogout;
 using AuthService.Core.Features.Auth.ReturnUrls;
@@ -102,6 +103,9 @@ public static class Registration
         services.AddScoped<AppBrandingHandler>();
         services.AddScoped<CodeSettingsHandler>();
         services.AddScoped<ProjectSignInHandler>();
+        services.Configure<InvitationOptions>(configuration.GetSection(InvitationOptions.SECTION_NAME));
+        services.AddScoped<InvitationsHandler>();
+        services.AddScoped<InvitationAcceptance>();
 
         return services;
     }
