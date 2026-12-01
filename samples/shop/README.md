@@ -17,3 +17,11 @@ scripts/keycloak/check-shop.sh        # проверка целиком
 Сотрудник работает в режиме «Сотрудник» — выбран в кабинете (http://localhost:8082/account).
 
 Как встроить так же в свой проект — [руководство](../../docs/embedding-guide.md). Что мешало при встраивании — в [ловушках](../../docs/tech/pitfalls.md#встраивание-чужого-проекта).
+
+## «Уведомления» реагируют на блокировку
+
+«Уведомления» подписаны на событие сервиса входа `user.blocked` пакетом `Platform.AuthService.Events` (`Notifications/BlockedUserNotifier.cs`):
+покупателя заблокировали — ему уходит письмо (или «SMS» в лог), без вызовов API «Уведомлений». Чтобы события пошли, создайте подписку
+(«Сервисы и ключи» → подписки, право `services.manage`) с адресом `http://shop-notifications:8080/auth/events`, типом `user.blocked` и приложением
+проекта; полученный ключ `whsec_…` передайте в `SHOP_EVENTS_SECRET` (иначе действует учебный ключ из `appsettings.json`). На стенде для адреса
+по http у сервиса входа должно быть `Events:AllowHttp` и `Events:AllowPrivateAddresses`.

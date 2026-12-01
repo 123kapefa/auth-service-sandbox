@@ -1,5 +1,6 @@
 using AuthService.Client;
 using AuthService.Client.AppCatalog;
+using AuthService.Events;
 using Notifications;
 using PlatformAuth;
 using PlatformAuth.Redis;
@@ -21,6 +22,9 @@ builder.Services.AddAppCatalog(builder.Configuration, catalog => catalog
     .Permission(NotificationPermissions.SEND, "Присылать уведомления")
     .Permission(NotificationPermissions.READ, "Читать журнал уведомлений"));
 
+// События сервиса входа вебхуком (подписка в «Сервисах и ключах» → адрес /auth/events): заблокировали покупателя — сообщаем ему сами.
+builder.Services.AddAuthServiceEvents(builder.Configuration, events => events.On<BlockedUserNotifier>(AuthEventTypes.USER_BLOCKED));
+
 builder.Services.Configure<NotificationOptions>(builder.Configuration.GetSection(NotificationOptions.SECTION_NAME));
 builder.Services.AddSingleton<NotificationLog>();
 builder.Services.AddSingleton<Delivery>();
@@ -31,6 +35,9 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapGet("/health/live", () => Results.Ok());
+
+// Вход по подписи события, а не по токену.
+app.MapAuthServiceEvents();
 
 app.MapPost("/api/notifications", async (NewNotification request, CurrentUser caller, IAuthServiceClient authService, Delivery delivery,
     NotificationLog log, CancellationToken cancellationToken) =>
