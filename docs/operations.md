@@ -19,6 +19,10 @@
 | Коды доходят? | `platform_code_sent_total`, `platform_code_verified_total`, `platform_code_refused_total{reason}`, `platform_code_cost_kopecks_total` | введено > 60–70 % отправленных |
 | Накрутка? | `platform_code_budget_alerts_total{percent}`, `auth_rate_limited_total{policy}` | бюджет 80 % — раз в сутки не чаще; 429 — единицы |
 | Кэш каталога работает? | `auth_catalog_cache_total{result}` | `hit` много больше `miss` |
+| События доходят до подписчиков? | `max(auth_outbox_oldest_pending_age_seconds)`, `max(auth_outbox_dead)`, `auth_webhook_deliveries_total{result}`, `auth_outbox_messages_total{result}` | возраст самого старого — секунды, «мёртвых» нет, `failed` и `retry` — единицы |
+| События Keycloak (создан, удалён) подбираются? | `auth_keycloak_events_polled_total{result}` | `ok` растёт каждые 15 с, `error` нет |
+| События о действиях попадают в очередь? | `auth_events_not_queued_total`, `auth_audit_write_failed_total` | не растут |
+| Приглашения принимают? | `auth_invitations_total{result}` | `accepted` идёт за `created`; много `expired` — ссылки не доходят до людей или не открываются вовремя |
 
 Полный перечень меток и пример запросов — [monitoring.md](monitoring.md#метрики-сервиса-входа). Порты метрик (`:9100` сервис, `:9000` Keycloak) наружу не публикуются.
 
@@ -93,6 +97,52 @@ docker compose logs --tail 200 auth-keycloak     # Kubernetes: kubectl logs depl
 - Сделайте: вернуть Redis. Отметки отзыва, записанные за время сбоя, могли не дойти (`platformauth_revocation_writes_total{result="error"}`): кого блокировали или выводили
   из систем в это время, повторите (`«выйти везде»`).
 
+### Очередь событий не доставляется — `AuthOutboxStuck`, `AuthOutboxDead`, `AuthEventsNotQueued`
+
+Сервис присылает подписчикам события о людях (блокировка, роли, доступ, создание); они лежат в очереди в базе сервиса и уходят фоном ([events.md](events.md)). Остановка очереди не ломает вход и API:
+страдают только получатели событий.
+
+**`AuthOutboxStuck`** — самое старое событие ждёт больше 10 минут.
+
+1. Админка → «Подписки» (админ проекта): у каждой подписки — когда получатель последний раз принял событие и последний сбой с причиной. Типичные причины:
+   - «Получатель ответил HTTP 401» — у получателя не тот ключ подписи (после перевыпуска ключа он не обновлён, или время на его машине сильно уходит: допуск 5 минут);
+   - «Адрес запрещён политикой…» или «Адрес получателя указывает во внутреннюю сеть» — адрес `http` или во внутренней сети, а `Events:AllowHttp` / `Events:AllowPrivateAddresses` выключены ([environments.md](environments.md#события-очередь-доставки-и-приглашения));
+   - «Нет соединения с получателем» или «не ответил за 10 с» — получатель недоступен, перегружен или обрабатывает событие дольше 10 секунд (принимайте быстро, работайте после ответа);
+   - «Получатель ответил HTTP 5xx / 4xx» — смотрите журнал получателя; редирект (`3xx`) тоже сбой, редиректы не выполняются.
+2. Если подписок нет или сбоев у них нет, а возраст растёт — доставка остановилась: журнал сервиса (`Outbox dispatch loop failed`, `Outbox message … was not delivered`), доступность базы.
+3. Исправьте причину у получателя. Сообщения повторяются сами, пауза между попытками растёт от 5 с до часа (с умолчаниями на 30 попыток уходит около 20 часов), поэтому после починки доставка может занять до часа.
+   Ускорить можно вручную в базе сервиса (psql к базе `auth_service`): `update auth.outbox_messages set next_attempt_at = now() where delivered_at is null and dead_at is null;`.
+4. События одного человека для одной подписки идут по порядку, поэтому одно застрявшее сообщение держит и следующие этого же человека в этой подписке; остальные доставляются.
+
+Что в очереди — запрос в базе сервиса (в `payload` данные о людях: не копируйте его наружу):
+
+```sql
+select type, count(*) as ждут, min(created_at) as самое_старое, max(attempts) as попыток, max(last_error) as последняя_ошибка
+from auth.outbox_messages where delivered_at is null and dead_at is null group by type;
+```
+
+Ключ сообщения — `{id подписки без дефисов}:{id человека без дефисов}`; id подписки есть в админке и в `GET /auth/admin/subscriptions`.
+
+**`AuthOutboxDead`** — есть «мёртвые» сообщения: исчерпаны попытки (`Outbox:MaxAttempts`, 30), больше они не отправляются. Подписчик **мог пропустить** блокировку, смену ролей или закрытие доступа.
+
+```sql
+select id, type, key, created_at, dead_at, attempts, last_error from auth.outbox_messages where dead_at is not null order by dead_at;
+```
+
+- Сначала выясните, почему получатель не принимал (причина — в `last_error` и у подписки), и почините.
+- Затем **сверьте состояние получателя с сервисом входа** (люди, блокировки, роли по API с ключом сервиса): это надёжнее, чем повторять события, потому что мёртвое сообщение не задерживает следующие
+  и они могли уже дойти раньше его.
+- Штатной кнопки «повторить» нет. Вернуть сообщение в очередь можно вручную: `update auth.outbox_messages set dead_at = null, attempts = 0, next_attempt_at = now(), last_error = null where id = '<id>';` — но событие
+  придёт позже более новых событий того же человека; обработчик получателя должен это пережить (сверяйтесь с `occurredAt`).
+- «Мёртвые» удаляются через `Outbox:DeadRetentionDays` (90): разобрать нужно раньше. Оповещение гаснет, когда их не остаётся.
+
+**`AuthEventsNotQueued`** (critical) — за 15 минут действия (блокировка, роли, доступ, смена номера) выполнены, а событие в очередь записать не удалось: база сервиса недоступна. Эти события **потеряны**,
+повторить их нечем. Вернуть базу ([AuthDatabaseUnavailable](#база-сервиса-недоступна--authdatabaseunavailable)) и сверить данные получателей. Рядом растёт `auth_audit_write_failed_total` (так же не записан журнал действий).
+
+**Получатель молчит, оповещений нет.** Проверьте по порядку: подписка включена (выключенная события не копит); типы событий и приложение подписки подходят (пустой список типов — все); событие вообще было (журнал действий в админке).
+События Keycloak (создан, удалён, смена почты) приходят с задержкой опроса (`Events:KeycloakPollSeconds`, 15 с): `auth_keycloak_events_polled_total{result="ok"}` должен расти; растёт `error` — Keycloak или его Admin API недоступны для сервиса
+(оповещения на это нет); `KeycloakPollSeconds=0` — опрос выключен. Всплеск больше `Events:KeycloakMaxPages` × 100 событий за окно опроса теряет самые старые ([events.md](events.md#ограничения)).
+
 ### Перебор и неудачные входы — `AuthLoginFailuresSpike`, `AuthLoginFailureShareHigh`
 
 - Много неверных паролей или кодов за 5 минут (`Spike`) либо больше половины попыток неудачны (`ShareHigh`).
@@ -116,7 +166,7 @@ docker compose logs --tail 200 auth-keycloak     # Kubernetes: kubectl logs depl
 
 ### Нет оповещения, но люди жалуются на 429
 
-Лимиты запросов (`/auth/login`, `/auth/refresh`, `/auth/services/*`) отвечают 429 с `Retry-After`; оповещения на них нет, цифры — `sum by (policy) (rate(auth_rate_limited_total[5m]))`.
+Лимиты запросов (`/auth/login`, `/auth/refresh`, `/auth/invite/*`, `/auth/services/*`) отвечают 429 с `Retry-After`; оповещения на них нет, цифры — `sum by (policy) (rate(auth_rate_limited_total[5m]))`.
 Если 429 получают настоящие клиенты — за прокси все видны одним адресом (не настроен `ForwardedHeaders:TrustedNetworks`) или лимит мал для вашего NAT.
 [environments.md](environments.md#лимиты-на-запросы-к-сервису).
 
@@ -158,6 +208,8 @@ docker compose logs --tail 200 auth-keycloak     # Kubernetes: kubectl logs depl
   ([alertmanager.yml](../deploy/monitoring/alertmanager.yml) — пример, адреса ваши); порт Alertmanager наружу не открыт.
 - [ ] Коллектор OpenTelemetry (если нужны трассы) вырезает данные людей; журналы собираются; срок хранения журналов как у персональных данных.
 - [ ] Копии включены и вынесены с машины; проверка восстановления прошла у вас.
+- [ ] События: подписки получателей созданы по https (`Events:AllowHttp` и `Events:AllowPrivateAddresses` в бою выключены, если не нужны), ключи подписи — в хранилище секретов получателей; получатели отвечают быстро
+  и безопасны к повтору; кто разбирает `AuthOutboxDead` и `AuthEventsNotQueued`, назначен ([events.md](events.md)).
 - [ ] Лимиты запросов подобраны под нагрузку и NAT ваших клиентов; сервисы-потребители понимают 429 (`Retry-After`).
 - [ ] Режимы при сбое выбраны осознанно: Redis «открыто» или «закрыто», SmartCaptcha `pass` или `reject`; дневной бюджет на коды задан.
 - [ ] Нагрузка на вашем железе измерена (`bench.sh`), ядра Keycloak посчитаны по пику.
@@ -189,8 +241,12 @@ scripts/keycloak/check-stand.sh                                       # осно
 | копия, потеря баз, восстановление | `check-backup.sh` | [migrations.md](migrations.md#резервные-копии) |
 | нагрузка (дымок; предел — `scripts/load/bench.sh`) | `check-load.sh` | [load-testing.md](load-testing.md) |
 | кэш каталога приложений | `check-catalog-cache.sh` | [ADR 0021](tech/adr/0021-app-catalog-cache.md) |
+| события: подписки, подпись, повторы, события Keycloak (вручную, в CI нет) | `check-events.sh` | [events.md](events.md) |
+| приглашения сотрудников (вручную, в CI нет) | `check-invitations.sh` | [access-and-roles.md](access-and-roles.md#приглашения-сотрудников) |
+| описание API совпадает с кодом (в CI на каждый PR) | `scripts/ci/check-openapi.sh` | [embedding-guide.md](embedding-guide.md#9-события-клиент-для-браузера-описание-api) |
+| существующий проект на сервисе входа (education-platform; вручную) | `check-education-platform.sh` | [embedding-guide.md](embedding-guide.md#пример-education-platform) |
 | счётчики кодов в кластере, кэш на двух репликах | `scripts/k8s/check-kind.sh` | [kubernetes.md](kubernetes.md#стенд-в-kind) |
 | развёртывание из образов | `check-deploy.sh` | [release.md](release.md) |
 
 В CI это тяжёлые проверки: ночью, на тег, вручную и на PR по метке `run-heavy` (три параллельных стенда, развёртывание, kind, копии); лёгкий CI идёт на каждый PR
-([README](../README.md#живые-проверки-стенда)). Решения этапа — [ADR 0016–0023](tech/adr/README.md).
+([README](../README.md#живые-проверки-стенда)). Решения этапа — [ADR 0016–0023](tech/adr/README.md); события, формат ошибок и приглашения — [ADR 0024–0026](tech/adr/README.md).

@@ -26,3 +26,6 @@ artifacts/
 
 # Плагин Keycloak: сборка Maven на машине
 infra/keycloak/providers/*/target/
+
+# Проверка входа education-platform в браузере (scripts/keycloak/education-browser)
+scripts/keycloak/education-browser/node_modules/

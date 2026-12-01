@@ -37,6 +37,11 @@ services:
       Keycloak__ClientSecret: ${EDUCATION_BFF_CLIENT_SECRET:-education-bff-secret}
       Keycloak__RegistrationToken: ${EDUCATION_REGISTRATION_TOKEN:-}
       ReturnUrls__AllowedOrigins__0: http://localhost:8083
+      # События для сервисов проекта (14.8): подписчик education-platform — progress-service в Docker-сети проекта по host.docker.internal
+      # (http и внутренний адрес). В бою — только https и публичные адреса (по умолчанию). Опрос журнала Keycloak — раз в 5 с.
+      Events__AllowHttp: "true"
+      Events__AllowPrivateAddresses: "true"
+      Events__KeycloakPollSeconds: "5"
     depends_on:
       redis:
         condition: service_healthy

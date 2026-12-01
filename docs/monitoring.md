@@ -7,7 +7,7 @@ Grafana «Сервис входа», а в [alerts.yml](../deploy/monitoring/ale
 
 | Источник | Адрес | Что там |
 |---|---|---|
-| Сервис входа | `:9100/metrics` (настройка `Metrics:Port`, `0` — выключить) | входы и отказы, обновление токенов, выходы, запросы к Keycloak, проверка токенов и Redis, запросы ASP.NET Core |
+| Сервис входа | `:9100/metrics` (настройка `Metrics:Port`, `0` — выключить) | входы и отказы, обновление токенов, выходы, запросы к Keycloak, проверка токенов и Redis, очередь событий и вебхуки, приглашения, запросы ASP.NET Core |
 | Keycloak | `:9000/metrics` (порт управления) | события входа Keycloak, плагин кодов (`platform_code_*`), метрики сервера |
 
 Порты метрик **не публикуются наружу**: ни в Ingress, ни в прокси, ни на хосте (в стенде песочницы порт сервиса открыт
@@ -23,9 +23,18 @@ Grafana «Сервис входа», а в [alerts.yml](../deploy/monitoring/ale
 | `auth_refreshes_total` | `result` | `ok`, `no_session`, `rejected` (сессия закончилась), `error` |
 | `auth_logouts_total`, `auth_backchannel_logouts_total` | `result` | выход; сообщения Keycloak о завершённой сессии |
 | `auth_keycloak_requests_total` | `target`, `outcome` | запросы сервиса к Keycloak: куда (`token`, `keys`, `logout`, `admin`, `registration`, `other`) и чем кончились (`2xx`…`5xx`, `error`) |
-| `auth_rate_limited_total` | `policy` | запросы, отклонённые лимитом частоты (429): `login`, `refresh`, `services` (по ключу сервиса), `services_anonymous` (без токена сервиса, по IP); [лимиты](environments.md#лимиты-на-запросы-к-сервису) |
+| `auth_rate_limited_total` | `policy` | запросы, отклонённые лимитом частоты (429): `login`, `refresh`, `invite` (ссылки приглашений), `services` (по ключу сервиса), `services_anonymous` (без токена сервиса, по IP); [лимиты](environments.md#лимиты-на-запросы-к-сервису) |
 | `auth_catalog_cache_total` | `result` | кэш каталога приложений ([ADR 0021](tech/adr/0021-app-catalog-cache.md)): `hit` — из кэша, `miss` — из Keycloak, `skipped` — прочитано во время изменения и не запомнено, `invalidated` — обработано сообщение о сбросе кэша приложения (изменение здесь или на другой реплике; на изменение здесь — два: своё и полученное по Redis) |
 | `auth_keycloak_request_duration_seconds` | `target` | время ответа Keycloak (гистограмма) |
+| `auth_outbox_pending` | — | сколько сообщений очереди доставки ждёт отправки (датчик; обновляется раз в ~10 с) |
+| `auth_outbox_oldest_pending_age_seconds` | — | сколько секунд ждёт самое старое недоставленное сообщение; `0` — очередь пуста. Растёт — получатель не принимает событие или доставка остановилась |
+| `auth_outbox_dead` | — | сколько сообщений «мёртвых»: исчерпаны попытки, остаются в базе для разбора (`DeadRetentionDays`) |
+| `auth_outbox_messages_total` | `result` | исходы доставки очереди: `delivered`, `retry` (не вышло, повторим), `dead` (не вышло в последний раз) |
+| `auth_webhook_deliveries_total` | `result` | вебхуки подписчикам: `delivered` (получатель ответил 2xx), `failed` (будет повтор), `skipped` (подписку выключили или удалили, пока событие ждало). Адресов и названий подписок в метках нет |
+| `auth_events_not_queued_total` | — | действие выполнено, а событие положить в очередь не удалось (база недоступна): подписчики о нём не узнают |
+| `auth_keycloak_events_polled_total` | `result` | опрос журнала Keycloak: `ok` — круг прошёл, `error` — Keycloak или база не ответили (круг повторится), `new` — найдено новых событий для подписчиков |
+| `auth_audit_write_failed_total` | — | запись журнала действий и событий не удалась (база недоступна): действие выполнено, записи нет |
+| `auth_invitations_total` | `result` | приглашения сотрудников: `created` (в том числе «отправить заново»), `accepted`, `expired`, `revoked`; без адресов и идентификаторов |
 | `platformauth_token_checks_total` | `status` | проверка токена по отметкам отзыва: `valid`, `revoked`, `access_changed`, `unavailable` |
 | `platformauth_revocation_store_errors_total` | `mode`, `kind` | Redis не ответил (`connection`) или отказал (`server`: ACL, пароль); `mode` — режим при сбое |
 | `platformauth_revocation_writes_total` | `kind`, `result` | записи отметок отзыва |
@@ -33,7 +42,10 @@ Grafana «Сервис входа», а в [alerts.yml](../deploy/monitoring/ale
 Пакет `Platform.Authentication` отдаёт `platformauth_*` из любого сервиса, который подключил проверку токенов и отзыв;
 чтобы увидеть их в Prometheus, сервису нужен свой порт метрик.
 
-Счётчик без событий не появляется в выдаче, пока событие не случится: в запросах — `or vector(0)`, как в дашборде.
+Счётчик без событий не появляется в выдаче, пока событие не случится: в запросах — `or vector(0)`, как в дашборде. Счётчики сервиса создаются нулями при старте.
+
+Датчики очереди (`auth_outbox_*`) каждая реплика сервиса публикует сама, по одной общей базе, поэтому значения у реплик совпадают: в запросах и правилах берите `max(...)`, а не сумму. На дашборде Grafana панелей очереди
+и вебхуков пока нет — смотрите метрики запросом или оповещениями (ниже).
 
 ### События входа Keycloak
 
@@ -121,6 +133,9 @@ docker compose logs auth-service keycloak | grep 4bf92f3577b34da6a3ce929d0e0e473
 | `AuthLoginFailureShareHigh` | warning | > 50 % попыток входа за 15 мин неудачны (≥ 20 попыток) | перебор — или сломан способ входа (письма, провайдер, тема) |
 | `AuthRefreshFailures` | warning | > 30 % обновлений токенов за 15 мин не прошли (≥ 20) | сессии заканчиваются, или Keycloak недоступен |
 | `AuthRefreshKeycloakErrors` | critical | ≥ 5 обновлений за 5 мин закончились ошибкой Keycloak | Keycloak: люди теряют сессию через 15 мин |
+| `AuthOutboxStuck` | warning | самое старое событие ждёт доставки дольше 10 минут (`auth_outbox_oldest_pending_age_seconds`) | получатель вебхука не отвечает или отклоняет события: в админке «Подписки» у каждой подписки — последний сбой и причина; [что смотреть](operations.md#очередь-событий-не-доставляется--authoutboxstuck-authoutboxdead-autheventsnotqueued) |
+| `AuthOutboxDead` | warning | есть «мёртвые» сообщения (`auth_outbox_dead` > 0, 5 мин) | события не доставлены после всех попыток: подписчик мог пропустить блокировку или смену ролей — сверить его данные с сервисом входа; записи в `auth.outbox_messages` |
+| `AuthEventsNotQueued` | critical | действия выполнены, а события не записаны в очередь (`auth_events_not_queued_total` растёт за 15 мин) | база сервиса недоступна: вернуть её и сверить данные подписчиков |
 | `AuthCodeVerifiedShareLow` | warning | введено < 40 % отправленных кодов за час (≥ 20 отправлено) | коды не доходят (провайдер) или накрутка отправок |
 | `AuthCodeBudgetNearlyExhausted` | warning | израсходовано 80 % дневного бюджета на коды | необычный расход — накрутка |
 | `AuthCodeBudgetExhausted` | critical | бюджет исчерпан: SMS отключены до полуночи (звонки, почта и вход по паролю работают) | увеличить бюджет или разобраться с расходом |
@@ -152,6 +167,10 @@ Alertmanager подавляет оповещения-следствия: пок�
 отвечает 503) и недоступная SmartCaptcha (`AuthCaptchaUnavailable`: адрес капчи не существует) тоже проверены живыми сбоями; «зависшая» база (пауза контейнера) —
 оповещением `AuthDatabaseUnavailable`. Только модульным тестом проверено `AuthDependencyChecksStale`: метка времени проверок застывает лишь при дефекте самой публикации
 (зависшая база даёт не «застыло», а «недоступна»).
+
+**Исключение — оповещения об очереди событий** (`AuthOutboxStuck`, `AuthOutboxDead`, `AuthEventsNotQueued`): проверены только модульными тестами `alerts_test.yml` (promtool, пункт 1). Живого сбоя
+(получатель молчит и сообщение уходит в «мёртвые», база недоступна при блокировке) в `check-alerts.sh` нет; `check-events.sh` проверяет доставку и метрики, а не оповещения. Оповещений на долю неудачных
+вебхуков (`auth_webhook_deliveries_total{result="failed"}`), ошибки опроса Keycloak (`auth_keycloak_events_polled_total{result="error"}`) и `auth_audit_write_failed_total` нет ([планы](tech/roadmap.md#открытые-вопросы-и-хвосты)).
 
 В Kubernetes: правила из `alerts.yml` загружаются в Prometheus Operator ресурсом `PrometheusRule` (то же содержимое `groups`), маршруты — в `AlertmanagerConfig`
 или секрет Alertmanager.

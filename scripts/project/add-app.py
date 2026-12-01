@@ -47,7 +47,8 @@ def main():
     parser.add_argument("app", help="client_id приложения: строчная латиница, цифры, дефис")
     parser.add_argument("name", help="название приложения")
     parser.add_argument("--default-role", help="роль у всех пользователей проекта (режим по умолчанию)")
-    parser.add_argument("--web", help="адрес браузерного приложения: клиент входа {app}-web с возвратом сюда")
+    parser.add_argument("--web", action="append", help="адрес браузерного приложения: клиент входа {app}-web с возвратом сюда "
+                        "(можно несколько раз: приложение открывают по нескольким адресам, например напрямую и через nginx)")
     args = parser.parse_args()
     for value, what in ((args.app, "app"), (args.default_role, "--default-role")):
         if value is not None and not re.fullmatch(CODE, value):
@@ -89,24 +90,25 @@ def main():
             "resourceType": "Clients", "resources": resources + [app["id"]], "scopes": scopes, "policies": policies})
 
     web_client = admin.client(f"{args.app}-web") if args.web else None
-    if web_client:
-        # Уже есть — адрес приложения мог смениться: возврат, выход и CORS — на новый адрес.
-        web = args.web.rstrip("/")
-        attributes = {**web_client.get("attributes", {}), "post.logout.redirect.uris": f"{web}/*"}
-        admin.call("PUT", f"/clients/{web_client['id']}", {**web_client, "redirectUris": [f"{web}/*"],
-                                                           "webOrigins": [web], "attributes": attributes})
-    elif args.web:
-        web = args.web.rstrip("/")
-        admin.call("POST", "/clients", {
-            "clientId": f"{args.app}-web", "name": f"{args.name}: вход", "enabled": True, "publicClient": True,
-            "standardFlowEnabled": True, "directAccessGrantsEnabled": False, "redirectUris": [f"{web}/*"],
-            "webOrigins": [web], "attributes": {"pkce.code.challenge.method": "S256", "platform.app": args.app,
-                                               "post.logout.redirect.uris": f"{web}/*"},
-            "defaultClientScopes": [scope_name, "openid-min"], "optionalClientScopes": []}, ok=(409,))
+    if args.web:
+        webs = [w.rstrip("/") for w in args.web]
+        redirects, origins = [f"{w}/*" for w in webs], webs
+        if web_client:
+            # Уже есть — адреса могли смениться: возврат, выход и CORS — на новые адреса.
+            attributes = {**web_client.get("attributes", {}), "post.logout.redirect.uris": "##".join(redirects)}
+            admin.call("PUT", f"/clients/{web_client['id']}", {**web_client, "redirectUris": redirects,
+                                                               "webOrigins": origins, "attributes": attributes})
+        else:
+            admin.call("POST", "/clients", {
+                "clientId": f"{args.app}-web", "name": f"{args.name}: вход", "enabled": True, "publicClient": True,
+                "standardFlowEnabled": True, "directAccessGrantsEnabled": False, "redirectUris": redirects,
+                "webOrigins": origins, "attributes": {"pkce.code.challenge.method": "S256", "platform.app": args.app,
+                                                     "post.logout.redirect.uris": "##".join(redirects)},
+                "defaultClientScopes": [scope_name, "openid-min"], "optionalClientScopes": []}, ok=(409,))
 
     print(f"Приложение «{args.name}» подключено к {args.realm}: клиент {args.app}, область {scope_name}"
           + (f", роль по умолчанию {args.default_role}" if args.default_role else "")
-          + (f", вход {args.app}-web ({args.web})" if args.web else ""))
+          + (f", вход {args.app}-web ({', '.join(args.web)})" if args.web else ""))
 
 
 if __name__ == "__main__":

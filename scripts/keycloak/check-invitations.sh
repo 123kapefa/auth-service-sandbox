@@ -64,7 +64,7 @@ LINK=$(field 'r["link"]'); INV=$(field 'r["invitation"]["id"]'); TOKEN=$(token_o
 check "ссылка вида /auth/invite/{токен}" "$([[ "$LINK" == */auth/invite/* ]] && echo yes)" yes
 check "доставка — вручную (сервис не рассылает)" "$(field 'r["delivery"]')" manual
 check "статус — ожидает" "$(field 'r["invitation"]["status"]')" pending
-check "список токена не содержит" "$(curl -s -b "$ADMIN" "$API/auth/admin/apps/$APP/invitations" | grep -c "$TOKEN")" 0
+check "список токена не содержит" "$(curl -s -b "$ADMIN" "$API/auth/admin/apps/$APP/invitations" | grep -c -F -e "$TOKEN")" 0
 check "второе приглашение на тот же номер — конфликт" "$(invite "$INVITEE")" "409 invitation.already_pending"
 check "роль выше своих прав / неизвестная — отказ" \
   "$(api POST "/auth/admin/apps/$APP/invitations" '{"channel":"phone","address":"+79990000099","roles":["no-such-role"]}')" "400 roles.unknown_role"
@@ -73,7 +73,7 @@ echo "2. Ссылка открывается без токена в адресе
 H="$WORK/h"
 curl -s -o /dev/null -D "$H" "$API/auth/invite/$TOKEN"
 check "редирект на вход Keycloak" "$([[ "$(header "$H" location)" == */openid-connect/auth* ]] && echo yes)" yes
-check "токена нет в адресе перехода" "$(header "$H" location | grep -c "$TOKEN")" 0
+check "токена нет в адресе перехода" "$(header "$H" location | grep -c -F -e "$TOKEN")" 0
 check "Referrer-Policy: no-referrer" "$(header "$H" referrer-policy)" no-referrer
 check "неизвестный токен — 404" "$(curl -s -o /dev/null -w '%{http_code}' "$API/auth/invite/not-a-token")" 404
 
@@ -114,11 +114,13 @@ api POST "/auth/admin/apps/$APP/invitations/$INV3/revoke" > /dev/null
 
 echo "7. Просроченная ссылка не работает"
 # Срок — не меньше дня; «просрочить» без ожидания можно только в базе сервиса: если psql доступен — двигаем срок, иначе шаг пропускается.
-if command -v docker > /dev/null && docker compose ps --status running 2> /dev/null | grep -q postgres; then
+RUNNING=$(docker compose ps --status running --services 2> /dev/null || true) # в переменную: grep -q при pipefail обрывает конвейер
+if [ -n "$RUNNING" ] && echo "$RUNNING" | grep -qx postgres; then
   check "новое приглашение" "$(invite "$STRANGER" 1)" "200 ok"
   INV4=$(field 'r["invitation"]["id"]'); T4=$(token_of "$(field 'r["link"]')")
-  docker compose exec -T postgres psql -U "${POSTGRES_USER:-postgres}" -d "${AUTH_DB:-auth_service}" -c \
-    "update auth.invitations set expires_at = now() - interval '1 minute' where id = '$INV4'" > /dev/null
+  # Имя пользователя и базы — из окружения самого контейнера (в CI и локально .env разные).
+  UPDATED=$(docker compose exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc "update auth.invitations set expires_at = now() - interval '"'"'1 minute'"'"' where id = '"'"'$0'"'"' returning 1"' "$INV4" 2>&1 | head -n1 | tr -d '[:space:]')
+  check "срок приглашения сдвинут в базе" "$UPDATED" 1
   check "просроченная ссылка — 409" "$(curl -s -o /dev/null -w '%{http_code}' "$API/auth/invite/$T4")" 409
 else
   echo "  — пропущено: нет доступа к базе сервиса (docker compose, postgres)"
@@ -126,7 +128,7 @@ fi
 
 echo "8. Токена нет в журнале сервиса"
 if command -v docker > /dev/null && docker compose ps --status running 2> /dev/null | grep -q auth-service; then
-  check "в логах сервиса токена нет" "$(docker compose logs auth-service 2>&1 | grep -c "$TOKEN")" 0
+  check "в логах сервиса токена нет" "$(docker compose logs auth-service 2>&1 | grep -c -F -e "$TOKEN")" 0
 fi
 
 echo "9. Лимит запросов на /auth/invite/*"

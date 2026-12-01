@@ -20,7 +20,10 @@ Keycloak отвечает за вход (пароль, почта, телефо�
 Что умеет и как пользоваться — [docs/overview.md](docs/overview.md), запуск — [docs/getting-started.md](docs/getting-started.md),
 что смотреть и что делать по оповещениям — [docs/operations.md](docs/operations.md).
 
-Встроить сервис входа в свой проект — [руководство «Как встроить»](docs/embedding-guide.md).
+Встроить сервис входа в свой проект — [руководство «Как встроить»](docs/embedding-guide.md). Для сервисов проекта есть события о людях (блокировка, роли, доступ) вебхуками с подписью —
+[docs/events.md](docs/events.md) и пакет `Platform.AuthService.Events`; описание публичного API — `docs/api/openapi.json` (отдаётся по `/openapi/v1.json`); единый формат ошибок —
+[docs/api-errors.md](docs/api-errors.md); TypeScript-клиент — [`packages/auth-service-client`](packages/auth-service-client/README.md); приглашение сотрудников по ссылке —
+[docs/access-and-roles.md](docs/access-and-roles.md#приглашения-сотрудников).
 
 ## Структура
 
@@ -30,7 +33,9 @@ Keycloak отвечает за вход (пароль, почта, телефо�
 | `AuthService.Core` | сценарии (use cases) |
 | `AuthService.Domain` | доменная модель |
 | `AuthService.Contracts` | запросы/ответы и клиент для других сервисов |
-| `AuthService.Infrastructure.Postgres` | EF Core, схема `auth` |
+| `AuthService.Infrastructure.Postgres` | EF Core, схема `auth` (журнал, ключи сервисов, очередь событий, подписки, приглашения) |
+| `src/Shared/*` | пакеты `Platform.*` для сервисов проекта: проверка токенов, отзыв, приём событий (`Platform.AuthService.Events`) |
+| `packages/auth-service-client` | TypeScript-клиент сервиса входа (вход, React, NextAuth) |
 
 ## Локальный запуск
 
@@ -97,7 +102,7 @@ gitleaks) идёт на каждый PR сам. Те же проверки мо�
 Три параллельных задачи, у каждой свой стенд и все скрипты по одному шагу:
 
 - **Стенд: вход, админка, роли, ключи:** `check-stand`, `check-api`, `check-login`, `check-admin`, `check-roles`, `check-service-keys`,
-  `check-realm-migrations`, `check-catalog-cache`, `check-10`.
+  `check-events`, `check-invitations`, `check-realm-migrations`, `check-catalog-cache`, `check-10`.
 - **Стенд: коды, метрики, оповещения, копии:** `check-code-login`, `check-metrics`, `check-alerts`, `check-backup`.
 - **Стенд: перенос, магазин, нагрузка, трассировка:** `check-6b`, `check-shop`, `check-migration`, `check-load`, `check-rate-limits`, `check-tracing`.
 - **Развёртывание из образов:** `scripts/package/build-images.sh` и `check-deploy.sh` по `deploy/compose.yaml`.

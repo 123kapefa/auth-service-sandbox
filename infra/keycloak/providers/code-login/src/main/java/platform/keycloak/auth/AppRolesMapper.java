@@ -99,7 +99,7 @@ public final class AppRolesMapper extends AbstractOIDCProtocolMapper
         UserModel user = userSession.getUser();
         if (user.getServiceAccountClientLink() != null) {
             ClientModel service = session.getContext().getRealm().getClientById(user.getServiceAccountClientLink());
-            token.getOtherClaims().put("role", List.of());
+            keepServiceRole(token.getOtherClaims());
             token.getOtherClaims().put("available_roles", List.of());
             token.getOtherClaims().put("permissions", AppRoles.servicePermissionsOf(client, user));
             token.getOtherClaims().put(SERVICE_CLIENT, service == null ? user.getServiceAccountClientLink() : service.getClientId());
@@ -126,6 +126,15 @@ public final class AppRolesMapper extends AbstractOIDCProtocolMapper
         token.getOtherClaims().put("permissions", AppRoles.permissionsOf(client, user, activeMode));
         putVersion(token, ACCESS_VERSION, user.getFirstAttribute(ACCESS_VERSION));
         putVersion(token, MODE_VERSION, AppRoles.versionOf(client, user, activeMode));
+    }
+
+    /**
+     * У токена ключа роль пользователя пустая — но проект может положить в claim role свою роль сервиса своим маппером
+     * (education-platform: platform-service, hardcoded claim на клиенте ключа). Порядок мапперов одного приоритета в
+     * Keycloak не задан: пустой список этого маппера затирал чужую роль у части ключей. Свою роль не затираем.
+     */
+    static void keepServiceRole(Map<String, Object> claims) {
+        claims.putIfAbsent("role", List.of());
     }
 
     // Версия — число (миллисекунды); нет или не число — claim не кладётся (сервис считает её нулём).

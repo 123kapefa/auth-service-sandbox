@@ -84,6 +84,7 @@ GitHub, право `read:packages`), фида компании или локал
 <PackageReference Include="Platform.Authentication" />         <!-- проверка токенов, права, токен по ключу -->
 <PackageReference Include="Platform.Authentication.Redis" />   <!-- мгновенный отзыв -->
 <PackageReference Include="Platform.AuthService.Client" />     <!-- API сервиса входа, права из кода -->
+<PackageReference Include="Platform.AuthService.Events" />     <!-- приём событий сервиса входа (шаг 9), если сервису они нужны -->
 ```
 
 **Настройки** — адрес realm один раз; внутренний адрес — если сервис видит сервер входа не по внешнему (в Docker):
@@ -193,6 +194,51 @@ builder.Services.AddHttpClient<NotificationsClient>(c => c.BaseAddress = new Uri
   (`0.1.0-dev.…`) и файл `platform-version.props` с ней — проект на локальном фиде импортирует его
   (`samples/shop/Directory.Packages.props`), иначе кэш NuGet подсунет старый пакет. `RELEASE=1 pack.sh` — версия без суффикса.
 
+## 9. События, клиент для браузера, описание API
+
+Нужны не каждому проекту: подключайте, когда понадобится.
+
+**События о людях** (заблокирован, сменились роли, закрыт доступ, создан, удалён). Сервис проекта подписывается, и сервис входа присылает их вебхуком с подписью — не нужно опрашивать API.
+Подписку создаёт админ проекта (админка → «Подписки», ключ подписи виден один раз), приём в сервисе .NET — пакет `Platform.AuthService.Events` (`AddAuthServiceEvents`, `MapAuthServiceEvents`),
+пример — «Уведомления» в `samples/shop`. Типы, формат, подпись, повторы, порядок, ротация ключа и что теряется при выключенной подписке — [events.md](events.md). Настройки вебхуков сервиса входа
+(`Events:*`, в бою — только https и публичные адреса) — [environments.md](environments.md#события-очередь-доставки-и-приглашения). Доставка «хотя бы раз»: обработчик должен быть безопасен к повтору.
+
+**TypeScript-клиент** — `packages/auth-service-client` (`@platform/auth-service-client`): вход, обновление и выход по публичному API сервиса (`/auth/login`, `/auth/refresh`, `/auth/logout`, `/me/`),
+разбор ошибок в `AuthServiceError`, ожидание `Retry-After` при 429, одно обновление токена на все параллельные запросы при 401. Без зависимостей; React нужен только для обвязки. Три входа:
+
+| Что | Для чего |
+|---|---|
+| `createAuthClient` (`@platform/auth-service-client`) | свой фронтенд (SPA) на API сервиса входа |
+| `@platform/auth-service-client/react` — `AuthProvider`, `useAuth` | состояние входа в React: `status`, `user`, `can`, `login`, `logout` |
+| `@platform/auth-service-client/next-auth` — `authServiceProvider`, `authServiceCallbacks` | приложение на Next.js: вход — обычный OIDC (код + PKCE) с realm проекта, access-токен обновляется по refresh |
+
+Что учесть:
+
+- **Тот же сайт или общий прокси.** Сервис входа не отдаёт CORS-заголовков чужим источникам (а заголовок `X-Requested-With`, который клиент ставит на каждый запрос, вызывает preflight): из браузера клиент
+  работает, когда страница приложения и сервис входа — на одном сайте или за общим прокси. Разные домены — через прокси приложения или вход по OIDC (NextAuth, `platform-login.js`, шаг 5).
+- **С сервера приложения клиент с чужими cookie не вызывают:** refresh-cookie ротируется, а ответ с новым `Set-Cookie` принять некому. Серверный код проверяет токен пакетом `Platform.Authentication`.
+- **Адаптер NextAuth:** у приложения должен быть клиент Keycloak (`add-app.py --web`); если токен обновить нельзя, в сессии `error === "RefreshTokenError"` — отправьте человека на вход. Выход из Keycloak
+  адаптер не делает: `signOut` завершает сессию в приложении, но не обращается к Keycloak: следующий вход может пройти без пароля, пока жива сессия Keycloak. Сам адаптер проверен модульными тестами; в живом приложении
+  (education-platform, Auth.js v5) вход проверен настроенным вручную провайдером `oidc` того же вида, а не этим пакетом. NextAuth v4 адаптер по форме поддерживает, но не проверялся.
+- Пакет ставится из репозитория (`npm run build` в `packages/auth-service-client`); в реестр npm его не публикуют, в CI сейчас не собирают.
+
+Подробности и примеры кода — [README пакета](../packages/auth-service-client/README.md).
+
+**Описание API (OpenAPI).** Публичный API сервиса (`/auth/*`, `/me/*`, `/security/*`; без служебных `/health`, `/metrics`, демо и интерфейсов) описан в формате OpenAPI 3.0:
+
+- сервис отдаёт его по `GET /openapi/v1.json` без входа и без лимита;
+- тот же файл лежит в репозитории — `docs/api/openapi.json`: по нему можно сгенерировать клиента на своём языке, не поднимая сервис;
+- файл **закоммичен и вшит в сборку**, сервис отдаёт его как есть; из кода его собирает тест, а CI (`scripts/ci/check-openapi.sh`) сравнивает собранное с закоммиченным и падает при расхождении;
+- после правки эндпоинтов, контрактов или текстов описания (`src/AuthService.Api/Configuration/ApiDescriptions.cs`) — `scripts/api/update-openapi.sh` и коммит файла;
+- настройка `OpenApi:ServeGenerated` (по умолчанию выключена) отдаёт ещё и собранное «на лету» описание — для тестов и обновления файла, в бою не нужна.
+
+Секретов в описании нет: только формы запросов и ответов.
+
+**Ошибки.** Любой ответ с ошибкой — один JSON: `error.messages[].code`, `type`, `behavior`, `traceId`. Это же верно для 401, 403, 404, 405, 415, 400, 429 и 500, в том числе у ваших сервисов, подключивших
+`Platform.Authentication`. Коды и что с ними делать — [api-errors.md](api-errors.md).
+
+**Приглашение сотрудников.** Новому сотруднику роль выдаётся приглашением: админ получает ссылку и передаёт её (письмо сервис не шлёт), человек входит сам — [access-and-roles.md](access-and-roles.md#приглашения-сотрудников).
+
 ## Если вход в проекте уже свой
 
 Порядок тот же, плюс перенос пользователей: пароли BCrypt принимаются как есть
@@ -203,27 +249,33 @@ builder.Services.AddHttpClient<NotificationsClient>(c => c.BaseAddress = new Uri
 
 ### Пример: education-platform
 
-LMS с собственным сервером входа (OpenIddict + ASP.NET Core Identity), десять сервисов, фронтенд на Next.js. Проверены
-на настоящих сервисах два (`tag-service` и `education-service`) и вход фронтенда на страницы входа проекта.
+LMS с собственным сервером входа (OpenIddict + ASP.NET Core Identity), двенадцать сервисов, фронтенд на Next.js. Подключены и проверены
+на настоящих сервисах одиннадцать (все, кроме `telegram-bot-service`: ему нужен приватный submodule), вход фронтенда на страницы входа
+проекта — в настоящем Chrome до кабинета и выхода, события сервиса входа — в `progress-service`.
 
 | Слой | Было | Стало |
 |---|---|---|
 | Вход в браузере | NextAuth → `/connect/authorize` своего сервера | NextAuth → `/protocol/openid-connect/auth` (realm проекта, клиент `education-web`, PKCE) |
 | Проверка токенов | `OpenIddict.Validation` | `Platform.Authentication` (+ `Platform.Authentication.Redis` — мгновенный отзыв) |
-| Вызовы сервис сервису | роль `platform-service` из токена Identity | ключи `service-tag`, `service-content` (токен по `client_credentials`) |
+| Вызовы сервис сервису | роль `platform-service` из токена Identity | свой ключ каждому сервису (`service-tag`, `service-content`, …; токен по `client_credentials`) |
+| Профиль пользователя | сообщения RabbitMQ от AuthService | события сервиса входа вебхуком: `user.created` → профиль, `user.blocked` → блокировка (подписка `/auth/admin/subscriptions`) |
 
 В коде проекта поменялось: подключение пакетов и три строки регистрации в `Shared/Authentication`, провайдер NextAuth
 на `oidc` (роли из claim `role`), override-файл Compose с `AUTHENTICATION__*`. Роли и права остались в коде проекта.
 
-Запуск: `samples/education/apply.sh` (realm, приложения, ключи, `.env`-блок для проекта), затем сервисы проекта через
-свой `docker-compose.keycloak.yml` (профили `infra` и `app`/`frontend`). Проверка — `scripts/keycloak/check-education-platform.sh`
-(29 проверок: токены, вход PKCE, изоляция проектов, вызовы настоящих сервисов).
+Запуск: `samples/education/apply.sh` (realm, приложения, роли проекта, ключи, подписка на события, `.env`-блок для проекта; с
+`EDUCATION_ENV_FILE=<.env проекта>` пишет его сам), затем сервисы проекта через свой `docker-compose.keycloak.yml` (профили `infra`,
+`app`, `frontend`). Проверка — `scripts/keycloak/check-education-platform.sh` (95 проверок: токены всех ключей, вход PKCE, изоляция
+проектов, вызовы настоящих сервисов, события, вход в Chrome через `bun`).
 
 Что надо знать, если у вас похоже:
 - сервисы проекта проверяют адресата (`aud`): ключу нужно право в том приложении, чьё имя они ждут (`education:internal.access`),
   иначе все вызовы между сервисами — 401;
 - их внутренние endpoint'ы проверяют роль `platform-service` в токене ключа — её добавляет маппер Keycloak, привязанный к клиенту
   ключа; ключ, выданный заново, приходит без маппера (запустить `apply.sh` снова);
+- роли приложения называются так, как их знает код проекта (`platform-participant` … `platform-owner`) — иначе токен принят, а прав нет;
+- события: сервис, которому нужны `user.created` и `user.blocked`, подписывается на `…/auth/events` через пакет `Platform.AuthService.Events` ([events.md](events.md))
+  (ключ подписи — из подписки, показывается один раз); в Docker сервису входа проекта нужны `Events:AllowHttp` и `Events:AllowPrivateAddresses`;
 - собственная сборка проекта с именем `Authentication` не конфликтует с пакетом (имя сборки пакета — `Platform.Authentication`),
   а проверки здоровья пакета не занимают общее имя `redis` (`token-revocation-redis`).
 Подробно — [pitfalls.md](tech/pitfalls.md#существующий-проект-education-platform).

@@ -322,11 +322,11 @@
 
 ### Существующий проект: education-platform
 
-Тестовая копия LMS (OpenIddict, десять сервисов, Next.js), подключена пакетами `Platform.*`. Проверка —
+Тестовая копия LMS (OpenIddict, двенадцать сервисов, Next.js), подключена пакетами `Platform.*`. Проверка —
 `scripts/keycloak/check-education-platform.sh`. Что мешало:
 
 13. **Внутренние endpoint'ы требуют роль `platform-service` в токене ключа** (`RequireAnyRole`, плоский claim `role`).
-    `oidc-hardcoded-role-mapper` пишет в `realm_access.roles`, не подходит → `oidc-hardcoded-claim-mapper` на клиент
+    `oidc-hardcoded-role-mapper` пишет в `realm_access.roles`, не подходит → `oidc-hardcoded-claim-mapper` (см. 22) на клиент
     ключа (`apply.sh`, шаг 3).
 14. **NextAuth ждал endpoint'ы OpenIddict** (`/connect/userinfo`, внутренний адрес сервера) → provider `oidc` с двумя
     адресами (issuer снаружи, wellKnown изнутри), нужные claims вручную.
@@ -342,6 +342,31 @@
 21. **Маппер роли привязан к клиенту Keycloak, не к ключу**: ключ, выданный заново, приходит без него и внутренние
     endpoint'ы молча отвечают 403 → повторный `apply.sh`; проверка смотрит `role` в токенах обоих ключей. Хотелось бы выдавать
     ключ с готовым маппером из сервиса входа.
+
+Остальные сервисы, события и вход в браузере (14.8; поднято 11 из 12 сервисов, `telegram-bot-service` — нет, см. 26):
+
+22. **Роль `platform-service` пропадала у части ключей** (№13 работал у трёх ключей из двенадцати). Маппер ролей приложения у токена ключа
+    писал `role: []`, а порядок мапперов одного приоритета в Keycloak не задан — пустой список затирал роль проекта. Исправлено в плагине
+    (`AppRolesMapper.keepServiceRole`, свою роль не затирает; тест `ServiceRoleClaimTest`); `check-education-platform.sh` смотрит роль в токенах всех ключей.
+23. **Роли приложения называются как в коде проекта.** Роль по умолчанию `student` давала токен, принятый всеми сервисами, и 403 на всё: их
+    `RolePermissions` знают `platform-participant … platform-owner`. `apply.sh` заводит именно эти роли (права остаются в коде проекта).
+24. **Вход людей — через nginx проекта (`http://localhost`), не `:3000`.** CSP фронтенда допускает API только с `'self'` и `http://localhost/api`:
+    со страницы `:3000` каждый запрос кабинета блокировался. У клиента `education-web` два адреса возврата (`add-app.py --web` можно повторять).
+25. **Сборка образов.** Папку-фид `.nuget-feed` надо копировать в каждый Dockerfile перед `restore` (10 Dockerfile, отдельно от остальных
+    проектов); пакеты `Platform.*` обновляются вместе, одной версией. Параллельная сборка всех сервисов падает на снимках Docker
+    («snapshot … does not exist») — собирать по одному.
+26. **Что не запускается без внешнего.** `telegram-bot-service` — сборка требует приватный submodule `backend/external/telegram-bot-flow`
+    (в копии пустой), а без токена бот сам выходит. `file-service` стартует только с MinIO, а его `/health/ready` зависит от API Kinescope
+    (401 без токена) — проверять `/health/live`. Пустые значения чисел в `.env.example` (`PAYMENTSRECONCILIATION__INTERVALSECONDS=`,
+    `ASSIGNMENTREVIEW__GITHUB__APPID=`) роняют сервисы («не число»), пустой `AI__PROVIDERS__AITUNNEL__APIKEY` — миграции (достаточно любой строки).
+27. **События по вебхуку в Docker.** Сервис входа проекта ходит к подписчику на `host.docker.internal` — нужны `Events__AllowHttp` и
+    `Events__AllowPrivateAddresses` в его compose (`infra/projects/education/compose.yaml`). Ключ подписи (`whsec_…`) виден один раз:
+    `apply.sh` пишет его в `.secrets/events.key` и в `.env` проекта, повторный запуск пересоздаёт подписку — сервис-получатель перезапустить.
+    `user.created` из консоли Keycloak приходит с задержкой опроса (5–10 с). Прежний путь профиля (RabbitMQ от OpenIddict-AuthService) с сервисом
+    входа молчит — профиль в `progress-service` теперь по `user.created`/`user.blocked` (`Web/Events`, колонки `is_blocked`, `blocked_at`).
+28. **Профиль человека (имя, аватар) остался за старым AuthService.** `GET /api/users/me` в кабинете — 502, показывается «Пользователь»; сервис
+    входа отдаёт логин, телефон и почту, но не отображаемое имя. Это решение проекта (профиль в своём сервисе), а не подключения.
+29. **Auth.js без адаптера кладёт в `session.user.id` случайный UUID**, а не `sub`: пользователя сверять по `sub` токена.
 
 Что прошло гладко: замена `OpenIddict.Validation.*` на пакеты — одна строка в `Authentication.csproj` и три строки
 регистрации; мгновенный отзыв — один пакет; вход через страницы проекта — PKCE в NextAuth без своего кода.
