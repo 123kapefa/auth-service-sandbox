@@ -195,7 +195,7 @@ for entry in "${SERVICES[@]}"; do
   code() { curl -s -o /dev/null -w '%{http_code}' -X "$method" ${1:+-H "Authorization: Bearer $1"} "$base$path"; }
   check "$name: без токена — 401" "$(code)" 401
   user_status=$(code "$USER_TOKEN")
-  check "$name: токен человека принят (не 401)" "$([ "$user_status" != 401 ] && [ "$user_status" -lt 500 ] && echo да || echo "код $user_status")" да
+  check "$name: токен человека принят (не 401)" "$([ "$user_status" = 200 ] || [ "$user_status" = 204 ] || [ "$user_status" = 403 ] && echo да || echo "код $user_status")" да
   [ -n "${SANDBOX_TOKEN:-}" ] && check "$name: токен другого realm (sandbox) — 401" "$(code "$SANDBOX_TOKEN")" 401
 done
 if [ "$(curl -s -o /dev/null -w '%{http_code}' "http://localhost:8010/health/ready")" = 200 ]; then

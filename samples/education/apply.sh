@@ -162,6 +162,8 @@ lines = open(path, encoding="utf-8").read().split("\n")
 open(path, "w", encoding="utf-8").write("\n".join(f"{name}={value}" if l.startswith(name + "=") else l for l in lines))
 PY
     else
+      # Файл без перевода строки в конце: иначе переменная приклеится к последней строке.
+      [ -s "$EDUCATION_ENV_FILE" ] && [ -n "$(tail -c1 "$EDUCATION_ENV_FILE")" ] && echo >> "$EDUCATION_ENV_FILE"
       echo "$name=$value" >> "$EDUCATION_ENV_FILE"
     fi
   done <<< "$ENV_VARS"
