@@ -184,6 +184,9 @@ public sealed record UserChanges(bool? Enabled, IReadOnlyDictionary<string, stri
 /// <param name="DisabledSignInMethods">Выключенные способы входа — значение атрибута как есть (через запятую).</param>
 /// <param name="PhoneChangedAt">Когда человек сам сменил номер (10.5; действие Keycloak platform-update-phone).</param>
 /// <param name="PreviousPhone">Номер до той смены, с «+».</param>
+/// <param name="ConsentVersion">Версия согласия на обработку данных (атрибут platform.consent.version, пишет плагин).</param>
+/// <param name="ConsentAt">Когда согласился (platform.consent.at).</param>
+/// <param name="ConsentChannel">Способ входа, при котором согласился (platform.consent.channel).</param>
 public sealed record IdentityUser(
     Guid Id,
     string Username,
@@ -198,7 +201,10 @@ public sealed record IdentityUser(
     bool EmailVerified = false,
     string? DisabledSignInMethods = null,
     DateTimeOffset? PhoneChangedAt = null,
-    string? PreviousPhone = null);
+    string? PreviousPhone = null,
+    string? ConsentVersion = null,
+    DateTimeOffset? ConsentAt = null,
+    string? ConsentChannel = null);
 
 /// <summary>Сессия пользователя на сервере входа.</summary>
 /// <param name="Id">Id сессии (claim sid в токенах этой сессии).</param>
@@ -247,6 +253,12 @@ public static class LoginEventTypes
     public const string LOGIN = "LOGIN";
     public const string LOGIN_ERROR = "LOGIN_ERROR";
     public const string LOGOUT = "LOGOUT";
+
+    /// <summary>Обязательное действие плагина (согласие на обработку данных — деталь custom_required_action=platform-consent).</summary>
+    public const string CUSTOM_REQUIRED_ACTION = "CUSTOM_REQUIRED_ACTION";
+
+    /// <summary>Ошибка обязательного действия; у отказа от согласия — error=rejected_by_user и consent_declined=true.</summary>
+    public const string CUSTOM_REQUIRED_ACTION_ERROR = "CUSTOM_REQUIRED_ACTION_ERROR";
 
     public static IReadOnlyCollection<string> All { get; } = [LOGIN, LOGIN_ERROR, LOGOUT];
 }
@@ -339,6 +351,12 @@ public static class UserAttributes
     public const string PHONE_CHANGED_AT = "phone_changed_at";
 
     public const string PHONE_PREVIOUS = "phone_previous";
+
+    /// <summary>Согласие на обработку данных — пишет плагин Keycloak: версия, когда (ISO) и способ входа.</summary>
+    public const string CONSENT_VERSION = "platform.consent.version";
+
+    public const string CONSENT_AT = "platform.consent.at";
+    public const string CONSENT_CHANNEL = "platform.consent.channel";
 
     /// <summary>Версия доступа: меняется со сменой ролей — в токене access_version.</summary>
     public const string ACCESS_VERSION = "access_version";

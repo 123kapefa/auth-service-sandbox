@@ -33,7 +33,15 @@ describe("navItems", () => {
   it("сервисы, оформление, вход и коды — только с их правами (админ проекта)", () => {
     expect(
       labels(session(["users.view", "services.manage", "branding.manage", "sign-in.manage"])),
-    ).toEqual(["Обзор", "Пользователи", "Сервисы", "Подписки", "Оформление", "Вход и коды"]);
+    ).toEqual([
+      "Обзор",
+      "Пользователи",
+      "Сервисы",
+      "Подписки",
+      "Оформление",
+      "Вход и коды",
+      "Согласие",
+    ]);
     expect(labels(session(["users.view", "services.manage"]))).not.toContain("Оформление");
     expect(labels(session(["users.view", "branding.manage"]))).not.toContain("Вход и коды");
   });

@@ -14,6 +14,7 @@ using AuthService.Core.Features.Admin.UseCases.SetRestriction;
 using AuthService.Core.Features.Admin.UseCases.ServiceKeys;
 using AuthService.Core.Features.Admin.UseCases.SetRole;
 using AuthService.Core.Features.Admin.UseCases.Subscriptions;
+using AuthService.Core.Features.Admin.UseCases.Consent;
 using AuthService.Core.Features.Admin.UseCases.SignInCodes;
 using AuthService.Core.Features.Admin.UseCases.UserCredentials;
 using AuthService.Core.Features.Auth.Cookies;
@@ -103,6 +104,7 @@ public static class Registration
         services.AddScoped<AppBrandingHandler>();
         services.AddScoped<CodeSettingsHandler>();
         services.AddScoped<ProjectSignInHandler>();
+        services.AddScoped<ConsentSettingsHandler>();
         services.Configure<InvitationOptions>(configuration.GetSection(InvitationOptions.SECTION_NAME));
         services.AddScoped<InvitationsHandler>();
         services.AddScoped<InvitationAcceptance>();

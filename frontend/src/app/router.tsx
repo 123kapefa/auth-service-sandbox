@@ -6,6 +6,7 @@ import { AppRolesPage } from "@/pages/app-roles";
 import { AppUserPage } from "@/pages/app-user";
 import { AppUsersPage } from "@/pages/app-users";
 import { BrandingPage } from "@/pages/branding";
+import { ConsentSettingsPage } from "@/pages/consent-settings";
 import { JournalPage } from "@/pages/journal";
 import { NotFoundPage } from "@/pages/not-found";
 import { OverviewPage } from "@/pages/overview";
@@ -31,6 +32,7 @@ export const router = createBrowserRouter(
         { path: "subscriptions", element: <SubscriptionsPage /> },
         { path: "branding", element: <BrandingPage /> },
         { path: "sign-in", element: <SignInSettingsPage /> },
+        { path: "consent", element: <ConsentSettingsPage /> },
         {
           path: "apps/:clientId",
           element: <AppSection />,
