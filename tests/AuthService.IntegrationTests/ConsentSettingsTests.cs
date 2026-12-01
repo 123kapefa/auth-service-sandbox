@@ -180,7 +180,7 @@ public sealed class ConsentSettingsTests : IClassFixture<AuthServiceWebFactory>
     }
 
     [Fact]
-    public async Task LoginEvents_ConsentEventsLabelled_OtherCustomActionsHidden()
+    public async Task LoginEvents_ConsentEventsLabelled_OtherCustomActionsNeutral()
     {
         DateTimeOffset now = DateTimeOffset.UtcNow;
         _factory.IdentityAdmin.LoginEvents.Clear();
@@ -194,11 +194,12 @@ public sealed class ConsentSettingsTests : IClassFixture<AuthServiceWebFactory>
         JsonElement events = await ResultAsync(await SendAsync(HttpMethod.Get, $"/auth/admin/login-events?userId={TestUser.Customer.Id}"));
 
         JsonElement[] items = [.. events.GetProperty("items").EnumerateArray()];
-        Assert.Equal(3, items.Length);
+        Assert.Equal(4, items.Length);
         Assert.Equal("Согласие на обработку данных (версия 3)", items[0].GetProperty("description").GetString());
         Assert.Equal("Отказ от согласия", items[1].GetProperty("description").GetString());
-        Assert.Equal("LOGIN", items[2].GetProperty("type").GetString());
-        Assert.Equal(JsonValueKind.Null, items[2].GetProperty("description").ValueKind);
+        Assert.Equal("Действие при входе", items[2].GetProperty("description").GetString());
+        Assert.Equal("LOGIN", items[3].GetProperty("type").GetString());
+        Assert.Equal(JsonValueKind.Null, items[3].GetProperty("description").ValueKind);
     }
 
     private static LoginEvent ActionEvent(DateTimeOffset time, string action, params (string Key, string Value)[] details) =>

@@ -5,7 +5,6 @@ import java.time.Clock;
 import org.jboss.logging.Logger;
 import org.keycloak.authentication.RequiredActionContext;
 import org.keycloak.authentication.RequiredActionProvider;
-import org.keycloak.models.Constants;
 import org.keycloak.models.UserModel;
 import org.keycloak.sessions.AuthenticationSessionModel;
 
@@ -43,10 +42,16 @@ public final class ConsentAction implements RequiredActionProvider {
     public void evaluateTriggers(RequiredActionContext context) {
         AuthenticationSessionModel auth = context.getAuthenticationSession();
         UserModel user = context.getUser();
-        if (auth.getClientNote(Constants.KC_ACTION) != null || user.getServiceAccountClientLink() != null) {
+        // kc_action не пропускаем: параметр задаёт тот, кто собирает ссылку входа, и «пропуск» стал бы обходом согласия.
+        if (user.getServiceAccountClientLink() != null) {
             return;
         }
         ConsentRules.Settings settings = ConsentRules.read(context.getRealm()::getAttribute);
+        if (settings.enabled() && ConsentRules.validate(settings) != null) {
+            // Согласие включено, но настройки битые (правили атрибуты realm руками): людей не запираем, но админу об этом должно быть видно.
+            LOG.warnf("Согласие включено в realm %s, но настройки неполные или неверные — согласие не запрашивается: %s",
+                context.getRealm().getName(), ConsentRules.validate(settings));
+        }
         if (ConsentRules.shouldAsk(settings, user.getFirstAttribute(ConsentRules.VERSION))) {
             auth.addRequiredAction(ConsentActionFactory.PROVIDER_ID);
         }
@@ -83,7 +88,7 @@ public final class ConsentAction implements RequiredActionProvider {
         if (form.containsKey(BUTTON_DECLINE)) {
             auth.removeAuthNote(NOTE_SHOWN);
             context.getEvent().detail("consent_declined", "true").detail("consent_version", shown);
-            LOG.infof("Отказ от согласия на обработку данных: %s, версия %s", user.getUsername(), shown);
+            LOG.infof("Отказ от согласия на обработку данных: %s, версия %s", user.getId(), shown);
             context.failure("Consent to personal data processing was declined");
             return;
         }
@@ -97,7 +102,7 @@ public final class ConsentAction implements RequiredActionProvider {
         user.setSingleAttribute(ConsentRules.USER_CHANNEL, channel);
         auth.removeAuthNote(NOTE_SHOWN);
         context.getEvent().detail("consent_version", shown).detail("consent_channel", channel);
-        LOG.infof("Согласие на обработку данных: %s, версия %s, способ входа %s", user.getUsername(), shown, channel);
+        LOG.infof("Согласие на обработку данных: %s, версия %s, способ входа %s", user.getId(), shown, channel);
         context.success();
     }
 

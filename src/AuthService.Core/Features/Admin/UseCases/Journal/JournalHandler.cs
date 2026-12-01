@@ -61,7 +61,6 @@ public sealed class JournalHandler(
         LoginEventResponse[] items =
         [
             .. events.Value.Take(pageSize)
-                .Where(IsShown)
                 .Select(found => new LoginEventResponse(
                     found.Time, found.Type, found.UserId, found.Username, found.IpAddress, found.ClientId, found.Error, Describe(found))),
         ];
@@ -71,8 +70,6 @@ public sealed class JournalHandler(
     private static bool IsActionEvent(LoginEvent found) =>
         string.Equals(found.Type, LoginEventTypes.CUSTOM_REQUIRED_ACTION, StringComparison.Ordinal)
         || string.Equals(found.Type, LoginEventTypes.CUSTOM_REQUIRED_ACTION_ERROR, StringComparison.Ordinal);
-
-    private static bool IsShown(LoginEvent found) => !IsActionEvent(found) || IsConsent(found);
 
     // Согласие: деталь custom_required_action=platform-consent (успех) или consent_declined (отказ — событие-ошибка).
     private static bool IsConsent(LoginEvent found) =>
@@ -84,9 +81,16 @@ public sealed class JournalHandler(
     // Подпись только у согласия: дал (версия из события) или отказался.
     private static string? Describe(LoginEvent found)
     {
-        if (!IsActionEvent(found) || !IsConsent(found))
+        if (!IsActionEvent(found))
         {
             return null;
+        }
+
+        // Другие обязательные действия входа (смена номера, предложение ключа доступа) — без подробностей. Скрывать их нельзя: страница журнала
+        // режется по сырому списку событий, и скрытые события давали бы короткие или пустые страницы.
+        if (!IsConsent(found))
+        {
+            return "Действие при входе";
         }
 
         if (found.Details!.ContainsKey(ConsentRules.DETAIL_DECLINED))
