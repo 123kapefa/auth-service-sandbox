@@ -1,3 +1,5 @@
+"use client";
+
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import type { AuthClient } from "./client.js";
 import { AuthServiceError } from "./errors.js";

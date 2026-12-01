@@ -34,6 +34,8 @@ export interface RequestOptions {
   query?: Record<string, string | number | boolean | undefined | null>;
   headers?: Record<string, string>;
   signal?: AbortSignal;
+  /** Не считать провал обновления «сессия закончилась»: проверка «есть ли вход» для анонима — штатный случай, а не повод уводить на вход. */
+  quiet?: boolean;
 }
 
 /** Заголовок защиты от CSRF: меняющий запрос с cookie токена без него сервис отклоняет (403 auth.csrf_header_required). */
@@ -191,7 +193,7 @@ export function createAuthClient(options: AuthClientOptions): AuthClient {
       try {
         refreshed = await refresh();
       } catch (refreshError) {
-        if (refreshError instanceof AuthServiceError && refreshError.status === 401) {
+        if (!requestOptions.quiet && refreshError instanceof AuthServiceError && refreshError.status === 401) {
           options.onSessionExpired?.(refreshError);
         }
 
@@ -223,7 +225,7 @@ export function createAuthClient(options: AuthClientOptions): AuthClient {
 
       return url.toString();
     },
-    me: (signal) => request<Me>("/me/", { signal }),
+    me: (signal) => request<Me>("/me/", { signal, quiet: true }),
     refresh,
     logout: async () => {
       try {

@@ -25,9 +25,13 @@ internal sealed class BlockedUserNotifier(IAuthServiceClient authService, Delive
             && authEvent.Data.TryGetProperty("reason", out System.Text.Json.JsonElement reason)
             && reason.ValueKind == System.Text.Json.JsonValueKind.String
             && !string.IsNullOrWhiteSpace(reason.GetString())
-                ? $"Ваш аккаунт заблокирован. Причина: {reason.GetString()}"
+                ? $"Ваш аккаунт заблокирован. Причина: {Clean(reason.GetString()!)}"
                 : "Ваш аккаунт заблокирован. Если это ошибка, обратитесь в поддержку магазина.";
 
         log.Add(await delivery.SendAsync(user.Value, text, "auth-service:" + authEvent.Type, cancellationToken));
     }
+
+    // Причина вводится человеком: переводы строк и управляющие символы ломают тему письма и строки журнала.
+    private static string Clean(string value) =>
+        new([.. value.Select(symbol => char.IsControl(symbol) ? ' ' : symbol).Take(200)]);
 }

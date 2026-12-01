@@ -25,6 +25,7 @@ public sealed class InMemoryEventDeduplicator(IOptions<AuthServiceEventsOptions>
     private const int MAX_ENTRIES = 100_000;
 
     // Значение: до какого момента помним; MaxValue — ещё обрабатывается.
+    private DateTimeOffset _purgedAt = DateTimeOffset.MinValue;
     private readonly ConcurrentDictionary<string, DateTimeOffset> _seen = new(StringComparer.Ordinal);
 
     public ValueTask<bool> TryBeginAsync(string eventId, CancellationToken cancellationToken)
@@ -66,10 +67,13 @@ public sealed class InMemoryEventDeduplicator(IOptions<AuthServiceEventsOptions>
 
     private void Purge(DateTimeOffset now)
     {
-        if (_seen.Count < MAX_ENTRIES)
+        // Чистим не только при переполнении, но и раз в минуту: иначе устаревшие записи копятся до предела, а потом каждый вызов обходит весь словарь.
+        if (_seen.Count < MAX_ENTRIES && now - _purgedAt < TimeSpan.FromMinutes(1))
         {
             return;
         }
+
+        _purgedAt = now;
 
         foreach (KeyValuePair<string, DateTimeOffset> entry in _seen.Where(entry => entry.Value <= now))
         {

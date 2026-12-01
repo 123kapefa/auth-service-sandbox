@@ -101,10 +101,28 @@ interface TokenResponse {
 }
 
 /** Обновить токены по refresh-токену (ротация: новый refresh-токен заменяет прежний). */
-export async function refreshAccessToken(
-  token: AuthServiceJwt,
-  options: AuthServiceNextAuthOptions,
-): Promise<AuthServiceJwt> {
+export function refreshAccessToken(token: AuthServiceJwt, options: AuthServiceNextAuthOptions): Promise<AuthServiceJwt> {
+  // Параллельные запросы страницы приходят с одним и тем же refresh-токеном: обновляем один раз, иначе ротация Keycloak отклонит остальные.
+  const key = token.refreshToken;
+  if (!key) {
+    return refreshOnce(token, options);
+  }
+
+  const running = inFlight.get(key);
+  if (running) {
+    return running;
+  }
+
+  const started = refreshOnce(token, options).finally(() => {
+    inFlight.delete(key);
+  });
+  inFlight.set(key, started);
+  return started;
+}
+
+const inFlight = new Map<string, Promise<AuthServiceJwt>>();
+
+async function refreshOnce(token: AuthServiceJwt, options: AuthServiceNextAuthOptions): Promise<AuthServiceJwt> {
   const now = options.now ?? (() => Math.floor(Date.now() / 1000));
   if (!token.refreshToken) {
     return { ...token, error: "RefreshTokenError" };
@@ -124,9 +142,17 @@ export async function refreshAccessToken(
       `${options.authority.replace(/\/+$/, "")}/protocol/openid-connect/token`,
       { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body },
     );
+    if (response.status === 400 || response.status === 401) {
+      return { ...token, error: "RefreshTokenError" }; // сессия закончилась или отозвана (invalid_grant)
+    }
+
+    if (!response.ok) {
+      return token; // сбой Keycloak или лимит (5xx, 429): токен не трогаем, попробуем при следующем обращении
+    }
+
     const tokens = (await response.json()) as TokenResponse;
-    if (!response.ok || !tokens.access_token) {
-      return { ...token, error: "RefreshTokenError" }; // сессия закончилась или отозвана
+    if (!tokens.access_token) {
+      return token;
     }
 
     return {

@@ -19,7 +19,7 @@ public static class OpenApiConfiguration
     public const string SERVE_GENERATED_SETTING = "OpenApi:ServeGenerated";
     public const string GENERATED_PATH = "/openapi/generated/{documentName}.json";
 
-    private static readonly string[] _publicPrefixes = ["/auth/", "/me", "/security/"];
+    private static readonly string[] _publicPrefixes = ["/auth/", "/me/", "/security/"];
 
     public static IServiceCollection AddAuthServiceOpenApi(this IServiceCollection services)
     {
@@ -71,5 +71,6 @@ public static class OpenApiConfiguration
 
     /// <summary>Входит ли путь в публичное описание: только /auth, /me и /security (демо, health, метрики и интерфейсы — нет).</summary>
     internal static bool IsDescribed(string path) =>
-        Array.Exists(_publicPrefixes, prefix => path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
+        string.Equals(path, "/me", StringComparison.OrdinalIgnoreCase)
+        || Array.Exists(_publicPrefixes, prefix => path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
 }

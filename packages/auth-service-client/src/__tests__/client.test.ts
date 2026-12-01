@@ -261,11 +261,22 @@ describe("refresh", () => {
       { onSessionExpired },
     );
 
-    const error = (await client.me().catch((e: unknown) => e)) as AuthServiceError;
+    const error = (await client.request("/me/orders").catch((e: unknown) => e)) as AuthServiceError;
 
     expect(error).toMatchObject({ status: 401, code: "auth.session.missing" });
     expect(onSessionExpired).toHaveBeenCalledTimes(1);
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("me() у анонима: onSessionExpired не вызывается (это «не вошёл», а не конец сессии)", async () => {
+    const onSessionExpired = vi.fn();
+    const { client } = setup(
+      [fail(401, "auth.token_expired", "AUTHENTICATION"), fail(401, "auth.session.missing", "AUTHENTICATION")],
+      { onSessionExpired },
+    );
+
+    await expect(client.me()).rejects.toMatchObject({ status: 401 });
+    expect(onSessionExpired).not.toHaveBeenCalled();
   });
 
   it("после обновления снова 401 — ошибка, второго обновления нет", async () => {

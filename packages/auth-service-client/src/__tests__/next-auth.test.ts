@@ -93,3 +93,30 @@ describe("callbacks.session", () => {
     expect(result).toMatchObject({ accessToken: "a", error: "RefreshTokenError" });
   });
 });
+
+describe("refreshAccessToken: сбои и параллельные вызовы", () => {
+  const stale = { accessToken: "old", refreshToken: "r1", expiresAt: 1 };
+
+  it("5xx и 429 не заканчивают сессию: токен остаётся прежним", async () => {
+    for (const status of [429, 500, 503]) {
+      const fetch = vi.fn(async () => new Response("<html>", { status }));
+      expect(await refreshAccessToken({ ...stale }, { ...options, fetch })).toEqual(stale);
+    }
+  });
+
+  it("invalid_grant (400) — конец сессии", async () => {
+    const fetch = vi.fn(async () => tokenResponse({ error: "invalid_grant" }, 400));
+    expect((await refreshAccessToken({ ...stale }, { ...options, fetch })).error).toBe("RefreshTokenError");
+  });
+
+  it("параллельные вызовы с одним refresh-токеном обновляют токен один раз", async () => {
+    const fetch = vi.fn(async () => tokenResponse({ access_token: "new", refresh_token: "r2", expires_in: 300 }));
+    const results = await Promise.all([
+      refreshAccessToken({ ...stale }, { ...options, fetch }),
+      refreshAccessToken({ ...stale }, { ...options, fetch }),
+      refreshAccessToken({ ...stale }, { ...options, fetch }),
+    ]);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(results.every((result) => result.accessToken === "new")).toBe(true);
+  });
+});
