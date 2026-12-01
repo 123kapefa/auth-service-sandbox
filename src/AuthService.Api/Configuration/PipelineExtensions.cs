@@ -24,6 +24,7 @@ public static class PipelineExtensions
         app.UseAuthServiceAuthentication();
 
         app.MapAuthServiceHealthEndpoints();
+        app.MapAuthServiceOpenApi();
         app.MapEndpoints();
         app.MapFrontends();
 
