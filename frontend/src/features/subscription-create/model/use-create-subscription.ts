@@ -10,8 +10,9 @@ export function useCreateSubscription() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (draft: SubscriptionDraft) => subscriptionApi.create(draft),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: subscriptionQueries.all() });
+    // Не ждём обновления списка: ключ нужно показать сразу, а список подтянется сам.
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: subscriptionQueries.all() });
     },
     onError: (error) => notifyError("создать подписку", error),
   });
