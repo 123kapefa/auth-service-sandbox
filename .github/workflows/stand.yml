@@ -49,9 +49,6 @@ jobs:
       - name: check-stand
         if: ${{ !cancelled() && steps.up.outcome == 'success' }}
         run: scripts/keycloak/check-stand.sh 2>&1 | tee -a stand-logs/check-stand.log
-      - name: check-api
-        if: ${{ !cancelled() && steps.up.outcome == 'success' }}
-        run: scripts/keycloak/check-api.sh 2>&1 | tee -a stand-logs/check-api.log
       - name: check-login
         if: ${{ !cancelled() && steps.up.outcome == 'success' }}
         run: scripts/keycloak/check-login.sh 2>&1 | tee -a stand-logs/check-login.log
@@ -80,6 +77,9 @@ jobs:
       - name: check-retention
         if: ${{ !cancelled() && steps.up.outcome == 'success' }}
         run: scripts/keycloak/check-retention.sh 2>&1 | tee -a stand-logs/check-retention.log
+      - name: check-support-actions
+        if: ${{ !cancelled() && steps.up.outcome == 'success' }}
+        run: scripts/keycloak/check-support-actions.sh 2>&1 | tee -a stand-logs/check-support-actions.log
       - name: check-realm-migrations
         if: ${{ !cancelled() && steps.up.outcome == 'success' }}
         run: scripts/keycloak/check-realm-migrations.sh 2>&1 | tee -a stand-logs/check-realm-migrations.log

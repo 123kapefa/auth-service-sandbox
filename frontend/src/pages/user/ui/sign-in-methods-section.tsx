@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { type ReactNode } from "react";
 import { type SignInMethod, type SignInMethods } from "@/entities/account-security";
 import { userQueries } from "@/entities/user";
+import { UnlinkExternalLogin } from "@/features/user-external-login-unlink";
 import { ResetSignInMethods } from "@/features/user-sign-in-reset";
 import { getErrorMessage } from "@/shared/api";
 import { formatDateTime } from "@/shared/lib/format";
@@ -17,15 +18,18 @@ const providers: Record<string, string> = { yandex: "Яндекс ID", esia: "Г
 
 /**
  * «Способы входа» в карточке пользователя (экран 07 этапа 10): что человек выключил сам в кабинете. Админ видит, но не
- * меняет — только возвращает всё по умолчанию (canReset — users.credentials.manage; себе — нельзя).
+ * меняет — возвращает всё по умолчанию и отвязывает внешний вход (canReset и canUnlink — users.credentials.manage;
+ * себе — нельзя). Отвязка — по правилу «последний способ», как в кабинете.
  */
 export function SignInMethodsSection({
   userId,
   canReset,
+  canUnlink = false,
   self,
 }: {
   userId: string;
   canReset: boolean;
+  canUnlink?: boolean;
   self: boolean;
 }) {
   const query = useQuery(userQueries.signInMethods(userId));
@@ -35,7 +39,7 @@ export function SignInMethodsSection({
       <CardTitle className="mb-1">Способы входа</CardTitle>
       <p className="mb-4 text-sm text-muted-foreground">
         Выбирает сам человек в кабинете. Админ видит, но не меняет — только возвращает всё по
-        умолчанию.
+        умолчанию и отвязывает внешний вход.
       </p>
       {query.isPending ? (
         <Loading />
@@ -49,14 +53,26 @@ export function SignInMethodsSection({
                 <MethodState item={item} methods={query.data} />
               </Line>
             ))}
-            <Line title="Ключи доступа">{query.data.hasPasskey ? "есть" : "нет"}</Line>
             <Line title="2FA">{query.data.hasAuthenticator ? "подключена" : "не подключена"}</Line>
-            <Line title="Коды восстановления">{query.data.hasRecoveryCodes ? "есть" : "нет"}</Line>
-            {query.data.linkedProviders.length > 0 && (
-              <Line title="Внешний вход">
-                {query.data.linkedProviders.map((name) => providers[name] ?? name).join(", ")}
+            {query.data.linkedProviders.map((name) => (
+              <Line key={name} title="Внешний вход">
+                <span>{providers[name] ?? name}</span>
+                {canUnlink && (
+                  <UnlinkExternalLogin
+                    userId={userId}
+                    provider={name}
+                    title={providers[name] ?? name}
+                    blocked={
+                      self
+                        ? "Свои входы отвязывайте в кабинете."
+                        : query.data.unlinkBlockers[name]
+                          ? "Последний способ входа — отвязать нельзя."
+                          : null
+                    }
+                  />
+                )}
               </Line>
-            )}
+            ))}
           </dl>
           {canReset && (
             <ResetSignInMethods

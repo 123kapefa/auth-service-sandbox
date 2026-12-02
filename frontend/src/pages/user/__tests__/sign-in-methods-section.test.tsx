@@ -21,7 +21,10 @@ const METHODS: SignInMethods = {
   projectDisabled: [],
 };
 
-function render(props: { canReset: boolean; self: boolean }, methods = METHODS) {
+function render(
+  props: { canReset: boolean; canUnlink?: boolean; self: boolean },
+  methods = METHODS,
+) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   queryClient.setQueryData(userQueries.signInMethods("u1").queryKey, methods);
   return renderWithProviders(<SignInMethodsSection userId="u1" {...props} />, queryClient);
@@ -54,5 +57,27 @@ describe("SignInMethodsSection", () => {
 
     render({ canReset: false, self: false });
     expect(screen.queryByRole("button", { name: /Вернуть/ })).not.toBeInTheDocument();
+  });
+
+  it("внешний вход: «Отвязать» — по праву; себе и у последнего способа — неактивна с причиной", () => {
+    const { unmount } = render({ canReset: true, canUnlink: true, self: false });
+    expect(screen.getByRole("button", { name: "Отвязать Яндекс ID" })).toBeEnabled();
+    unmount();
+
+    const last = render(
+      { canReset: true, canUnlink: true, self: false },
+      { ...METHODS, unlinkBlockers: { yandex: "last_method" } },
+    );
+    expect(screen.getByRole("button", { name: "Отвязать Яндекс ID" })).toBeDisabled();
+    expect(screen.getByText("Последний способ входа — отвязать нельзя.")).toBeInTheDocument();
+    last.unmount();
+
+    const own = render({ canReset: true, canUnlink: true, self: true });
+    expect(screen.getByRole("button", { name: "Отвязать Яндекс ID" })).toBeDisabled();
+    expect(screen.getByText("Свои входы отвязывайте в кабинете.")).toBeInTheDocument();
+    own.unmount();
+
+    render({ canReset: true, canUnlink: false, self: false });
+    expect(screen.queryByRole("button", { name: /Отвязать/ })).not.toBeInTheDocument();
   });
 });

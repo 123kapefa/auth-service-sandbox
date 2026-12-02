@@ -24,6 +24,12 @@ public static class AuthServicePermissions
 
         /// <summary>Сброс пароля (письмо со ссылкой) и отключение 2FA — уровень аккаунта, только админ проекта.</summary>
         public const string MANAGE_CREDENTIALS = "users.credentials.manage";
+
+        /// <summary>
+        /// Сменить номер телефона за человека (16.2) — уровень аккаунта, только админ проекта, после недавнего входа. Отдельное право: номер — это и
+        /// логин, и адрес кодов, его смена стоит дороже сброса пароля.
+        /// </summary>
+        public const string CHANGE_PHONE = "users.phone.change";
     }
 
     public static class Audit
@@ -90,6 +96,7 @@ public static class AuthServicePermissions
         new(Users.MANAGE_ROLES, "Смена ролей пользователей"),
         new(Users.MANAGE_SESSIONS, "«Выйти везде» за пользователя"),
         new(Users.MANAGE_CREDENTIALS, "Сброс пароля и 2FA"),
+        new(Users.CHANGE_PHONE, "Смена номера телефона за пользователя"),
         new(Audit.VIEW, "Журнал действий и входов"),
         new(Roles.MANAGE, "Роли и права приложения"),
         new(ProjectServices.MANAGE, "Сервисы проекта и их ключи доступа"),

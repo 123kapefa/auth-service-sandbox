@@ -93,13 +93,8 @@
 <script>
   const endpoints = [
     ["/me/", "вошёл"],
-    ["/demo/admin-only/", "AdminOnly — роль и режим admin"],
-    ["/demo/manager-or-admin/", "ManagerOrAdmin — роль и режим manager или admin"],
-    ["/demo/profile/", "право profile.view"],
-    ["/demo/users/", "право users.view"],
-    ["/demo/users/block/", "право users.block"],
-    ["/demo/users/roles/", "право users.roles.manage"],
-    ["/demo/audit/", "право audit.view"],
+    ["/auth/admin/users", "право users.view"],
+    ["/auth/admin/audit", "право audit.view"],
   ];
 
   const $ = (id) => document.getElementById(id);

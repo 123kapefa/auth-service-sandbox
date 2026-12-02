@@ -84,6 +84,7 @@ public static class Registration
         services.AddScoped<AppUsersHandler>();
         services.AddScoped<ManagedApps>();
         services.AddScoped<CredentialsHandler>();
+        services.AddScoped<Features.Admin.UseCases.UserPhone.ChangePhoneHandler>();
         services.AddScoped<SignInMethodsHandler>();
         services.AddHostedService<PermissionCatalogSync>();
         services.Configure<OutboxOptions>(configuration.GetSection(OutboxOptions.SECTION_NAME));

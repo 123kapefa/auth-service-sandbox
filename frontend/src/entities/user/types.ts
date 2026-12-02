@@ -1,3 +1,6 @@
+import { type SignInMethods } from "@/entities/account-security";
+import { type SupportOutcome } from "@/shared/lib/notify";
+
 /** Строка списка пользователей (GET /auth/admin/users). */
 export interface UserListItem {
   id: string;
@@ -30,6 +33,33 @@ export interface UserDetail extends UserListItem {
   consent: UserConsent | null;
   /** Человек запросил удаление аккаунта: когда он будет удалён; null — не запрашивал. */
   deletionScheduledAt: string | null;
+  /** Ключи доступа человека: только подписи и даты (без Id, публичных ключей и секретов). */
+  passkeys?: UserPasskey[] | null;
+  /** Набор кодов восстановления; null — набора нет. */
+  recoveryCodes?: UserRecoveryCodes | null;
+}
+
+/** Ответ действия «Сменить номер»: карточка после смены и итог побочных шагов (смена уже сделана в любом случае). */
+export interface ChangePhoneResult extends SupportOutcome {
+  user: UserDetail;
+}
+
+/** Ответ действия «Отвязать внешний вход»: способы входа после отвязки и итог побочных шагов. */
+export interface UnlinkExternalLoginResult extends SupportOutcome {
+  methods: SignInMethods;
+}
+
+/** Ключ доступа в карточке: подпись, которую дал человек, и когда добавлен. */
+export interface UserPasskey {
+  label: string | null;
+  createdAt: string;
+}
+
+/** Набор кодов восстановления: когда создан и сколько неиспользованных осталось (самих кодов у сервиса нет). */
+export interface UserRecoveryCodes {
+  createdAt: string;
+  remaining: number | null;
+  total: number | null;
 }
 
 /** Согласие пользователя: версия, когда и каким способом входа. */

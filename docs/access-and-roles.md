@@ -47,6 +47,7 @@ Access-токен живёт 15 минут. Сервис проверяет по
 | Роли людей | во всех приложениях | в своём |
 | Роли и права приложения | во всех | в своём |
 | Сброс пароля и 2FA, «выйти везде» | да | нет |
+| Сменить номер, отвязать внешний вход, вернуть способы входа по умолчанию ([support-actions.md](support-actions.md)) | да | нет |
 | Журнал | весь проект | своё приложение |
 
 **Админ проекта** — тот, кто работает в режиме `admin` приложения сервиса входа. **Админ приложения** — тот, у кого среди
@@ -70,7 +71,7 @@ Access-токен живёт 15 минут. Сервис проверяет по
 | Раздел | Что |
 |---|---|
 | Обзор | права проекта и приложений под вашим управлением |
-| Пользователи | поиск, карточка: блокировка, роли по приложениям, доступ к приложениям, сессии, сброс пароля и 2FA, способы входа |
+| Пользователи | поиск, карточка: блокировка, роли по приложениям, доступ к приложениям, сессии, сброс пароля и 2FA, способы входа, смена номера, ключи доступа и коды восстановления ([support-actions.md](support-actions.md)) |
 | Журнал | действия сотрудников и входы (30 дней) |
 | Приложения → пользователи, роли, журнал | управление ролями и правами одного приложения |
 | Вход и коды | способы входа проекта, коды, расход ([login-methods.md](login-methods.md)) |
@@ -156,6 +157,9 @@ Access-токен живёт 15 минут. Сервис проверяет по
 | `POST /auth/admin/users/{id}/logout` | `users.sessions.manage` | «выйти везде» |
 | `POST /auth/admin/users/{id}/password-reset` | `users.credentials.manage` | письмо со ссылкой на смену пароля |
 | `DELETE /auth/admin/users/{id}/two-factor` | `users.credentials.manage` | убрать 2FA (после недавнего входа) |
+| `POST /auth/admin/users/{id}/sign-in-methods/reset` | `users.credentials.manage` | вернуть способы входа по умолчанию (после недавнего входа) |
+| `DELETE /auth/admin/users/{id}/external-logins/{provider}` | `users.credentials.manage` | отвязать Яндекс ID или Госуслуги, правило «последний способ»; ответ `{ methods, notice, sessionsEnded }` (после недавнего входа) |
+| `PUT /auth/admin/users/{id}/phone { phone }` | `users.phone.change` | сменить номер за человека (после недавнего входа; не служебным аккаунтам); ответ `{ user, notice, sessionsEnded }` ([support-actions.md](support-actions.md)) |
 | `GET/POST /auth/admin/apps/{clientId}/permissions` | `roles.manage` | права приложения |
 | `GET/POST/PUT/DELETE /auth/admin/apps/{clientId}/roles` | `roles.manage` | роли приложения и их состав |
 | `GET /auth/admin/apps/{clientId}/users` | `users.roles.manage` | люди приложения |
@@ -170,6 +174,8 @@ Access-токен живёт 15 минут. Сервис проверяет по
 | `GET /auth/admin/retention` | `audit.view` | сроки хранения данных и результат очистки (только чтение) |
 | `GET /auth/admin/services` и далее | `services.manage` | ключи сервисов |
 | `GET/POST /auth/admin/subscriptions` и далее | `services.manage` | подписки на события ([events.md](events.md#подписки)) |
+
+Права уровня аккаунта (`users.sessions.manage`, `users.credentials.manage`, `users.phone.change`) входят в роль `admin` сервиса входа и действуют только в режиме `admin`: админ приложения и менеджер их не получают.
 
 Правила имён: право — с точкой (`orders.export`), роль — строчная латиница, цифры, дефис (`support`). Встроенные роли
 удалить нельзя; у `admin` нельзя убрать `roles.manage`.
@@ -188,4 +194,4 @@ Access-токен живёт 15 минут. Сервис проверяет по
 ## Проверить
 
 `scripts/keycloak/check-roles.sh` (роли и права), `check-admin.sh` (администрирование и отзыв), `check-admin-ui.sh`
-(админка), `check-service-keys.sh` (ключи), `check-invitations.sh` (приглашения: ссылка, чужой адрес, одноразовость, отзыв; идёт в CI вместе со стендом).
+(админка), `check-service-keys.sh` (ключи), `check-invitations.sh` (приглашения: ссылка, чужой адрес, одноразовость, отзыв; идёт в CI вместе со стендом), `check-support-actions.sh` (смена номера и отвязка входа за человека).

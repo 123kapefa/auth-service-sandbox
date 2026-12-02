@@ -139,6 +139,10 @@ Back-channel logout: Keycloak сообщает сервису о сессиях,
   из токена в приложении сервиса, из действующих ролей — в другом приложении. Тем же правилом (`OwnRights`) ограничены ключи
   сервисов (`ServiceKeysHandler.WithinOwnRightsAsync`): выдать, изменить или перевыпустить ключ можно в пределах своих прав,
   `service.users.read`/`service.access.check` сводятся к `users.view`, `service.catalog.declare` — к `roles.manage`.
+- **Действия поддержки за человека** ([ADR 0030](adr/0030-support-actions.md), [support-actions.md](../support-actions.md)): `ChangePhoneHandler` (смена номера: проверки, `UpdateUserAsync` с логином, письмо через `IAccountNotices.PhoneChangedAsync` →
+  ресурс плагина `platform-account-notice`, журнал и событие одной записью, `AccessRevoker.EndAllSessionsAsync`), `SignInMethodsHandler.UnlinkByAdminAsync` (отвязка по `UnlinkBlocker`, как в кабинете), карточка пользователя с `passkeys` и `recoveryCodes` из учётных данных
+  Keycloak (`GetCredentialsAsync`). Права `users.phone.change` и `users.credentials.manage` — уровень аккаунта, только режим `admin`. Смена номера — только цели без ролей в приложении сервиса входа (`AdminTargets.FindAsync(onlyCustomers: true)`).
+  Метрики — `AuthMetrics.SupportAction` и `SupportNotice`.
 - Журнал действий — таблица `auth.audit_entries` («по возможности»: сбой базы не отменяет уже выполненное действие, запись и событие для подписчиков теряются — метрики `auth_audit_write_failed_total`, `auth_events_not_queued_total`). Входы — события
   Keycloak, хранятся 30 дней.
 

@@ -4,9 +4,22 @@ namespace AuthService.Core.Features.Admin;
 
 public static class AdminErrors
 {
+    /// <summary>Код отказа «цель — персонал» (AdminTargets): одинаков для менеджера и для действий над номером.</summary>
+    public const string STAFF_FORBIDDEN = "users.staff_forbidden";
+
     /// <summary>Менеджер работает только с покупателями — как в боевом сервисе.</summary>
     public static Error StaffNotAllowed() =>
-        Error.Authorization("users.staff_forbidden", "Менеджер работает только с покупателями.");
+        Error.Authorization(STAFF_FORBIDDEN, "Менеджер работает только с покупателями.");
+
+    /// <summary>
+    /// Номер за сотрудника (у кого есть роли в приложении) админ не меняет: подконтрольный номер на чужом служебном аккаунте — это вход
+    /// под ним по коду. Сотрудник меняет номер сам в кабинете; если нужно за него — это процедура вне сервиса (консоль Keycloak).
+    /// </summary>
+    public static Error StaffPhoneForbidden() =>
+        Error.Authorization(
+            STAFF_FORBIDDEN,
+            "Номер сотрудника за него не меняется: это дало бы доступ к служебному аккаунту. Сотрудник меняет номер сам в кабинете («Настройки входа»); "
+            + "если это невозможно — процедура вне сервиса: консоль Keycloak, по правилам безопасности вашей организации.");
 
     /// <summary>Свою учётную запись блокировать и разблокировать нельзя.</summary>
     public static Error SelfRestriction() =>
@@ -31,6 +44,25 @@ public static class AdminErrors
     /// <summary>Свой пароль и 2FA — в личном кабинете, не через админку.</summary>
     public static Error SelfCredentials() =>
         Error.Authorization("users.self_credentials", "Свой пароль и 2FA меняются в «Настройках входа».");
+
+    /// <summary>Свой номер и свои внешние входы — в личном кабинете, не через админку.</summary>
+    public static Error SelfSignIn() =>
+        Error.Authorization("users.self_sign_in", "Свой номер и внешние входы меняются в личном кабинете («Настройки входа»).");
+
+    /// <summary>Номер меняли меньше суток назад — как у человека: не чаще раза в сутки.</summary>
+    public static Error PhoneTooOften(DateTimeOffset nextAllowed) =>
+        Error.Conflict(
+            "users.phone_too_often",
+            $"Номер меняли меньше суток назад: снова можно после {nextAllowed.UtcDateTime:yyyy-MM-dd HH:mm} UTC. "
+            + "Если номер указали с ошибкой, повторите смену после этого времени; раньше не получится ни у поддержки, ни у самого человека в кабинете — лимит один.");
+
+    /// <summary>Новый номер совпадает с нынешним.</summary>
+    public static Error PhoneSame() =>
+        Error.Conflict("users.phone_same", "Это уже нынешний номер пользователя.");
+
+    /// <summary>Номер уже у другого аккаунта.</summary>
+    public static Error PhoneTaken() =>
+        Error.Conflict("users.phone_taken", "Этот номер уже занят другим аккаунтом.");
 
     /// <summary>У пользователя нет почты — ссылку на смену пароля отправить некуда.</summary>
     public static Error NoEmail() =>

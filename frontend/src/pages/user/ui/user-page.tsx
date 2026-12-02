@@ -3,17 +3,20 @@ import { Link, useParams } from "react-router";
 import { adminSessionQueries, Permissions } from "@/entities/admin-session";
 import { userQueries } from "@/entities/user";
 import { CredentialsActions } from "@/features/user-credentials";
+import { ChangePhone } from "@/features/user-phone-change";
 import { RestrictionControl } from "@/features/user-restriction";
 import { getErrorMessage } from "@/shared/api";
 import { formatDateTime } from "@/shared/lib/format";
 import { Badge, Card, CardTitle, ErrorState, Loading } from "@/shared/ui";
 import { SignInMethodsSection } from "./sign-in-methods-section";
+import { UserKeysSection } from "./user-keys-section";
 import { AppAccessSection, AppRolesSection, SessionsSection } from "./user-sections";
 
 /**
  * Карточка пользователя для админа проекта (и менеджера — только покупатели). Блоки — по правам вызвавшего:
  * блокировка и доступ — users.block, роли — users.roles.manage в приложении, «выйти везде» — users.sessions.manage,
- * пароль и 2FA, «вернуть способы входа по умолчанию» — users.credentials.manage.
+ * пароль и 2FA, «вернуть способы входа по умолчанию» и отвязка внешнего входа — users.credentials.manage,
+ * смена номера — users.phone.change.
  */
 /** Способ входа, при котором дали согласие (значение пишет плагин входа). */
 function consentChannelLabel(channel: string): string {
@@ -138,12 +141,22 @@ export function UserPage() {
             <RestrictionControl user={user} />
           </div>
         )}
+        {can.has(Permissions.usersPhoneChange) && (
+          <div className="mt-4">
+            <ChangePhone
+              user={user}
+              blocked={phoneChangeBlocked(user.id === session.id, user.role)}
+            />
+          </div>
+        )}
       </Card>
       <SignInMethodsSection
         userId={user.id}
         canReset={can.has(Permissions.usersCredentialsManage)}
+        canUnlink={can.has(Permissions.usersCredentialsManage)}
         self={user.id === session.id}
       />
+      <UserKeysSection user={user} />
       {can.has(Permissions.usersCredentialsManage) && (
         <Card>
           <CardTitle>Пароль и 2FA</CardTitle>
@@ -164,4 +177,15 @@ export function UserPage() {
       <SessionsSection userId={user.id} canLogout={can.has(Permissions.usersSessionsManage)} />
     </div>
   );
+}
+
+/** Почему «Сменить номер» неактивна: себе — кабинет; сотруднику сервис номер не меняет (служебный аккаунт), сервер ответит тем же отказом. */
+function phoneChangeBlocked(isSelf: boolean, role: string): string | null {
+  if (isSelf) {
+    return "Свой номер меняйте в кабинете.";
+  }
+
+  return role === "customer"
+    ? null
+    : "Номер сотрудника меняет он сам в кабинете; за него — только процедура вне сервиса (консоль Keycloak).";
 }

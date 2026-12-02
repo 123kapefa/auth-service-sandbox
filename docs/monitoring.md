@@ -38,6 +38,8 @@ Grafana «Сервис входа», а в [alerts.yml](../deploy/monitoring/ale
 | `auth_data_exports_total` | `result` | выгрузки данных человека из кабинета: `ok` — файл отдан, `error` — собрать не удалось (Keycloak или база недоступны); без идентификаторов людей |
 | `auth_account_deletions_total` | `result` | удаление аккаунта по запросу человека: `requested`, `cancelled`, `completed` (аккаунт удалён), `blocked` (остановлено: человек — последний админ приложения), `error` (Keycloak или база не ответили, повторим на следующем круге) |
 | `auth_retention_deleted_total` | `kind` | удалено очисткой по срокам хранения: `audit`, `login_devices`, `invitations`, `account_deletions`; только счёт строк, без данных ([personal-data.md](personal-data.md#сколько-хранится)) |
+| `auth_support_actions_total` | `action`, `result` | действия поддержки за человека: `phone_change` (смена номера), `external_unlink` (отвязка внешнего входа); `ok` — сделано, `partial` — сделано, но сессии человека завершить не удалось, `refused` — отказ по правилам (4xx), `error` — сбой Keycloak или базы. Номеров и идентификаторов в метках нет ([support-actions.md](support-actions.md)) |
+| `auth_support_notices_total` | `result` | уведомление человеку о действии поддержки: `email`, `sms` (только при отвязке), `no_email` (слать некуда), `failed` (не вышло) |
 | `platformauth_token_checks_total` | `status` | проверка токена по отметкам отзыва: `valid`, `revoked`, `access_changed`, `unavailable` |
 | `platformauth_revocation_store_errors_total` | `mode`, `kind` | Redis не ответил (`connection`) или отказал (`server`: ACL, пароль); `mode` — режим при сбое |
 | `platformauth_revocation_writes_total` | `kind`, `result` | записи отметок отзыва |
@@ -174,6 +176,8 @@ Alertmanager подавляет оповещения-следствия: пок�
 **Оповещений на персональные данные нет.** В `alerts.yml` нет правил на очистку по срокам (`auth_retention_deleted_total` не растёт, очистка выключена или падает), на удаление аккаунта
 (`auth_account_deletions_total{result="error"}` и `blocked`, запросы, у которых срок вышел, а аккаунт не удалён) и на выгрузки (`auth_data_exports_total{result="error"}`); нет и отдельного оповещения на 429 по лимитам `data_export` и
 `account_deletion` (`auth_rate_limited_total`). Эти счётчики есть и видны запросом, но на них никто не будит: что смотреть и когда — [operations.md](operations.md#удаление-аккаунта-очистка-по-срокам-выгрузка). На панелях Grafana их тоже нет.
+
+**Оповещений на действия поддержки нет.** Правил на `auth_support_actions_total{result="error"}` и `{result="partial"}` (сессии человека остались открытыми), на `auth_support_notices_total{result="failed"}` и `{result="no_email"}` (человек не узнал о смене номера) в `alerts.yml` нет, панелей на дашборде тоже ([support-actions.md](support-actions.md)). Смотрите счётчики запросом: `partial` и `failed` — повод написать человеку.
 
 **Исключение — оповещения об очереди событий** (`AuthOutboxStuck`, `AuthOutboxDead`, `AuthEventsNotQueued`): проверены только модульными тестами `alerts_test.yml` (promtool, пункт 1). Живого сбоя
 (получатель молчит и сообщение уходит в «мёртвые», база недоступна при блокировке) в `check-alerts.sh` нет; `check-events.sh` проверяет доставку и метрики, а не оповещения. Оповещений на долю неудачных

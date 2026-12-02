@@ -11,6 +11,12 @@ public interface IAccountNotices
 {
     /// <summary>Способы входа изменились. Успех — как ушло: email, sms или none (некуда).</summary>
     Task<Result<string, Error>> SignInMethodsChangedAsync(Guid userId, SignInMethodNotice notice, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Поддержка сменила человеку номер (16.2): письмо на почту с новым номером в скрытом виде. SMS не шлётся (на новый номер — не тот адресат, прежний —
+    /// уже не его). Успех — email или none (у человека нет почты).
+    /// </summary>
+    Task<Result<string, Error>> PhoneChangedAsync(Guid userId, string maskedPhone, CancellationToken cancellationToken);
 }
 
 /// <summary>

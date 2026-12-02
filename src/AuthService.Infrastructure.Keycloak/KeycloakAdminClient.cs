@@ -91,6 +91,40 @@ internal sealed partial class KeycloakAdminClient(
         return users.Value.Length == 1 ? ToIdentityUser(users.Value[0]) : (IdentityUser?)null;
     }
 
+    public async Task<Result<IReadOnlyList<IdentityUser>, Error>> FindUsersByPhoneAsync(string login, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(login);
+
+        // Занят логином-номером (точное совпадение) или атрибутом phone («+» и цифры, как пишет плагин): у входа по почте номер лежит только в атрибуте.
+        Result<UserRepresentation[], Error> byLogin = await GetJsonAsync<UserRepresentation[]>(
+            QueryHelpers.AddQueryString("users", new Dictionary<string, string?>(StringComparer.Ordinal)
+            {
+                ["username"] = login,
+                ["exact"] = "true",
+                ["briefRepresentation"] = "false",
+            }),
+            cancellationToken);
+        if (byLogin.IsFailure)
+        {
+            return byLogin.Error;
+        }
+
+        Result<UserRepresentation[], Error> byAttribute = await GetJsonAsync<UserRepresentation[]>(
+            QueryHelpers.AddQueryString("users", new Dictionary<string, string?>(StringComparer.Ordinal)
+            {
+                ["q"] = "phone:+" + login,
+                ["briefRepresentation"] = "false",
+            }),
+            cancellationToken);
+        if (byAttribute.IsFailure)
+        {
+            return byAttribute.Error;
+        }
+
+        return Result.Success<IReadOnlyList<IdentityUser>, Error>(
+            [.. byLogin.Value.Concat(byAttribute.Value).DistinctBy(user => user.Id).Select(ToIdentityUser)]);
+    }
+
     public async Task<Result<IReadOnlyList<IdentityUser>, Error>> GetRoleUsersAsync(
         string clientId,
         string roleName,
@@ -723,7 +757,26 @@ internal sealed partial class KeycloakAdminClient(
             user.Value["enabled"] = enabled;
         }
 
-        return await SendExpectingSuccessAsync(HttpMethod.Put, $"users/{userId}", cancellationToken, JsonContent.Create(user.Value));
+        if (changes.Username is not null)
+        {
+            user.Value["username"] = changes.Username;
+        }
+
+        Result<HttpResponseMessage, Error> response = await SendAsync(HttpMethod.Put, $"users/{userId}", cancellationToken, JsonContent.Create(user.Value));
+        if (response.IsFailure)
+        {
+            return response.Error;
+        }
+
+        using HttpResponseMessage message = response.Value;
+
+        // 409 при записи логина — его занял другой аккаунт между проверкой и записью: «номер занят», а не сбой Keycloak.
+        if (message.StatusCode == HttpStatusCode.Conflict && changes.Username is not null)
+        {
+            return IdentityProviderErrors.UsernameTaken();
+        }
+
+        return message.IsSuccessStatusCode ? UnitResult.Success<Error>() : ToError(message);
     }
 
     public async Task<Result<IReadOnlyList<string>, Error>> GetLinkedProvidersAsync(Guid userId, CancellationToken cancellationToken)

@@ -124,7 +124,7 @@ public sealed class ErrorFormatTests : IClassFixture<AuthServiceWebFactory>
     {
         using HttpClient client = _factory.CreateClientFor(TestUser.Customer);
 
-        using HttpResponseMessage response = await client.GetAsync(new Uri("/demo/admin-only/", UriKind.Relative));
+        using HttpResponseMessage response = await client.GetAsync(new Uri(AccessProbeEndpoints.ADMIN_ONLY, UriKind.Relative));
 
         await AssertErrorAsync(response, HttpStatusCode.Forbidden, "auth.mode_required", "AUTHORIZATION");
     }
@@ -134,7 +134,7 @@ public sealed class ErrorFormatTests : IClassFixture<AuthServiceWebFactory>
     {
         using HttpClient client = _factory.CreateClientFor(TestUser.Customer);
 
-        using HttpResponseMessage response = await client.GetAsync(new Uri("/demo/users/", UriKind.Relative));
+        using HttpResponseMessage response = await client.GetAsync(new Uri("/auth/admin/users", UriKind.Relative));
 
         await AssertErrorAsync(response, HttpStatusCode.Forbidden, "auth.permission_missing", "AUTHORIZATION");
     }

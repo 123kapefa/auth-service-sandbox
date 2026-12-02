@@ -29,3 +29,46 @@ export function notifyError(action: string, error: unknown): void {
 export function notifyDone(message: string): void {
   toast.success(message);
 }
+
+/** Итог побочных шагов действия поддержки: уведомление человеку и завершение его сессий (ответ сервера: notice, sessionsEnded). */
+export interface SupportOutcome {
+  /** email или sms — отправлено; no_email — слать некуда; failed — отправить не удалось. */
+  notice: "email" | "sms" | "no_email" | "failed";
+  /** false — сессии человека завершить не удалось. */
+  sessionsEnded: boolean;
+}
+
+/** Тексты предупреждений о том, что человек не уведомлён (разные у смены номера — письмо, и отвязки входа — письмо или SMS). */
+export interface NoticeWarnings {
+  noEmail: string;
+  failed: string;
+}
+
+/**
+ * Действие поддержки сделано; всё прошло — коротко, а если человека не уведомили или сессии не завершились — предупреждение
+ * с причиной и тем, что делать (админ должен это видеть, а не только журнал).
+ */
+export function notifySupportOutcome(
+  done: string,
+  outcome: SupportOutcome,
+  warnings: NoticeWarnings,
+): void {
+  const problems: string[] = [];
+  if (outcome.notice === "no_email") {
+    problems.push(warnings.noEmail);
+  } else if (outcome.notice === "failed") {
+    problems.push(warnings.failed);
+  }
+  if (!outcome.sessionsEnded) {
+    problems.push(
+      "Сессии человека завершить не удалось: старые сессии ещё могут быть открыты. Повторите действием «Выйти везде» в карточке.",
+    );
+  }
+
+  if (problems.length === 0) {
+    toast.success(done);
+    return;
+  }
+
+  toast.warning(done, { description: problems.join(" "), duration: 15_000 });
+}

@@ -213,6 +213,7 @@ public sealed class AuthServiceWebFactory : WebApplicationFactory<Program>
                 configuration.SigningKeys.Add(_signingKey);
                 options.ConfigurationManager = new StaticConfigurationManager<OpenIdConnectConfiguration>(configuration);
             });
+            services.AddTransient<Framework.Endpoints.IEndpoint, AccessProbeEndpoints>();
             services.RemoveAll<IIdentityProvider>();
             services.AddSingleton<IIdentityProvider>(IdentityProvider);
             services.RemoveAll<IAuditLog>();

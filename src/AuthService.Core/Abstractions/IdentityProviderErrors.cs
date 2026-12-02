@@ -31,4 +31,11 @@ public static class IdentityProviderErrors
     /// <summary>Пользователя с таким id нет.</summary>
     public static Error UserNotFound() =>
         Error.NotFound("users.not_found", "Пользователь не найден.");
+
+    /// <summary>
+    /// Keycloak ответил 409 на запись логина: такой логин уже есть у другого аккаунта (гонка: номер заняли между проверкой и записью). Логин меняется только
+    /// вместе со сменой номера, поэтому это — «номер занят».
+    /// </summary>
+    public static Error UsernameTaken() =>
+        Error.Conflict("users.phone_taken", "Этот номер уже занят другим аккаунтом.");
 }

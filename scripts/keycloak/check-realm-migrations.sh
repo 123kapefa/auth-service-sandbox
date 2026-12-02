@@ -31,25 +31,31 @@ reset_flow() {
   flow=$(kc_get "" 'r["resetCredentialsFlow"]')
   echo "$flow: $(kc_get "/authentication/flows/${flow// /%20}/executions" 'r[0]["providerId"]')"
 }
+# Профиль пользователя (миграция 0008): username и phone правит только admin (phone — неуправляемый атрибут: политика не ENABLED).
+profile_locked() {
+  kc_get /users/profile 'any(a["name"] == "username" for a in r["attributes"]) and all(a.get("permissions", {}).get("edit") == ["admin"] for a in r["attributes"] if a["name"] in ("username", "phone")) and (any(a["name"] == "phone" for a in r["attributes"]) or r.get("unmanagedAttributePolicy") != "ENABLED")'
+}
 # Кабинет Keycloak (миграция 0004): включены ли клиенты account и account-console.
 account_clients() { echo "$(kc_get "/clients?clientId=account" 'r[0]["enabled"]')/$(kc_get "/clients?clientId=account-console" 'r[0]["enabled"]')"; }
-# Всё, что дают миграции 0001 (6б), 0002 (10), 0003 (сброс пароля), 0004 (кабинет Keycloak) 0006 (согласие) и 0007 (слушатель событий без логина в логе), — одной строкой.
+# Всё, что дают миграции 0001 (6б), 0002 (10), 0003 (сброс пароля), 0004 (кабинет Keycloak) 0006 (согласие), 0007 (слушатель событий без логина в логе) и 0008 (право смены номера за человека, разрешение менять логин-номер и закрытый для пользователей профиль), — одной строкой.
 migrated() {
   echo "почта: $(kc_get /authentication/required-actions/UPDATE_EMAIL 'r["enabled"], r["config"].get("verifyEmail")')" \
     "· возврат: $(kc_get "/clients/$BFF_ID" 'bool(r.get("baseUrl"))')" \
     "· учётка: $(kc_get "/users/$SA_ID/role-mappings/realm" 'sorted(x["name"] for x in r if x["name"].startswith("manage-"))')" \
-    "· admin: $(kc_get "/clients/$API_ID/roles/admin/composites" 'sorted(x["name"] for x in r if x["name"] in ("branding.manage", "invitations.manage", "sign-in.manage"))')" \
+    "· admin: $(kc_get "/clients/$API_ID/roles/admin/composites" 'sorted(x["name"] for x in r if x["name"] in ("branding.manage", "invitations.manage", "sign-in.manage", "users.phone.change"))')" \
     "· номер: $(kc_get /authentication/required-actions/platform-update-phone 'r["enabled"]')" \
     "· ключ: $(kc_get /authentication/required-actions/platform-passkey-offer 'r["enabled"]')" \
     "· согласие: $(kc_get /authentication/required-actions/platform-consent 'r["enabled"], r["defaultAction"]')" \
     "· слушатели: $(kc_get "" 'r.get("eventsListeners")')" \
+    "· логин: $(kc_get "" 'r["editUsernameAllowed"]')" \
+    "· профиль: $(profile_locked)" \
     "· капча: $(kc_get "" '"'"$CAPTCHA"'" in r["browserSecurityHeaders"]["contentSecurityPolicy"]')" \
     "· сброс: $(reset_flow)" \
     "· кабинет Keycloak: $(account_clients)"
 }
 # Снимок realm, который могла тронуть миграция: настройки, действия, роли, клиент входа, состав admin.
 snapshot() {
-  for path in "" /authentication/required-actions /roles "/clients/$BFF_ID" "/clients/$API_ID/roles/admin/composites" \
+  for path in "" /users/profile /authentication/required-actions /roles "/clients/$BFF_ID" "/clients/$API_ID/roles/admin/composites" \
       "/users/$SA_ID/role-mappings/realm"; do
     curl -s -H "Authorization: Bearer $MASTER" "$KC/admin/realms/$REALM$path"
   done | sha256sum | cut -d' ' -f1
@@ -57,7 +63,7 @@ snapshot() {
 # deploy — развёртывание: контейнер мигратора, как при docker compose up. Печатает его вывод.
 deploy() { COMPOSE_IGNORE_ORPHANS=1 docker compose --project-directory "$ROOT" --progress quiet run --rm --no-deps realm-migrator 2>&1; }
 
-TEMPLATE="почта: True true · возврат: True · учётка: ['manage-branding', 'manage-sign-in'] · admin: ['branding.manage', 'invitations.manage', 'sign-in.manage'] · номер: True · ключ: True · согласие: True False · слушатели: ['platform-event-log'] · капча: True · сброс: platform reset credentials: platform-reset-choose-user · кабинет Keycloak: False/False"
+TEMPLATE="почта: True true · возврат: True · учётка: ['manage-branding', 'manage-sign-in'] · admin: ['branding.manage', 'invitations.manage', 'sign-in.manage', 'users.phone.change'] · номер: True · ключ: True · согласие: True False · слушатели: ['platform-event-log'] · логин: True · профиль: True · капча: True · сброс: platform reset credentials: platform-reset-choose-user · кабинет Keycloak: False/False"
 
 echo "1. Стенд из шаблона"
 check "realm — как из шаблона, версия — последняя" "$(migrated) / $(kc_get "" 'r["attributes"].get("platform.realmVersion")')" "$TEMPLATE / $LATEST"
@@ -75,13 +81,15 @@ for action in platform-update-phone platform-passkey-offer platform-consent; do
 done
 kc_put PUT "/clients/$BFF_ID" "$(kc_get "/clients/$BFF_ID" 'json.dumps({**r, "baseUrl": ""})')" > /dev/null
 kc_put DELETE "/clients/$API_ID/roles/admin/composites" \
-  "[$(kc_get "/clients/$API_ID/roles/branding.manage" 'json.dumps(r)'), $(kc_get "/clients/$API_ID/roles/sign-in.manage" 'json.dumps(r)'), $(kc_get "/clients/$API_ID/roles/invitations.manage" 'json.dumps(r)')]" > /dev/null
+  "[$(kc_get "/clients/$API_ID/roles/branding.manage" 'json.dumps(r)'), $(kc_get "/clients/$API_ID/roles/sign-in.manage" 'json.dumps(r)'), $(kc_get "/clients/$API_ID/roles/invitations.manage" 'json.dumps(r)'), $(kc_get "/clients/$API_ID/roles/users.phone.change" 'json.dumps(r)')]" > /dev/null
 kc_put DELETE /roles/manage-branding "" > /dev/null
 kc_put DELETE /roles/manage-sign-in "" > /dev/null
 CSP_OLD=$(kc_get "" 'r["browserSecurityHeaders"]["contentSecurityPolicy"].replace(" '"$CAPTCHA"'", "")')
 kc_put PUT "" "$(kc_get "" 'json.dumps({"browserSecurityHeaders": {**r["browserSecurityHeaders"], "contentSecurityPolicy": "'"$CSP_OLD"'"}, "attributes": {k: v for k, v in r["attributes"].items() if k != "platform.realmVersion"}})')" > /dev/null
+# Профиль пользователя (миграция 0008) — как до неё: username правит и сам человек, неуправляемые атрибуты (phone) открыты.
+kc_put PUT /users/profile "$(kc_get /users/profile 'json.dumps({**r, "unmanagedAttributePolicy": "ENABLED", "attributes": [{**a, "permissions": {"view": ["admin", "user"], "edit": ["admin", "user"]}} if a["name"] == "username" else a for a in r["attributes"]]})')" > /dev/null
 # Слушатель событий в лог (миграция 0007) — возвращаем штатный.
-kc_put PUT "" '{"eventsListeners": ["jboss-logging"]}' > /dev/null
+kc_put PUT "" '{"eventsListeners": ["jboss-logging"], "editUsernameAllowed": false}' > /dev/null
 # Сброс пароля — встроенный сценарий, копию (миграция 0003) удаляем.
 kc_put PUT "" '{"resetCredentialsFlow": "reset credentials"}' > /dev/null
 kc_put DELETE "/authentication/flows/$(kc_get "/authentication/flows" '[f["id"] for f in r if f["alias"] == "platform reset credentials"][0]')" "" > /dev/null
@@ -90,7 +98,7 @@ for client in account account-console; do
 done
 OTHERS=$(others)
 check "до развёртывания: ничего из 6б и 10" "$(migrated)" \
-  "почта: False None · возврат: False · учётка: [] · admin: [] · номер: False · ключ: False · согласие: False False · слушатели: ['jboss-logging'] · капча: False · сброс: reset credentials: reset-credentials-choose-user · кабинет Keycloak: True/True"
+  "почта: False None · возврат: False · учётка: [] · admin: [] · номер: False · ключ: False · согласие: False False · слушатели: ['jboss-logging'] · логин: False · профиль: False · капча: False · сброс: reset credentials: reset-credentials-choose-user · кабинет Keycloak: True/True"
 check "до развёртывания: версии нет" "$(kc_get "" 'r["attributes"].get("platform.realmVersion")') / $("$ROOT/scripts/project/migrate-realms.py" --status "$REALM")" \
   "None / $REALM: версия 0 из $LATEST"
 
@@ -118,5 +126,66 @@ check "мигратор пропускает realm, не падает" "$(echo "
 код 0"
 version_attr "$LATEST"
 kc_put PUT "" "$(kc_get "" 'json.dumps({"attributes": {k: v for k, v in r["attributes"].items() if k != "platform.check.realm-migrations"}})')" > /dev/null
+
+echo "6. Миграция 0008 не включает разрешение менять логин, если профиль не прочитать"
+# Подставной Admin: чтение профиля падает — миграция обязана упасть, не дойдя до PUT realm с editUsernameAllowed.
+OUT=$(PYTHONDONTWRITEBYTECODE=1 python3 - "$ROOT/scripts/project" <<'PY'
+import sys
+sys.path.insert(0, sys.argv[1])
+from keycloak_admin import load_script
+
+class Admin:
+    realm = "fake"
+    def __init__(self, profile): self.profile, self.calls = profile, []
+    def client(self, client_id): return {"id": "c1", "clientId": client_id}
+    def role(self, client_uuid, name): return {"name": name}
+    def call(self, method, path, body=None, ok=(200, 201, 204)):
+        self.calls.append((method, path, body))
+        if (method, path) == ("GET", "/users/profile"):
+            if self.profile == "unreadable":
+                raise SystemExit("GET /users/profile: 403")
+            return self.profile
+
+migration = load_script("realm-migrations/0008-phone-change.py")
+
+def flag_enabled(admin): return any(c[0] == "PUT" and c[1] == "" for c in admin.calls)
+
+def run(profile):
+    admin = Admin(profile)
+    try:
+        migration.apply(admin)
+        return admin, "ok"
+    except SystemExit:
+        return admin, "exit"
+
+admin, result = run("unreadable")
+print("не читается:", result, "флаг:", flag_enabled(admin))
+admin, result = run({"attributes": [{"name": "email"}]})
+print("без username:", result, "флаг:", flag_enabled(admin))
+open_profile = {"unmanagedAttributePolicy": "ENABLED", "attributes": [
+    {"name": "username", "permissions": {"view": ["admin", "user"], "edit": ["admin", "user"]}}, {"name": "phone"}]}
+admin, result = run(open_profile)
+puts = [c for c in admin.calls if c[:2] == ("PUT", "/users/profile")]
+saved = puts[0][2] if puts else {}
+by_name = {a["name"]: a for a in saved.get("attributes", [])}
+print("открытый профиль:", result, "флаг:", flag_enabled(admin),
+      "username:", by_name.get("username", {}).get("permissions", {}).get("edit"),
+      "phone:", by_name.get("phone", {}).get("permissions", {}).get("edit"),
+      "политика:", saved.get("unmanagedAttributePolicy"))
+undeclared = {"unmanagedAttributePolicy": "ENABLED", "attributes": [{"name": "username", "permissions": {"edit": ["admin"]}}]}
+admin, result = run(undeclared)
+puts = [c for c in admin.calls if c[:2] == ("PUT", "/users/profile")]
+print("phone не объявлен:", result, "политика:", puts[0][2].get("unmanagedAttributePolicy") if puts else None)
+closed = {"unmanagedAttributePolicy": "ADMIN_EDIT", "attributes": [{"name": "username", "permissions": {"view": ["admin", "user"], "edit": ["admin"]}}]}
+admin, result = run(closed)
+print("закрытый профиль:", result, "записей профиля:", len([c for c in admin.calls if c[:2] == ("PUT", "/users/profile")]), "флаг:", flag_enabled(admin))
+PY
+)
+check "профиль не читается — миграция падает, флаг не включён" "$(echo "$OUT" | grep '^не читается')" "не читается: exit флаг: False"
+check "в профиле нет username — миграция падает, флаг не включён" "$(echo "$OUT" | grep '^без username')" "без username: exit флаг: False"
+check "открытый профиль закрывается до включения флага (username, phone, политика)" "$(echo "$OUT" | grep '^открытый профиль')" \
+  "открытый профиль: ok флаг: True username: ['admin'] phone: ['admin'] политика: ENABLED"
+check "phone не объявлен, неуправляемые атрибуты открыты — политика закрывается" "$(echo "$OUT" | grep '^phone не объявлен')" "phone не объявлен: ok политика: ADMIN_EDIT"
+check "закрытый профиль — без записи" "$(echo "$OUT" | grep '^закрытый профиль')" "закрытый профиль: ok записей профиля: 0 флаг: True"
 
 summary

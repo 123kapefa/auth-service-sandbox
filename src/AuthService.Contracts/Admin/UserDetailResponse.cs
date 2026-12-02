@@ -17,6 +17,8 @@ namespace AuthService.Contracts.Admin;
 /// <param name="HasTwoFactor">Включена ли 2FA (приложение-аутентификатор или коды восстановления).</param>
 /// <param name="Consent">Согласие на обработку персональных данных; null — не давал.</param>
 /// <param name="DeletionScheduledAt">Человек запросил удаление аккаунта: когда он будет удалён; null — не запрашивал.</param>
+/// <param name="Passkeys">Ключи доступа человека: только подписи и даты (ни публичных ключей, ни Id, ни секретов); нет ключей — пустой список.</param>
+/// <param name="RecoveryCodes">Набор кодов восстановления: когда создан и сколько кодов осталось; null — набора нет.</param>
 public sealed record UserDetailResponse(
     Guid Id,
     string Username,
@@ -33,4 +35,12 @@ public sealed record UserDetailResponse(
     DateTimeOffset? LastLoginAt,
     bool HasTwoFactor,
     UserConsentResponse? Consent = null,
-    DateTimeOffset? DeletionScheduledAt = null);
+    DateTimeOffset? DeletionScheduledAt = null,
+    IReadOnlyList<UserPasskeyResponse>? Passkeys = null,
+    UserRecoveryCodesResponse? RecoveryCodes = null);
+
+/// <summary>Ключ доступа человека в карточке: подпись, которую дал он сам («MacBook»), и когда добавлен.</summary>
+public sealed record UserPasskeyResponse(string? Label, DateTimeOffset CreatedAt);
+
+/// <summary>Набор кодов восстановления: когда создан, сколько неиспользованных осталось из скольких выдано (null — Keycloak не сообщил). Самих кодов у сервиса нет.</summary>
+public sealed record UserRecoveryCodesResponse(DateTimeOffset CreatedAt, int? Remaining, int? Total);

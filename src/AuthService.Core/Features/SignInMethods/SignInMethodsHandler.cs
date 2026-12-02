@@ -29,6 +29,7 @@ public sealed partial class SignInMethodsHandler(
     AdminAudit audit,
     AdminTargets targets,
     SessionsHandler sessions,
+    AccessRevoker revoker,
     TimeProvider timeProvider,
     ILogger<SignInMethodsHandler> logger)
 {
@@ -187,6 +188,99 @@ public sealed partial class SignInMethodsHandler(
         return await GetAsync(actor.Id, cancellationToken);
     }
 
+    /// <summary>Название действия в метрике support_actions.</summary>
+    public const string METRIC_UNLINK = "external_unlink";
+
+    /// <summary>
+    /// Админ отвязывает внешний вход человека (16.3): то же, что человек делает в кабинете, и по тому же правилу «последний способ» — если после отвязки
+    /// войти будет нечем, отказ. Только после недавнего входа админа; себе — нельзя (кабинет). Письмо или SMS человеку (как при отвязке самим), запись
+    /// в журнал, все сессии человека завершаются: по сессии не видно, через какой вход она открыта, поэтому закрываются все. Итог уведомления и завершения
+    /// сессий — в ответе (notice, sessionsEnded) и в журнале: сбой любого из них — не ошибка, отвязка уже сделана.
+    /// <para>
+    /// Персонал (у кого есть роли в приложении) здесь не исключён, в отличие от смены номера: отвязка только лишает человека способа входа и не даёт
+    /// админу чужого доступа, а «последний способ» не даёт оставить человека без входа.
+    /// </para>
+    /// </summary>
+    public async Task<Result<Contracts.Admin.UnlinkExternalLoginResponse, Error>> UnlinkByAdminAsync(
+        RoleChangeActor admin,
+        Guid userId,
+        string provider,
+        CancellationToken cancellationToken)
+    {
+        Result<Contracts.Admin.UnlinkExternalLoginResponse, Error> result = await UnlinkForUserAsync(admin, userId, provider, cancellationToken);
+        AuthMetrics.SupportAction(
+            METRIC_UNLINK,
+            result.IsSuccess ? result.Value.SessionsEnded ? "ok" : "partial" : result.Error.Type == ErrorType.FAILURE ? "error" : "refused");
+        return result;
+    }
+
+    private async Task<Result<Contracts.Admin.UnlinkExternalLoginResponse, Error>> UnlinkForUserAsync(
+        RoleChangeActor admin,
+        Guid userId,
+        string provider,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(admin);
+
+        if (admin.Id == userId)
+        {
+            return AdminErrors.SelfSignIn();
+        }
+
+        Result<IdentityUser, Error> target = await targets.FindAsync(userId, onlyCustomers: false, cancellationToken);
+        if (target.IsFailure)
+        {
+            return target.Error;
+        }
+
+        // Отвязка снимает вход, которым человек пользуется, — как отключение 2FA, только после недавнего входа админа.
+        if (!RecentlyLoggedIn(admin.AuthenticatedAt))
+        {
+            return AdminErrors.ReauthenticationRequired();
+        }
+
+        Result<Account, Error> account = await LoadAsync(userId, cancellationToken);
+        if (account.IsFailure)
+        {
+            return account.Error;
+        }
+
+        if (!account.Value.LinkedProviders.Contains(provider, StringComparer.Ordinal))
+        {
+            return SignInMethodErrors.NotLinked(provider, forAdmin: true);
+        }
+
+        if (UnlinkBlocker(account.Value, provider) is { } blocker)
+        {
+            return SignInMethodErrors.CannotUnlink(blocker, forAdmin: true);
+        }
+
+        UnitResult<Error> unlinked = await identityAdmin.UnlinkProviderAsync(userId, provider, cancellationToken);
+        if (unlinked.IsFailure)
+        {
+            return unlinked.Error;
+        }
+
+        string notice = await NoticeOutcomeAsync(userId, new SignInMethodNotice(SignInMethodNotice.UNLINKED, provider), cancellationToken);
+
+        // Войти через отвязанный вход больше нельзя, но уже открытые сессии живы: закрываем все (какая из них через этот вход — неизвестно).
+        UnitResult<Error> signedOut = await revoker.EndAllSessionsAsync(userId, cancellationToken);
+        bool sessionsEnded = signedOut.IsSuccess;
+        if (!sessionsEnded)
+        {
+            LogSignOutFailed(logger, userId, signedOut.Error.GetMessage());
+        }
+
+        await audit.RecordAsync(
+            AuditActions.USER_EXTERNAL_LOGIN_UNLINKED,
+            account.Value.User,
+            new { provider, source = "support", notice, sessionsEnded },
+            cancellationToken);
+
+        Result<SignInMethodsResponse, Error> methods = await GetAsync(userId, cancellationToken);
+        return methods.IsFailure ? methods.Error : new Contracts.Admin.UnlinkExternalLoginResponse(methods.Value, notice, sessionsEnded);
+    }
+
     /// <summary>Админ возвращает способы входа по умолчанию (всё включено) — с журналом и уведомлением человеку.</summary>
     public async Task<Result<SignInMethodsResponse, Error>> ResetAsync(RoleChangeActor admin, Guid userId, CancellationToken cancellationToken)
     {
@@ -304,6 +398,27 @@ public sealed partial class SignInMethodsHandler(
         {
             LogNoticeFailed(logger, userId, notice.Event, sent.Error.GetMessage());
         }
+    }
+
+    // То же уведомление, но с итогом для журнала и метрики: email, sms, no_email (слать некуда) или failed.
+    private async Task<string> NoticeOutcomeAsync(Guid userId, SignInMethodNotice notice, CancellationToken cancellationToken)
+    {
+        Result<string, Error> sent = await notices.SignInMethodsChangedAsync(userId, notice, cancellationToken);
+        if (sent.IsFailure)
+        {
+            LogNoticeFailed(logger, userId, notice.Event, sent.Error.GetMessage());
+            AuthMetrics.SupportNotice("failed");
+            return "failed";
+        }
+
+        string outcome = sent.Value switch
+        {
+            "email" => "email",
+            "sms" => "sms",
+            _ => "no_email",
+        };
+        AuthMetrics.SupportNotice(outcome);
+        return outcome;
     }
 
     private async Task<Result<Account, Error>> LoadAsync(Guid userId, CancellationToken cancellationToken)

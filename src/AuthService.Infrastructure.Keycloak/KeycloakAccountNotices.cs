@@ -21,13 +21,20 @@ internal sealed partial class KeycloakAccountNotices(
 {
     private const string PATH = "platform-account-notice/users/";
 
-    public async Task<Result<string, Error>> SignInMethodsChangedAsync(
+    public Task<Result<string, Error>> SignInMethodsChangedAsync(
         Guid userId,
         SignInMethodNotice notice,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(notice);
+        return SendAsync(userId, new NoticeRepresentation(notice.Event, notice.Method), cancellationToken);
+    }
 
+    public Task<Result<string, Error>> PhoneChangedAsync(Guid userId, string maskedPhone, CancellationToken cancellationToken) =>
+        SendAsync(userId, new NoticeRepresentation("phone-changed", maskedPhone), cancellationToken);
+
+    private async Task<Result<string, Error>> SendAsync(Guid userId, NoticeRepresentation notice, CancellationToken cancellationToken)
+    {
         Result<Uri, Error> realm = await serviceAccount.GetRealmBaseAsync(cancellationToken);
         if (realm.IsFailure)
         {
@@ -42,7 +49,7 @@ internal sealed partial class KeycloakAccountNotices(
 
         using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(realm.Value, PATH + userId))
         {
-            Content = JsonContent.Create(new NoticeRepresentation(notice.Event, notice.Method)),
+            Content = JsonContent.Create(notice),
         };
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token.Value);
         try
