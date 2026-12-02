@@ -8,6 +8,7 @@ import { getErrorMessage } from "@/shared/api";
 import { formatDateTime } from "@/shared/lib/format";
 import { Badge, Card, CardTitle, ErrorState, Loading } from "@/shared/ui";
 import { SignInMethodsSection } from "./sign-in-methods-section";
+import { UserKeysSection } from "./user-keys-section";
 import { AppAccessSection, AppRolesSection, SessionsSection } from "./user-sections";
 
 /**
@@ -144,6 +145,7 @@ export function UserPage() {
         canReset={can.has(Permissions.usersCredentialsManage)}
         self={user.id === session.id}
       />
+      <UserKeysSection user={user} />
       {can.has(Permissions.usersCredentialsManage) && (
         <Card>
           <CardTitle>Пароль и 2FA</CardTitle>

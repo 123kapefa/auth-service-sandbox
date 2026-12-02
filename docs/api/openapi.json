@@ -13107,6 +13107,22 @@
             "type": "string",
             "format": "date-time",
             "nullable": true
+          },
+          "passkeys": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UserPasskeyResponse"
+            },
+            "nullable": true
+          },
+          "recoveryCodes": {
+            "type": "object",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UserRecoveryCodesResponse"
+              }
+            ],
+            "nullable": true
           }
         }
       },
@@ -13156,6 +13172,47 @@
           "restrictedAt": {
             "type": "string",
             "format": "date-time",
+            "nullable": true
+          }
+        }
+      },
+      "UserPasskeyResponse": {
+        "required": [
+          "label",
+          "createdAt"
+        ],
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "UserRecoveryCodesResponse": {
+        "required": [
+          "createdAt",
+          "remaining",
+          "total"
+        ],
+        "type": "object",
+        "properties": {
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "remaining": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "format": "int32",
+            "nullable": true
+          },
+          "total": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "format": "int32",
             "nullable": true
           }
         }

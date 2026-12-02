@@ -114,7 +114,7 @@ public sealed class CsrfAndHostCookieTests(AuthServiceWebFactory factory) : ICla
         using HttpClient client = https.CreateClient();
         client.DefaultRequestHeaders.Add("Cookie", $"__Host-accessToken={factory.CreateToken(TestUser.AdminInAdminMode)}");
 
-        HttpResponseMessage response = await client.GetAsync(new Uri("/demo/admin-only/", UriKind.Relative));
+        HttpResponseMessage response = await client.GetAsync(new Uri(AccessProbeEndpoints.ADMIN_ONLY, UriKind.Relative));
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
@@ -127,7 +127,7 @@ public sealed class CsrfAndHostCookieTests(AuthServiceWebFactory factory) : ICla
         using HttpClient client = https.CreateClient();
         client.DefaultRequestHeaders.Add("Cookie", $"{AuthCookies.ACCESS_TOKEN}={factory.CreateToken(TestUser.AdminInAdminMode)}");
 
-        HttpResponseMessage response = await client.GetAsync(new Uri("/demo/admin-only/", UriKind.Relative));
+        HttpResponseMessage response = await client.GetAsync(new Uri(AccessProbeEndpoints.ADMIN_ONLY, UriKind.Relative));
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }

@@ -49,9 +49,7 @@ export function SignInMethodsSection({
                 <MethodState item={item} methods={query.data} />
               </Line>
             ))}
-            <Line title="Ключи доступа">{query.data.hasPasskey ? "есть" : "нет"}</Line>
             <Line title="2FA">{query.data.hasAuthenticator ? "подключена" : "не подключена"}</Line>
-            <Line title="Коды восстановления">{query.data.hasRecoveryCodes ? "есть" : "нет"}</Line>
             {query.data.linkedProviders.length > 0 && (
               <Line title="Внешний вход">
                 {query.data.linkedProviders.map((name) => providers[name] ?? name).join(", ")}

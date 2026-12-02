@@ -129,6 +129,9 @@ public sealed class KeycloakAdminClientTests : IDisposable
         Assert.Equal(DateTimeOffset.FromUnixTimeMilliseconds(1790000100000), otp.CreatedAt);
         Assert.Equal((9, 12), (credentials[2].Remaining, credentials[2].Total));
         Assert.Equal((null, null), (credentials[3].Remaining, credentials[3].Total));
+
+        // Секрет, даже если он пришёл в ответе, в модель не попадает.
+        Assert.DoesNotContain("TOP-SECRET-VALUE", System.Text.Json.JsonSerializer.Serialize(credentials), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -217,7 +220,7 @@ public sealed class KeycloakAdminClientTests : IDisposable
             [
               { "id": "c-password", "type": "password", "createdDate": 1790000000000, "credentialData": "{\"algorithm\":\"argon2\"}" },
               { "id": "c-otp", "type": "otp", "userLabel": "Телефон", "createdDate": 1790000100000, "credentialData": "{\"subType\":\"totp\"}" },
-              { "id": "c-codes", "type": "recovery-authn-codes", "createdDate": 1790000200000, "credentialData": "{\"algorithm\":\"SHA-512\",\"totalCodes\":12,\"remainingCodes\":9}" },
+              { "id": "c-codes", "type": "recovery-authn-codes", "createdDate": 1790000200000, "credentialData": "{\"algorithm\":\"SHA-512\",\"totalCodes\":12,\"remainingCodes\":9}", "secretData": "{\"value\":\"TOP-SECRET-VALUE\"}" },
               { "id": "c-broken", "type": "webauthn-passwordless", "createdDate": 1790000300000, "credentialData": "not json" }
             ]
             """;

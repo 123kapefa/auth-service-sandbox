@@ -69,7 +69,7 @@ public static class OpenApiConfiguration
         return app;
     }
 
-    /// <summary>Входит ли путь в публичное описание: только /auth, /me и /security (демо, health, метрики и интерфейсы — нет).</summary>
+    /// <summary>Входит ли путь в публичное описание: только /auth, /me и /security (health, метрики и интерфейсы — нет).</summary>
     internal static bool IsDescribed(string path) =>
         string.Equals(path, "/me", StringComparison.OrdinalIgnoreCase)
         || Array.Exists(_publicPrefixes, prefix => path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));

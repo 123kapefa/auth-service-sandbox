@@ -102,17 +102,17 @@ echo "1. Переключение режима (POST /auth/mode)"
 JAR="$WORK/jar"; : > "$JAR"
 check "вход админа 79990000002 (режим customer)" "$(login "$JAR" /me/ 79990000002)" /me/
 check "сейчас режим customer" "$(me "$JAR" activeMode)" customer
-check "в режиме customer прав админа нет" "$(status "$JAR" GET /demo/admin-only/)" 403
+check "в режиме customer прав админа нет" "$(status "$JAR" GET /auth/admin/audit)" 403
 check "переход в admin" "$(mode "$JAR" admin)" "200 admin"
 check "новый токен уже в cookie: /me/ — режим admin" "$(me "$JAR" activeMode)" admin
-check "права админа появились" "$(status "$JAR" GET /demo/admin-only/)" 200
+check "права админа появились" "$(status "$JAR" GET /auth/admin/audit)" 200
 check "режим сохранён в Keycloak: после refresh — admin" "$(status "$JAR" POST /auth/refresh > /dev/null; me "$JAR" activeMode)" admin
 check "режим manager недоступен — 403" "$(mode "$JAR" manager)" "403 auth.mode.not_available"
 check "неизвестный режим — 403" "$(mode "$JAR" courier)" "403 auth.mode.not_available"
 check "пустой режим — 400" "$(mode "$JAR" '')" "400 value.is.required"
 check "запись режима не затёрла телефон" "$(me "$JAR" phone)" +79990000002
 check "обратно в customer" "$(mode "$JAR" customer)" "200 customer"
-check "прав админа снова нет" "$(status "$JAR" GET /demo/admin-only/)" 403
+check "прав админа снова нет" "$(status "$JAR" GET /auth/admin/audit)" 403
 status "$JAR" POST /auth/logout > /dev/null
 
 JAR="$WORK/jar2"; : > "$JAR"
@@ -351,6 +351,8 @@ curl -s -o /dev/null -X PUT -H "Authorization: Bearer $MASTER" -H 'Content-Type:
   -d '{"requiredActions":["CONFIGURE_TOTP"]}' "$KC/admin/realms/sandbox/users/$ID_CUSTOMER"
 check "покупатель настроил 2FA при входе" "$(setup_otp 79990000001)" /me/
 check "в карточке — 2FA включена" "$(admin_get "$ADMIN" "/auth/admin/users/$ID_CUSTOMER" 'str(r["hasTwoFactor"])')" "200 True"
+check "в карточке — ключи доступа списком, коды восстановления есть в ответе, секретов нет (16.4)" \
+  "$(admin_get "$ADMIN" "/auth/admin/users/$ID_CUSTOMER" 'str(isinstance(r["passkeys"], list) and "recoveryCodes" in r and "secret" not in json.dumps(r).lower())')" "200 True"
 check "вход теперь спрашивает код" "$(: > "$WORK/otp-login"; login "$WORK/otp-login" /me/ 79990000001)" "keycloak: осталась форма"
 check "админ отключил 2FA" "$(post_admin "$ADMIN" DELETE "/auth/admin/users/$ID_CUSTOMER/two-factor")" "200 False"
 check "вход снова без кода" "$(: > "$WORK/otp-login"; login "$WORK/otp-login" /me/ 79990000001)" /me/

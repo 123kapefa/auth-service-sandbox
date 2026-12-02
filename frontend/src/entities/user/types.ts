@@ -30,6 +30,23 @@ export interface UserDetail extends UserListItem {
   consent: UserConsent | null;
   /** Человек запросил удаление аккаунта: когда он будет удалён; null — не запрашивал. */
   deletionScheduledAt: string | null;
+  /** Ключи доступа человека: только подписи и даты (без Id, публичных ключей и секретов). */
+  passkeys?: UserPasskey[] | null;
+  /** Набор кодов восстановления; null — набора нет. */
+  recoveryCodes?: UserRecoveryCodes | null;
+}
+
+/** Ключ доступа в карточке: подпись, которую дал человек, и когда добавлен. */
+export interface UserPasskey {
+  label: string | null;
+  createdAt: string;
+}
+
+/** Набор кодов восстановления: когда создан и сколько неиспользованных осталось (самих кодов у сервиса нет). */
+export interface UserRecoveryCodes {
+  createdAt: string;
+  remaining: number | null;
+  total: number | null;
 }
 
 /** Согласие пользователя: версия, когда и каким способом входа. */

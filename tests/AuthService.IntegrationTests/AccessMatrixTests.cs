@@ -8,22 +8,26 @@ using Xunit;
 
 namespace AuthService.IntegrationTests;
 
-/// <summary>Критерий этапа 2: по каждому пользователю — какие эндпоинты дают 200, а какие 403 (без токена — 401).</summary>
+/// <summary>Матрица прав (бывшая check-api.sh): по каждому пользователю и режиму — куда пускают, а где 403 (без токена — 401).</summary>
 public sealed class AccessMatrixTests(AuthServiceWebFactory factory) : IClassFixture<AuthServiceWebFactory>
 {
-    private static readonly string[] _routes =
+    private const string UNKNOWN_USER = "00000000-0000-0000-0000-00000000dead";
+
+    // Метод + путь. Боевые эндпоинты /me и админки, плюс тестовые маршруты для политик «роль + режим» и права profile.view
+    // (боевых эндпоинтов, которые держались бы только на них, у сервиса нет).
+    private static readonly (HttpMethod Method, string Path)[] _routes =
     [
-        "/me/",
-        "/demo/admin-only/",
-        "/demo/manager-or-admin/",
-        "/demo/profile/",
-        "/demo/users/",
-        "/demo/users/block/",
-        "/demo/users/roles/",
-        "/demo/audit/",
+        (HttpMethod.Get, "/me/"),
+        (HttpMethod.Get, AccessProbeEndpoints.ADMIN_ONLY),
+        (HttpMethod.Get, AccessProbeEndpoints.MANAGER_OR_ADMIN),
+        (HttpMethod.Get, AccessProbeEndpoints.PROFILE),
+        (HttpMethod.Get, "/auth/admin/users"),
+        (HttpMethod.Put, $"/auth/admin/users/{UNKNOWN_USER}/restriction"),
+        (HttpMethod.Put, $"/auth/admin/users/{UNKNOWN_USER}/role"),
+        (HttpMethod.Get, "/auth/admin/audit"),
     ];
 
-    private static readonly string[] _customerRoutes = ["/me/", "/demo/profile/"];
+    private static readonly string[] _customerRoutes = ["/me/", AccessProbeEndpoints.PROFILE];
 
     private static readonly JsonSerializerOptions _json = new(JsonSerializerDefaults.Web);
 
@@ -32,10 +36,13 @@ public sealed class AccessMatrixTests(AuthServiceWebFactory factory) : IClassFix
         { TestUser.Customer, _customerRoutes },
         { TestUser.AdminInCustomerMode, _customerRoutes },
         { TestUser.ManagerInCustomerMode, _customerRoutes },
-        { TestUser.AdminInAdminMode, _routes },
+        { TestUser.AdminInAdminMode, [.. _routes.Select(route => route.Path)] },
         {
             TestUser.ManagerInManagerMode,
-            ["/me/", "/demo/manager-or-admin/", "/demo/profile/", "/demo/users/", "/demo/users/block/"]
+            [
+                "/me/", AccessProbeEndpoints.MANAGER_OR_ADMIN, AccessProbeEndpoints.PROFILE, "/auth/admin/users",
+                $"/auth/admin/users/{UNKNOWN_USER}/restriction",
+            ]
         },
     };
 
@@ -45,12 +52,26 @@ public sealed class AccessMatrixTests(AuthServiceWebFactory factory) : IClassFix
     {
         using HttpClient client = factory.CreateClientFor(user);
 
-        foreach (string route in _routes)
+        foreach ((HttpMethod method, string path) in _routes)
         {
-            HttpStatusCode expected = allowed.Contains(route) ? HttpStatusCode.OK : HttpStatusCode.Forbidden;
-            HttpResponseMessage response = await client.GetAsync(new Uri(route, UriKind.Relative));
-            Assert.True(expected == response.StatusCode, $"{user}: {route} → {(int)response.StatusCode}, ожидали {(int)expected}");
+            using HttpResponseMessage response = await SendAsync(client, method, path);
+            int code = (int)response.StatusCode;
+            // Допущенный пользователь доходит до обработчика: ответ любой, кроме 401/403 (на чужой id — 404, на пустое тело — 400).
+            bool ok = allowed.Contains(path) ? code is not (401 or 403) : code == 403;
+            Assert.True(ok, $"{user}: {method} {path} → {code}, разрешено: {allowed.Contains(path)}");
         }
+    }
+
+    private static Task<HttpResponseMessage> SendAsync(HttpClient client, HttpMethod method, string path)
+    {
+        var request = new HttpRequestMessage(method, new Uri(path, UriKind.Relative));
+        if (method == HttpMethod.Put)
+        {
+            request.Content = JsonContent.Create(new { });
+            request.Headers.Add("X-Requested-With", "XMLHttpRequest");
+        }
+
+        return client.SendAsync(request);
     }
 
     [Fact]
@@ -58,10 +79,10 @@ public sealed class AccessMatrixTests(AuthServiceWebFactory factory) : IClassFix
     {
         using HttpClient client = factory.CreateClientFor(null);
 
-        foreach (string route in _routes)
+        foreach ((HttpMethod method, string path) in _routes)
         {
-            HttpResponseMessage response = await client.GetAsync(new Uri(route, UriKind.Relative));
-            Assert.True(response.StatusCode == HttpStatusCode.Unauthorized, $"{route} → {(int)response.StatusCode}");
+            using HttpResponseMessage response = await SendAsync(client, method, path);
+            Assert.True(response.StatusCode == HttpStatusCode.Unauthorized, $"{method} {path} → {(int)response.StatusCode}");
         }
     }
 
@@ -72,7 +93,7 @@ public sealed class AccessMatrixTests(AuthServiceWebFactory factory) : IClassFix
         using HttpClient client = factory.CreateClientFor(null);
         client.DefaultRequestHeaders.Authorization = new("Bearer", foreign.CreateToken(TestUser.AdminInAdminMode));
 
-        HttpResponseMessage response = await client.GetAsync(new Uri("/demo/admin-only/", UriKind.Relative));
+        HttpResponseMessage response = await client.GetAsync(new Uri(AccessProbeEndpoints.ADMIN_ONLY, UriKind.Relative));
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
@@ -83,7 +104,7 @@ public sealed class AccessMatrixTests(AuthServiceWebFactory factory) : IClassFix
         using HttpClient client = factory.CreateClientFor(null);
         client.DefaultRequestHeaders.Add("Cookie", $"{AuthCookies.ACCESS_TOKEN}={factory.CreateToken(TestUser.AdminInAdminMode)}");
 
-        HttpResponseMessage response = await client.GetAsync(new Uri("/demo/admin-only/", UriKind.Relative));
+        HttpResponseMessage response = await client.GetAsync(new Uri(AccessProbeEndpoints.ADMIN_ONLY, UriKind.Relative));
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }

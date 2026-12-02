@@ -311,6 +311,15 @@ public sealed class FakeIdentityAdmin : IIdentityAdmin
             ? [new UserCredential("password-" + userId, Credentials.PASSWORD, null, DateTimeOffset.UnixEpoch)]
             : [];
         credentials.AddRange(_credentials.TryGetValue(userId, out List<UserCredential>? added) ? added : []);
+        // EnableTwoFactor — как в Keycloak: приложение-аутентификатор и коды восстановления, если их не добавили руками.
+        if (_twoFactor.ContainsKey(userId))
+        {
+            foreach (string type in Credentials.TwoFactor.Where(type => !credentials.Exists(credential => credential.Type == type)))
+            {
+                credentials.Add(new UserCredential(type + "-" + userId, type, null, DateTimeOffset.UnixEpoch));
+            }
+        }
+
         return Task.FromResult(Result.Success<IReadOnlyList<UserCredential>, Error>(credentials));
     }
 

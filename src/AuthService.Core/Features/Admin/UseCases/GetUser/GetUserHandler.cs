@@ -39,7 +39,7 @@ public sealed class GetUserHandler(
             return AdminErrors.StaffNotAllowed();
         }
 
-        Result<IReadOnlyList<string>, Error> credentials = await identityAdmin.GetCredentialTypesAsync(userId, cancellationToken);
+        Result<IReadOnlyList<UserCredential>, Error> credentials = await identityAdmin.GetCredentialsAsync(userId, cancellationToken);
         if (credentials.IsFailure)
         {
             return credentials.Error;
@@ -52,6 +52,7 @@ public sealed class GetUserHandler(
             return lastLogin.Error;
         }
 
+        HashSet<string> types = [.. credentials.Value.Select(credential => credential.Type)];
         UserConsentResponse? consent = await ConsentAsync(user.Value, cancellationToken);
         AccountDeletionRequest? deletion = await deletions.FindPendingAsync(userId, cancellationToken);
 
@@ -67,11 +68,29 @@ public sealed class GetUserHandler(
             !user.Value.Enabled,
             user.Value.RestrictionReason,
             user.Value.RestrictedAt,
-            credentials.Value.Contains(Credentials.PASSWORD, StringComparer.Ordinal),
+            types.Contains(Credentials.PASSWORD),
             lastLogin.Value.Count > 0 ? lastLogin.Value[0].Time : null,
-            credentials.Value.Intersect(Credentials.TwoFactor, StringComparer.Ordinal).Any(),
+            types.Overlaps(Credentials.TwoFactor),
             consent,
-            deletion?.ScheduledAt);
+            deletion?.ScheduledAt,
+            Passkeys(credentials.Value),
+            RecoveryCodes(credentials.Value));
+    }
+
+    // Только подписи и даты: Id, публичные ключи и секреты в карточку не попадают.
+    private static List<UserPasskeyResponse> Passkeys(IReadOnlyList<UserCredential> credentials) =>
+        [.. credentials
+            .Where(credential => string.Equals(credential.Type, Credentials.PASSKEY, StringComparison.Ordinal))
+            .OrderBy(credential => credential.CreatedAt)
+            .Select(credential => new UserPasskeyResponse(credential.Label, credential.CreatedAt))];
+
+    // Набор у Keycloak один (новый заменяет старый); на всякий случай — самый новый.
+    private static UserRecoveryCodesResponse? RecoveryCodes(IReadOnlyList<UserCredential> credentials)
+    {
+        UserCredential? codes = credentials
+            .Where(credential => string.Equals(credential.Type, Credentials.RECOVERY_CODES, StringComparison.Ordinal))
+            .MaxBy(credential => credential.CreatedAt);
+        return codes is null ? null : new UserRecoveryCodesResponse(codes.CreatedAt, codes.Remaining, codes.Total);
     }
 
     // Согласие из атрибутов пользователя; «не актуально» — версия не та, что сейчас у проекта (при включённом согласии).

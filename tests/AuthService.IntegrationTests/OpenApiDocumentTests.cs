@@ -98,7 +98,7 @@ public sealed class OpenApiDocumentTests(AuthServiceWebFactory factory) : IClass
         {
             Assert.DoesNotContain("/health", path.Name, StringComparison.Ordinal);
             Assert.DoesNotContain("metrics", path.Name, StringComparison.OrdinalIgnoreCase);
-            Assert.DoesNotContain("/demo", path.Name, StringComparison.Ordinal);
+            Assert.DoesNotContain("/test-access", path.Name, StringComparison.Ordinal);
             Assert.DoesNotContain("openapi", path.Name, StringComparison.Ordinal);
             Assert.True(
                 path.Name.StartsWith("/auth/", StringComparison.Ordinal) || path.Name.StartsWith("/me", StringComparison.Ordinal)
