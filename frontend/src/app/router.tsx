@@ -10,6 +10,7 @@ import { ConsentSettingsPage } from "@/pages/consent-settings";
 import { JournalPage } from "@/pages/journal";
 import { NotFoundPage } from "@/pages/not-found";
 import { OverviewPage } from "@/pages/overview";
+import { RetentionPage } from "@/pages/retention";
 import { ServicesPage } from "@/pages/services";
 import { SignInSettingsPage } from "@/pages/sign-in-settings";
 import { SubscriptionsPage } from "@/pages/subscriptions";
@@ -33,6 +34,7 @@ export const router = createBrowserRouter(
         { path: "branding", element: <BrandingPage /> },
         { path: "sign-in", element: <SignInSettingsPage /> },
         { path: "consent", element: <ConsentSettingsPage /> },
+        { path: "retention", element: <RetentionPage /> },
         {
           path: "apps/:clientId",
           element: <AppSection />,

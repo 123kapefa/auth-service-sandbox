@@ -321,6 +321,13 @@ internal sealed partial class KeycloakAdminClient(
             ]);
     }
 
+    public async Task<Result<LoginEventsSettings, Error>> GetLoginEventsSettingsAsync(CancellationToken cancellationToken)
+    {
+        // events/config читается с ролью view-events — она у служебной учётки уже есть (события входа читаются тем же правом).
+        Result<EventsConfigRepresentation, Error> config = await GetJsonAsync<EventsConfigRepresentation>("events/config", cancellationToken);
+        return config.IsFailure ? config.Error : new LoginEventsSettings(config.Value.EventsEnabled, config.Value.EventsExpiration);
+    }
+
     public async Task<Result<IReadOnlyList<AdminEvent>, Error>> GetAdminEventsAsync(
         IReadOnlyCollection<string> resourceTypes,
         IReadOnlyCollection<string> operationTypes,
@@ -898,6 +905,10 @@ internal sealed partial class KeycloakAdminClient(
         [property: JsonPropertyName("start")] long Start,
         [property: JsonPropertyName("lastAccess")] long LastAccess,
         [property: JsonPropertyName("clients")] Dictionary<string, string>? Clients);
+
+    private sealed record EventsConfigRepresentation(
+        [property: JsonPropertyName("eventsEnabled")] bool EventsEnabled,
+        [property: JsonPropertyName("eventsExpiration")] long? EventsExpiration);
 
     private sealed record EventRepresentation(
         [property: JsonPropertyName("time")] long Time,

@@ -135,4 +135,19 @@ internal sealed class EfInvitationStore(AuthDbContext db) : IInvitationStore
     private static bool IsUniqueViolation(Exception exception) =>
         exception is PostgresException { SqlState: UNIQUE_VIOLATION }
         || exception is DbUpdateException { InnerException: PostgresException { SqlState: UNIQUE_VIOLATION } };
+    public async Task<int> PurgeFinishedAsync(DateTimeOffset before, int batchSize, CancellationToken cancellationToken)
+    {
+        // Конечный статус и момент перехода в него: принято — AcceptedAt, отозвано — RevokedAt, просрочено — срок ссылки (статус Expired пишется, когда
+        // ссылку открыли после срока; ожидающая и не открытая после срока — тоже просрочена). Ожидающие с неистёкшим сроком сюда не попадают.
+        List<Guid> ids = await db.Invitations
+            .Where(invitation =>
+                (invitation.Status == InvitationStatus.Accepted && (invitation.AcceptedAt ?? invitation.CreatedAt) < before)
+                || (invitation.Status == InvitationStatus.Revoked && (invitation.RevokedAt ?? invitation.CreatedAt) < before)
+                || ((invitation.Status == InvitationStatus.Pending || invitation.Status == InvitationStatus.Expired) && invitation.ExpiresAt < before))
+            .OrderBy(invitation => invitation.CreatedAt)
+            .Select(invitation => invitation.Id)
+            .Take(batchSize)
+            .ToListAsync(cancellationToken);
+        return ids.Count == 0 ? 0 : await db.Invitations.Where(invitation => ids.Contains(invitation.Id)).ExecuteDeleteAsync(cancellationToken);
+    }
 }

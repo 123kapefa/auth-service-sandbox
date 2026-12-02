@@ -22,6 +22,7 @@ using AuthService.Core.Features.Auth.Cookies;
 using AuthService.Core.Features.Events;
 using AuthService.Core.Features.Invitations;
 using AuthService.Core.Features.Outbox;
+using AuthService.Core.Features.Retention;
 using AuthService.Core.Features.Auth.UseCases.BackchannelLogout;
 using AuthService.Core.Features.Auth.ReturnUrls;
 using AuthService.Core.Features.Auth.UseCases.Callback;
@@ -37,6 +38,7 @@ using Framework.Endpoints;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
 
 namespace AuthService.Core;
 
@@ -116,6 +118,13 @@ public static class Registration
         services.AddScoped<AccountDeletionHandler>();
         services.AddScoped<AccountDeletionProcessor>();
         services.AddHostedService<AccountDeletionWorker>();
+        // Сроки хранения и фоновая очистка (15.4): значения проверяются при старте (отрицательный срок — сервис не запускается).
+        services.AddOptions<RetentionOptions>().Bind(configuration.GetSection(RetentionOptions.SECTION_NAME)).ValidateOnStart();
+        services.AddSingleton<IValidateOptions<RetentionOptions>, RetentionOptionsValidator>();
+        services.AddSingleton<RetentionState>();
+        services.AddScoped<RetentionCleaner>();
+        services.AddScoped<RetentionPolicyHandler>();
+        services.AddHostedService<RetentionWorker>();
 
         return services;
     }

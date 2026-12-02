@@ -146,6 +146,15 @@ public sealed class KeycloakAdminClientTests : IDisposable
         Assert.Equal("79990000001", events[1].Username);
     }
 
+    [Fact]
+    public async Task LoginEventsSettings_ReadFromEventsConfig_WithViewEventsRoleEndpoint()
+    {
+        LoginEventsSettings settings = (await CreateClient().GetLoginEventsSettingsAsync(default)).Value;
+
+        Assert.Equal($"{ADMIN}/events/config", _keycloak.AdminRequests.Single().Url);
+        Assert.Equal(new LoginEventsSettings(true, 2592000), settings);
+    }
+
     public void Dispose() => _keycloak.Dispose();
 
     private IIdentityAdmin CreateClient()
@@ -254,6 +263,11 @@ public sealed class KeycloakAdminClientTests : IDisposable
                 {
                     // Ни одна роль не выдана; закрыть доступ можно у каждого клиента (есть роль access-denied).
                     return Json(HttpStatusCode.OK, url.EndsWith("/available", StringComparison.Ordinal) ? """[{ "id": "r1", "name": "access-denied" }]""" : "[]");
+                }
+
+                if (url.EndsWith("/events/config", StringComparison.Ordinal))
+                {
+                    return Json(HttpStatusCode.OK, """{ "eventsEnabled": true, "eventsExpiration": 2592000, "enabledEventTypes": ["LOGIN"], "adminEventsEnabled": true }""");
                 }
 
                 if (url.Contains("/events?", StringComparison.Ordinal))

@@ -76,6 +76,13 @@ public interface IIdentityAdmin
         CancellationToken cancellationToken);
 
     /// <summary>
+    /// Настройки событий входа realm (Keycloak хранит их сам: включены ли и сколько секунд хранятся, eventsExpiration). Сервис их только читает
+    /// (страница «Хранение данных», 15.4): нужна роль view-events. Нет в источнике — недоступно.
+    /// </summary>
+    Task<Result<LoginEventsSettings, Error>> GetLoginEventsSettingsAsync(CancellationToken cancellationToken) =>
+        Task.FromResult(Result.Failure<LoginEventsSettings, Error>(IdentityProviderErrors.Unavailable()));
+
+    /// <summary>
     /// События администрирования Keycloak (admin-events, включены в realm): новые сверху. По ним сервис узнаёт, что пользователя создали или удалили не через него
     /// (консоль Keycloak). Нет в источнике — пусто.
     /// </summary>
@@ -245,6 +252,11 @@ public sealed record LoginEvent(
     string? Username,
     string? SessionId = null,
     IReadOnlyDictionary<string, string>? Details = null);
+
+/// <summary>Настройки хранения событий входа в realm Keycloak.</summary>
+/// <param name="Enabled">Журнал событий входа включён.</param>
+/// <param name="ExpirationSeconds">Через сколько секунд Keycloak удаляет события; null или 0 — не удаляет.</param>
+public sealed record LoginEventsSettings(bool Enabled, long? ExpirationSeconds);
 
 /// <summary>Событие администрирования Keycloak (журнал admin-events): кто-то создал, изменил или удалил объект realm.</summary>
 /// <param name="Time">Когда.</param>

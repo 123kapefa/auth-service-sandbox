@@ -51,6 +51,11 @@ public static class AuthMetrics
         description: "Удаление аккаунта по запросу человека (15.3): requested — запрошено; cancelled — отменено до срока; completed — аккаунт удалён; "
             + "blocked — удаление остановлено, человек последний админ приложения; error — не вышло (Keycloak или база), повторим на следующем круге.");
 
+    private static readonly Counter<long> _retentionDeleted = _meter.CreateCounter<long>(
+        "retention_deleted",
+        description: "Удалено по сроку хранения (15.4): kind — audit (журнал действий), login_devices (устройства входа), invitations (приглашения в конечных статусах), "
+            + "account_deletions (запросы на удаление аккаунта в конечных статусах). Только счёт строк, без персональных данных.");
+
     private static readonly Counter<long> _catalogCache = _meter.CreateCounter<long>(
         "catalog_cache",
         description: "Кэш каталога приложений (13.7): hit — взято из кэша; miss — прочитано из Keycloak; skipped — прочитано, но не запомнено (каталог менялся во время чтения); "
@@ -160,6 +165,11 @@ public static class AuthMetrics
             _accountDeletions.Add(0, Result(result));
         }
 
+        foreach (string kind in new[] { "audit", "login_devices", "invitations", "account_deletions" })
+        {
+            _retentionDeleted.Add(0, new KeyValuePair<string, object?>("kind", kind));
+        }
+
         foreach (string result in new[] { "hit", "miss", "skipped", "invalidated" })
         {
             _catalogCache.Add(0, Result(result));
@@ -173,6 +183,8 @@ public static class AuthMetrics
             }
         }
     }
+
+    public static void RetentionDeleted(string kind, int count) => _retentionDeleted.Add(count, new KeyValuePair<string, object?>("kind", kind));
 
     public static void DataExported(bool success) => _dataExports.Add(1, Result(success ? "ok" : "error"));
 

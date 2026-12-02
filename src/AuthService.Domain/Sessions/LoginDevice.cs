@@ -10,9 +10,6 @@ public sealed class LoginDevice
     public const int MAX_SESSION_ID_LENGTH = 100;
     public const int MAX_USER_AGENT_LENGTH = 512;
 
-    /// <summary>Сколько хранить: как события входа в realm (eventsExpiration) — дольше история не показывается.</summary>
-    public static TimeSpan Retention { get; } = TimeSpan.FromDays(30);
-
     private LoginDevice()
     {
     }

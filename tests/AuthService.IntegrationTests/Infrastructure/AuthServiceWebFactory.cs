@@ -201,6 +201,9 @@ public sealed class AuthServiceWebFactory : WebApplicationFactory<Program>
         builder.UseSetting("Events:KeycloakPollSeconds", "0");
         // Фоновое удаление аккаунтов в обычных тестах выключено (база недоступна); его проверяют AccountDeletionTests, вызывая круг напрямую.
         builder.UseSetting("AccountDeletion:PollSeconds", "0");
+        // Фоновая очистка по срокам хранения в обычных тестах выключена (иначе она бы чистила данные посреди теста); её проверяет RetentionTests, вызывая круг напрямую.
+        builder.UseSetting("Retention:RunEveryMinutes", "0");
+        builder.UseSetting("Retention:RunEverySeconds", "0");
         builder.ConfigureLogging(logging => logging.AddProvider(Logs));
         builder.ConfigureTestServices(services =>
         {

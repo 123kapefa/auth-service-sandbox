@@ -70,4 +70,10 @@ public interface IAccountDeletionStore
     /// Блокировку держит соединение этого хранилища; освободить — <see cref="IAsyncDisposable.DisposeAsync"/>.
     /// </summary>
     Task<IAsyncDisposable?> TryLockAdminDeletionAsync(CancellationToken cancellationToken);
+    /// <summary>
+    /// Срок хранения (15.4): удалить не больше <paramref name="batchSize"/> запросов в конечных статусах: завершённые и отменённые — завершённые до
+    /// <paramref name="finishedBefore"/>, остановленные (человек последний админ) — до <paramref name="blockedBefore"/>. Ожидающие не трогаются.
+    /// Возвращает, сколько удалено.
+    /// </summary>
+    Task<int> PurgeFinishedAsync(DateTimeOffset finishedBefore, DateTimeOffset blockedBefore, int batchSize, CancellationToken cancellationToken);
 }

@@ -44,7 +44,7 @@ internal static class ApiDescriptions
         (path => path.StartsWith("/me", StringComparison.Ordinal) || path.StartsWith("/security/", StringComparison.Ordinal), "Профиль и безопасность"),
         (path => path.StartsWith("/auth/admin/sign-in/", StringComparison.Ordinal) || path.StartsWith("/auth/admin/codes/", StringComparison.Ordinal), "Способы входа проекта"),
         (path => path.Contains("/branding", StringComparison.Ordinal), "Оформление"),
-        (path => path.Contains("/audit", StringComparison.Ordinal) || path.StartsWith("/auth/admin/login-events", StringComparison.Ordinal), "Журнал"),
+        (path => path.Contains("/audit", StringComparison.Ordinal) || path.StartsWith("/auth/admin/login-events", StringComparison.Ordinal) || path.StartsWith("/auth/admin/retention", StringComparison.Ordinal), "Журнал"),
         (path => path.Contains("/roles", StringComparison.Ordinal) || path.Contains("/permissions", StringComparison.Ordinal), "Роли и права"),
         (path => path.StartsWith("/auth/admin/", StringComparison.Ordinal), "Пользователи"),
         (path => path.StartsWith("/auth/", StringComparison.Ordinal), "Вход и сессия"),
@@ -138,6 +138,7 @@ internal static class ApiDescriptions
         ["GET /auth/admin/audit"] = "Журнал действий администраторов",
         ["GET /auth/admin/apps/{clientId}/audit"] = "Журнал действий по приложению",
         ["GET /auth/admin/login-events"] = "События входа",
+        ["GET /auth/admin/retention"] = "Хранение данных: сроки по видам данных и результат очистки (только чтение)",
     };
 
     private static readonly Dictionary<string, string> _statusTexts = new(StringComparer.Ordinal)

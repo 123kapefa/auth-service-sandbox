@@ -3303,6 +3303,104 @@
         ]
       }
     },
+    "/auth/admin/retention": {
+      "get": {
+        "tags": [
+          "Журнал"
+        ],
+        "summary": "Хранение данных: сроки по видам данных и результат очистки (только чтение)",
+        "responses": {
+          "200": {
+            "description": "Успех: данные в result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeOfRetentionPolicyResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Запрос не разобран или данные не прошли проверку.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Нужен вход: токен не передан или не принят.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Недостаточно прав (причина — в коде ошибки).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Объект или адрес не найден.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Конфликт с текущим состоянием.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Слишком много запросов: повторите через время из заголовка Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Внутренняя ошибка сервера: назовите поддержке traceId.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": [ ]
+          },
+          {
+            "cookie": [ ]
+          }
+        ]
+      }
+    },
     "/auth/admin/services": {
       "get": {
         "tags": [
@@ -11137,6 +11235,32 @@
           }
         }
       },
+      "EnvelopeOfRetentionPolicyResponse": {
+        "required": [
+          "result",
+          "error"
+        ],
+        "type": "object",
+        "properties": {
+          "result": {
+            "$ref": "#/components/schemas/RetentionPolicyResponse"
+          },
+          "error": {
+            "$ref": "#/components/schemas/Error"
+          },
+          "isError": {
+            "type": "boolean"
+          },
+          "timeGenerated": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "traceId": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
       "EnvelopeOfSecurityResponse": {
         "required": [
           "result",
@@ -12010,6 +12134,76 @@
         "properties": {
           "confirmed": {
             "type": "boolean",
+            "nullable": true
+          }
+        }
+      },
+      "RetentionPolicyResponse": {
+        "required": [
+          "cleanupEnabled",
+          "runEverySeconds",
+          "rules"
+        ],
+        "type": "object",
+        "properties": {
+          "cleanupEnabled": {
+            "type": "boolean"
+          },
+          "runEverySeconds": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "format": "int32"
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RetentionRuleResponse"
+            }
+          }
+        }
+      },
+      "RetentionRuleResponse": {
+        "required": [
+          "kind",
+          "title",
+          "days",
+          "source",
+          "description",
+          "lastRunAt",
+          "lastDeleted",
+          "totalDeleted"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "days": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "format": "int32",
+            "nullable": true
+          },
+          "source": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "lastRunAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "lastDeleted": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "format": "int32",
+            "nullable": true
+          },
+          "totalDeleted": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "format": "int64",
             "nullable": true
           }
         }

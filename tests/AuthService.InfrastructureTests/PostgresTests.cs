@@ -263,14 +263,17 @@ public sealed class LoginDeviceStoreTests(InfrastructureFixture fixture) : Postg
     }
 
     [Fact]
-    public async Task Record_RemovesExpired()
+    public async Task Record_DoesNotRemoveOld_PurgeDoes()
     {
-        await RecordAsync(LoginDevice.Record("old", s_user, "Firefox", Now - LoginDevice.Retention - TimeSpan.FromMinutes(1)));
+        // Запись устройства больше не чистит старое сама: срок хранения (15.4) — у фоновой очистки.
+        await RecordAsync(LoginDevice.Record("old", s_user, "Firefox", Now.AddDays(-400)));
         await RecordAsync(LoginDevice.Record("new", s_user, "Chrome", Now));
+        Assert.Equal(["new", "old"], (await UserAgentsAsync(s_user, "old", "new")).Keys.Order());
 
-        IReadOnlyDictionary<string, string?> agents = await UserAgentsAsync(s_user, "old", "new");
+        int removed = await InScopeAsync<ILoginDeviceStore, int>(store => store.PurgeAsync(Now.AddDays(-180), 1000, CancellationToken.None));
 
-        Assert.Equal(["new"], agents.Keys);
+        Assert.Equal(1, removed);
+        Assert.Equal(["new"], (await UserAgentsAsync(s_user, "old", "new")).Keys);
     }
 
     private Task RecordAsync(LoginDevice device) =>

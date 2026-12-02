@@ -64,6 +64,26 @@ public sealed class InMemoryAuditLog : IAuditLog
         return Task.CompletedTask;
     }
 
+    public Task<int> PurgeAsync(DateTimeOffset before, int batchSize, CancellationToken cancellationToken)
+    {
+        if (Broken)
+        {
+            throw new InvalidOperationException("Журнал недоступен.");
+        }
+
+        // Очередь только дополняется: пересобираем без самых старых (не больше batchSize), порядок записей сохраняем.
+        AuditEntry[] expired = [.. _entries.Where(entry => entry.OccurredAt < before).OrderBy(entry => entry.OccurredAt).Take(batchSize)];
+        HashSet<Guid> ids = [.. expired.Select(entry => entry.Id)];
+        AuditEntry[] kept = [.. _entries.Where(entry => !ids.Contains(entry.Id))];
+        _entries.Clear();
+        foreach (AuditEntry entry in kept)
+        {
+            _entries.Enqueue(entry);
+        }
+
+        return Task.FromResult(expired.Length);
+    }
+
     private static void Set(AuditEntry entry, string property, object? value) =>
         typeof(AuditEntry).GetProperty(property)!.GetSetMethod(nonPublic: true)!.Invoke(entry, [value]);
 

@@ -21,6 +21,11 @@ public interface IAuditLog
     /// телефон или почта (смена номера, сброс пароля), заменяются пустыми. Единственное место, где запись журнала меняется после добавления.
     /// </summary>
     Task EraseUserAsync(Guid userId, IReadOnlyCollection<Guid> relatedObjectIds, CancellationToken cancellationToken);
+    /// <summary>
+    /// Срок хранения (15.4): удалить не больше <paramref name="batchSize"/> записей старше <paramref name="before"/>; возвращает, сколько удалено.
+    /// Это не действие сотрудника и записи журнала не порождает (иначе очистка кормила бы сама себя). Вызывать, пока возвращается <paramref name="batchSize"/>.
+    /// </summary>
+    Task<int> PurgeAsync(DateTimeOffset before, int batchSize, CancellationToken cancellationToken);
 }
 
 /// <summary>Фильтр журнала: все поля необязательны; page — с 1; App — только записи этого приложения.</summary>

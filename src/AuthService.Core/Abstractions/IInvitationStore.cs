@@ -45,4 +45,10 @@ public interface IInvitationStore
     /// а у приглашений, которые создал он, стереть имя пригласившего. Возвращает id удалённых приглашений — по ним обезличивается журнал.
     /// </summary>
     Task<IReadOnlyList<Guid>> EraseForPersonAsync(Guid userId, IReadOnlyCollection<string> addresses, CancellationToken cancellationToken);
+    /// <summary>
+    /// Срок хранения (15.4): удалить не больше <paramref name="batchSize"/> приглашений, перешедших в конечный статус до <paramref name="before"/>: принятые
+    /// (по времени принятия), отозванные (по времени отзыва), просроченные (по сроку действия ссылки). Ожидающие, срок которых не вышел, не трогаются.
+    /// Возвращает, сколько удалено.
+    /// </summary>
+    Task<int> PurgeFinishedAsync(DateTimeOffset before, int batchSize, CancellationToken cancellationToken);
 }

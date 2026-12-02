@@ -207,4 +207,18 @@ internal sealed class EfAccountDeletionStore(AuthDbContext db) : IAccountDeletio
             }
         }
     }
+    public async Task<int> PurgeFinishedAsync(DateTimeOffset finishedBefore, DateTimeOffset blockedBefore, int batchSize, CancellationToken cancellationToken)
+    {
+        // Ожидающие (Pending) не трогаются никогда. У завершённых и отменённых FinishedAt проставлен всегда; на всякий случай, если его нет, берём время запроса.
+        List<Guid> ids = await db.AccountDeletionRequests
+            .Where(request =>
+                ((request.Status == AccountDeletionStatus.Completed || request.Status == AccountDeletionStatus.Cancelled)
+                    && (request.FinishedAt ?? request.RequestedAt) < finishedBefore)
+                || (request.Status == AccountDeletionStatus.Blocked && (request.FinishedAt ?? request.RequestedAt) < blockedBefore))
+            .OrderBy(request => request.RequestedAt)
+            .Select(request => request.Id)
+            .Take(batchSize)
+            .ToListAsync(cancellationToken);
+        return ids.Count == 0 ? 0 : await db.AccountDeletionRequests.Where(request => ids.Contains(request.Id)).ExecuteDeleteAsync(cancellationToken);
+    }
 }

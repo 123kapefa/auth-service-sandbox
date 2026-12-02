@@ -41,6 +41,42 @@ public sealed class InMemoryInvitationStore : IInvitationStore
         }
     }
 
+    /// <summary>Состарить приглашение: все его даты (создание, срок, принятие, отзыв) сдвигаются в прошлое — тесту нужен «статус был давно» без ожидания.</summary>
+    public void Age(Guid id, TimeSpan by)
+    {
+        lock (_lock)
+        {
+            Invitation item = _items.Single(candidate => candidate.Id == id);
+            Set(item, nameof(Invitation.CreatedAt), item.CreatedAt - by);
+            Set(item, nameof(Invitation.ExpiresAt), item.ExpiresAt - by);
+            Set(item, nameof(Invitation.AcceptedAt), item.AcceptedAt - by);
+            Set(item, nameof(Invitation.RevokedAt), item.RevokedAt - by);
+        }
+    }
+
+    public Task<int> PurgeFinishedAsync(DateTimeOffset before, int batchSize, CancellationToken cancellationToken)
+    {
+        lock (_lock)
+        {
+            Invitation[] expired =
+            [
+                .. _items
+                    .Where(item =>
+                        (item.Status == InvitationStatus.Accepted && (item.AcceptedAt ?? item.CreatedAt) < before)
+                        || (item.Status == InvitationStatus.Revoked && (item.RevokedAt ?? item.CreatedAt) < before)
+                        || ((item.Status == InvitationStatus.Pending || item.Status == InvitationStatus.Expired) && item.ExpiresAt < before))
+                    .OrderBy(item => item.CreatedAt)
+                    .Take(batchSize),
+            ];
+            foreach (Invitation item in expired)
+            {
+                _items.Remove(item);
+            }
+
+            return Task.FromResult(expired.Length);
+        }
+    }
+
     public Task<bool> AddAsync(Invitation invitation, CancellationToken cancellationToken)
     {
         lock (_lock)

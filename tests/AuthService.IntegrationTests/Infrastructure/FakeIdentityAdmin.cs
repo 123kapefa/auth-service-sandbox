@@ -45,6 +45,9 @@ public sealed class FakeIdentityAdmin : IIdentityAdmin
     /// <summary>Чтение журнала событий «Keycloak» падает (недоступен).</summary>
     public bool EventsUnavailable { get; set; }
 
+    /// <summary>Настройки хранения событий входа realm (как в песочнице: включено, 30 дней).</summary>
+    public LoginEventsSettings LoginEventsSettings { get; set; } = new(true, 2592000);
+
     /// <summary>У кого включена 2FA (OTP и коды восстановления).</summary>
     private readonly ConcurrentDictionary<Guid, bool> _twoFactor = new();
 
@@ -176,6 +179,7 @@ public sealed class FakeIdentityAdmin : IIdentityAdmin
         LoginEvents.Clear();
         AdminEvents.Clear();
         EventsUnavailable = false;
+        LoginEventsSettings = new LoginEventsSettings(true, 2592000);
         _sessions.Clear();
         RoleChanges.Clear();
         Searches.Clear();
@@ -518,6 +522,11 @@ public sealed class FakeIdentityAdmin : IIdentityAdmin
             ? Result.Success<IReadOnlyList<AppAccessInfo>, Error>(
                 [.. Apps.Append(MANAGER_1C).Order(StringComparer.Ordinal).Select(app => new AppAccessInfo(app, $"Приложение {app}", !account.DeniedApps.Contains(app)))])
             : IdentityProviderErrors.UserNotFound());
+
+    public Task<Result<LoginEventsSettings, Error>> GetLoginEventsSettingsAsync(CancellationToken cancellationToken) =>
+        Task.FromResult(EventsUnavailable
+            ? Result.Failure<LoginEventsSettings, Error>(IdentityProviderErrors.Unavailable())
+            : Result.Success<LoginEventsSettings, Error>(LoginEventsSettings));
 
     public Task<Result<IReadOnlyList<AdminEvent>, Error>> GetAdminEventsAsync(
         IReadOnlyCollection<string> resourceTypes,

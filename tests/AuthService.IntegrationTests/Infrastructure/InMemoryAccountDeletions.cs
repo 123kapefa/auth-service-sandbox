@@ -43,6 +43,41 @@ public sealed class InMemoryAccountDeletions : IAccountDeletionStore
         }
     }
 
+    /// <summary>Состарить запрос: даты запроса, срока и завершения сдвигаются в прошлое — тесту нужен «завершён давно» без ожидания.</summary>
+    public void Age(Guid id, TimeSpan by)
+    {
+        lock (_lock)
+        {
+            AccountDeletionRequest item = _items.Single(candidate => candidate.Id == id);
+            Set(item, nameof(AccountDeletionRequest.RequestedAt), item.RequestedAt - by);
+            Set(item, nameof(AccountDeletionRequest.ScheduledAt), item.ScheduledAt - by);
+            Set(item, nameof(AccountDeletionRequest.FinishedAt), item.FinishedAt - by);
+        }
+    }
+
+    public Task<int> PurgeFinishedAsync(DateTimeOffset finishedBefore, DateTimeOffset blockedBefore, int batchSize, CancellationToken cancellationToken)
+    {
+        lock (_lock)
+        {
+            AccountDeletionRequest[] expired =
+            [
+                .. _items
+                    .Where(item =>
+                        ((item.Status == AccountDeletionStatus.Completed || item.Status == AccountDeletionStatus.Cancelled)
+                            && (item.FinishedAt ?? item.RequestedAt) < finishedBefore)
+                        || (item.Status == AccountDeletionStatus.Blocked && (item.FinishedAt ?? item.RequestedAt) < blockedBefore))
+                    .OrderBy(item => item.RequestedAt)
+                    .Take(batchSize),
+            ];
+            foreach (AccountDeletionRequest item in expired)
+            {
+                _items.Remove(item);
+            }
+
+            return Task.FromResult(expired.Length);
+        }
+    }
+
     /// <summary>Снять паузу после сбоя (тесту нужен «следующий круг» без ожидания).</summary>
     public void ClearBackoff(Guid userId)
     {
