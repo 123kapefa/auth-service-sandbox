@@ -118,13 +118,16 @@ jobs:
       - uses: ./.github/actions/stand-up
         id: up
 
-      # check-alerts останавливает и возвращает Redis, Postgres, Keycloak и сервис (живые сбои); check-backup разрушает базы и восстанавливает — последним.
+      # check-pwned-password на время останавливает заглушку HIBP (pwned-stub) и возвращает; check-alerts останавливает и возвращает Redis, Postgres, Keycloak и сервис (живые сбои); check-backup разрушает базы и восстанавливает — последним.
       - name: check-code-login
         if: ${{ !cancelled() && steps.up.outcome == 'success' }}
         run: scripts/keycloak/check-code-login.sh 2>&1 | tee -a stand-logs/check-code-login.log
       - name: check-metrics
         if: ${{ !cancelled() && steps.up.outcome == 'success' }}
         run: scripts/keycloak/check-metrics.sh 2>&1 | tee -a stand-logs/check-metrics.log
+      - name: check-pwned-password
+        if: ${{ !cancelled() && steps.up.outcome == 'success' }}
+        run: scripts/keycloak/check-pwned-password.sh 2>&1 | tee -a stand-logs/check-pwned-password.log
       - name: check-alerts
         if: ${{ !cancelled() && steps.up.outcome == 'success' }}
         run: scripts/keycloak/check-alerts.sh 2>&1 | tee -a stand-logs/check-alerts.log

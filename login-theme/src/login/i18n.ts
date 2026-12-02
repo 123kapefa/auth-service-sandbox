@@ -65,6 +65,7 @@ const { useI18n, ofTypeI18n: _ofTypeI18n } = i18nBuilder
       platformCaptchaSend: "Прислать код",
       platformCaptchaOther: "Войти другим способом",
       doLogIn: "Войти",
+      invalidPasswordPwnedMessage: "Этот пароль найден в известных утечках — выберите другой.",
       platformOtpTitle: "Код из приложения",
       platformOtpText:
         "Откройте Яндекс Ключ или другое приложение-аутентификатор и введите 6 цифр.",
@@ -283,6 +284,7 @@ const { useI18n, ofTypeI18n: _ofTypeI18n } = i18nBuilder
       platformCaptchaSend: "Send the code",
       platformCaptchaOther: "Sign in another way",
       doLogIn: "Sign in",
+      invalidPasswordPwnedMessage: "This password appears in known data breaches - choose another one.",
       platformOtpTitle: "Code from the app",
       platformOtpText: "Open Yandex Key or another authenticator app and enter the 6 digits.",
       platformOtpConfirm: "Confirm",

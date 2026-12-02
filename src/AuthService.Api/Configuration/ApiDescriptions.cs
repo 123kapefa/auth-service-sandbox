@@ -137,6 +137,8 @@ internal static class ApiDescriptions
         ["PUT /auth/admin/consent-settings"] = "Изменить настройки согласия на обработку персональных данных (смена версии — согласие заново)",
         ["GET /auth/admin/second-factor-settings"] = "Требование второго фактора для ролей с правами управления",
         ["PUT /auth/admin/second-factor-settings"] = "Включить или выключить требование второго фактора для ролей с правами управления (при следующем входе)",
+        ["GET /auth/admin/pwned-password-settings"] = "Проверка паролей по базам утечек: включена ли",
+        ["PUT /auth/admin/pwned-password-settings"] = "Включить или выключить проверку паролей по базам утечек (наружу уходит только короткая часть хеша)",
         ["GET /auth/admin/branding"] = "Оформление проекта",
         ["PUT /auth/admin/branding"] = "Изменить оформление проекта",
         ["GET /auth/admin/apps/{clientId}/branding"] = "Оформление приложения",

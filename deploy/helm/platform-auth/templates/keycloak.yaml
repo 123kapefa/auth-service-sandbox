@@ -129,6 +129,9 @@ spec:
               value: {{ .Values.keycloak.captchaOnOutage | quote }}
             # Телефония (адрес провайдера с ключом). Нет — коды по номеру не отправляются, в лог не пишутся.
             {{- include "auth.secretEnv" (dict "root" . "name" "KC_SPI_AUTHENTICATOR__PLATFORM_CODE_LOGIN__PHONE_PROVIDER_URL" "key" "AUTH_PHONE_PROVIDER_URL" "optional" true) | nindent 12 }}
+            # Проверка паролей по базам утечек (HIBP): адрес сервиса или off.
+            - name: KC_SPI_PASSWORD_POLICY__PLATFORM_PWNED__API_URL
+              value: {{ .Values.keycloak.pwnedApiUrl | quote }}
             {{- with .Values.keycloak.extraEnv }}
             {{- toYaml . | nindent 12 }}
             {{- end }}

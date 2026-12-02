@@ -92,6 +92,7 @@ public sealed class AuthServiceWebFactory : WebApplicationFactory<Program>
 
     /// <summary>Требование второго фактора для ролей с правами управления в памяти вместо плагина Keycloak.</summary>
     public FakeProjectAdminSecondFactor SecondFactor { get; } = new();
+    public FakeProjectPwnedPasswords PwnedPasswords { get; } = new();
 
     /// <summary>Уведомления человеку в памяти вместо плагина Keycloak.</summary>
     public FakeAccountNotices Notices { get; } = new();
@@ -253,6 +254,8 @@ public sealed class AuthServiceWebFactory : WebApplicationFactory<Program>
             services.AddSingleton<IProjectConsent>(Consent);
             services.RemoveAll<IProjectAdminSecondFactor>();
             services.AddSingleton<IProjectAdminSecondFactor>(SecondFactor);
+            services.RemoveAll<IProjectPwnedPasswords>();
+            services.AddSingleton<IProjectPwnedPasswords>(PwnedPasswords);
             services.RemoveAll<IAccountNotices>();
             services.AddSingleton<IAccountNotices>(Notices);
             // Ключи шифрования — в памяти: база в тестах недоступна.

@@ -1,8 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
+import { pwnedPasswordSettingsQueries } from "@/entities/pwned-password-settings";
 import { signInSettingsQueries } from "@/entities/sign-in-settings";
 import { AdminSecondFactorCard } from "@/features/admin-second-factor-edit";
 import { CodeSettingsEditor } from "@/features/code-settings-edit";
 import { ProjectMethodsCard } from "@/features/project-sign-in-edit";
+import { PwnedPasswordCard } from "@/features/pwned-password-edit";
 import { getErrorMessage } from "@/shared/api";
 import { ErrorState, Loading } from "@/shared/ui";
 import { UsageCard } from "./usage-card";
@@ -16,6 +18,7 @@ export function SignInSettingsPage() {
   const usage = useQuery(signInSettingsQueries.usage());
   const codes = useQuery(signInSettingsQueries.codes());
   const secondFactor = useQuery(signInSettingsQueries.secondFactor());
+  const pwned = useQuery(pwnedPasswordSettingsQueries.settings());
 
   return (
     <div className="grid gap-4">
@@ -60,6 +63,15 @@ export function SignInSettingsPage() {
           settings={codes.data}
           methods={methods.data}
         />
+      )}
+      {pwned.isPending ? (
+        <Loading />
+      ) : pwned.isError ? (
+        <ErrorState
+          message={getErrorMessage(pwned.error, "Не удалось загрузить настройку проверки паролей")}
+        />
+      ) : (
+        <PwnedPasswordCard settings={pwned.data} />
       )}
     </div>
   );

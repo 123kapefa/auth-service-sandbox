@@ -46,6 +46,8 @@ service:
 
 keycloak:
   serviceType: NodePort
+  # Пароли песочницы (Test1234! и подобные) есть в настоящих утечках: проверка паролей по утечкам (HIBP) в стенде выключена, внешних вызовов нет.
+  pwnedApiUrl: "off"
   nodePort: 30180
   trustedProxies: [10.0.0.0/8, 172.16.0.0/12]
   resources:

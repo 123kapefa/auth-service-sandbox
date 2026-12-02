@@ -196,6 +196,9 @@ services:
       # Без адреса провайдера телефонии нет. PHONE_LOG_STUB=true (по умолчанию на стенде) — звонки и SMS с кодами пишутся в
       # лог Keycloak; в бою этого флага нет.
       KC_SPI_AUTHENTICATOR__PLATFORM_CODE_LOGIN__PHONE_STUB: ${PHONE_LOG_STUB:-true}
+      # Проверка паролей по базам утечек (политика паролей platformPwned): на стенде — заглушка pwned-stub (без интернета);
+      # пароль «Passw0rd-leaked-for-tests!» в ней «утёк». off — проверка выключена (закрытая сеть).
+      KC_SPI_PASSWORD_POLICY__PLATFORM_PWNED__API_URL: ${PWNED_API_URL:-http://pwned-stub:8191}
       # Метрики Prometheus (/metrics на порту управления 9000): отправки кодов, расход, отказы.
       KC_METRICS_ENABLED: "true"
       # Сквозная трассировка (OpenTelemetry): Keycloak продолжает трассу сервиса входа (заголовок traceparent) и пишет её идентификатор
@@ -245,6 +248,19 @@ services:
       - ./infra/idp-stub:/stub:ro
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8190/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # Заглушка Have I Been Pwned (API range) — проверка паролей по базам утечек без интернета (infra/pwned-stub).
+  # Только для песочницы и CI: в бою Keycloak ходит к api.pwnedpasswords.com (deploy/).
+  pwned-stub:
+    image: python:3.13-alpine
+    command: ["python", "/stub/stub.py"]
+    volumes:
+      - ./infra/pwned-stub:/stub:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8191/health')"]
       interval: 5s
       timeout: 3s
       retries: 20
