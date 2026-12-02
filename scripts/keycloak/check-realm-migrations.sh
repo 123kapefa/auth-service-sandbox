@@ -37,7 +37,7 @@ profile_locked() {
 }
 # Кабинет Keycloak (миграция 0004): включены ли клиенты account и account-console.
 account_clients() { echo "$(kc_get "/clients?clientId=account" 'r[0]["enabled"]')/$(kc_get "/clients?clientId=account-console" 'r[0]["enabled"]')"; }
-# Всё, что дают миграции 0001 (6б), 0002 (10), 0003 (сброс пароля), 0004 (кабинет Keycloak) 0006 (согласие), 0007 (слушатель событий без логина в логе) и 0008 (право смены номера за человека, разрешение менять логин-номер и закрытый для пользователей профиль), — одной строкой.
+# Всё, что дают миграции 0001 (6б), 0002 (10), 0003 (сброс пароля), 0004 (кабинет Keycloak) 0006 (согласие), 0007 (слушатель событий без логина в логе) 0008 (право смены номера за человека, разрешение менять логин-номер и закрытый для пользователей профиль) и 0010 (проверка паролей по базам утечек), — одной строкой.
 migrated() {
   echo "почта: $(kc_get /authentication/required-actions/UPDATE_EMAIL 'r["enabled"], r["config"].get("verifyEmail")')" \
     "· возврат: $(kc_get "/clients/$BFF_ID" 'bool(r.get("baseUrl"))')" \
@@ -51,7 +51,8 @@ migrated() {
     "· профиль: $(profile_locked)" \
     "· капча: $(kc_get "" '"'"$CAPTCHA"'" in r["browserSecurityHeaders"]["contentSecurityPolicy"]')" \
     "· сброс: $(reset_flow)" \
-    "· кабинет Keycloak: $(account_clients)"
+    "· кабинет Keycloak: $(account_clients)" \
+    "· пароли: $(kc_get "" '"platformPwned(on)" in r["passwordPolicy"]')"
 }
 # Снимок realm, который могла тронуть миграция: настройки, действия, роли, клиент входа, состав admin.
 snapshot() {
@@ -63,7 +64,7 @@ snapshot() {
 # deploy — развёртывание: контейнер мигратора, как при docker compose up. Печатает его вывод.
 deploy() { COMPOSE_IGNORE_ORPHANS=1 docker compose --project-directory "$ROOT" --progress quiet run --rm --no-deps realm-migrator 2>&1; }
 
-TEMPLATE="почта: True true · возврат: True · учётка: ['manage-branding', 'manage-sign-in'] · admin: ['branding.manage', 'invitations.manage', 'sign-in.manage', 'users.phone.change'] · номер: True · ключ: True · согласие: True False · слушатели: ['platform-event-log'] · логин: True · профиль: True · капча: True · сброс: platform reset credentials: platform-reset-choose-user · кабинет Keycloak: False/False"
+TEMPLATE="почта: True true · возврат: True · учётка: ['manage-branding', 'manage-sign-in'] · admin: ['branding.manage', 'invitations.manage', 'sign-in.manage', 'users.phone.change'] · номер: True · ключ: True · согласие: True False · слушатели: ['platform-event-log'] · логин: True · профиль: True · капча: True · сброс: platform reset credentials: platform-reset-choose-user · кабинет Keycloak: False/False · пароли: True"
 
 echo "1. Стенд из шаблона"
 check "realm — как из шаблона, версия — последняя" "$(migrated) / $(kc_get "" 'r["attributes"].get("platform.realmVersion")')" "$TEMPLATE / $LATEST"
@@ -90,6 +91,8 @@ kc_put PUT "" "$(kc_get "" 'json.dumps({"browserSecurityHeaders": {**r["browserS
 kc_put PUT /users/profile "$(kc_get /users/profile 'json.dumps({**r, "unmanagedAttributePolicy": "ENABLED", "attributes": [{**a, "permissions": {"view": ["admin", "user"], "edit": ["admin", "user"]}} if a["name"] == "username" else a for a in r["attributes"]]})')" > /dev/null
 # Слушатель событий в лог (миграция 0007) — возвращаем штатный.
 kc_put PUT "" '{"eventsListeners": ["jboss-logging"], "editUsernameAllowed": false}' > /dev/null
+# Политика паролей без проверки по утечкам (миграция 0010) — как до неё.
+kc_put PUT "" '{"passwordPolicy": "length(8) and maxLength(128) and notUsername"}' > /dev/null
 # Сброс пароля — встроенный сценарий, копию (миграция 0003) удаляем.
 kc_put PUT "" '{"resetCredentialsFlow": "reset credentials"}' > /dev/null
 kc_put DELETE "/authentication/flows/$(kc_get "/authentication/flows" '[f["id"] for f in r if f["alias"] == "platform reset credentials"][0]')" "" > /dev/null
@@ -98,7 +101,7 @@ for client in account account-console; do
 done
 OTHERS=$(others)
 check "до развёртывания: ничего из 6б и 10" "$(migrated)" \
-  "почта: False None · возврат: False · учётка: [] · admin: [] · номер: False · ключ: False · согласие: False False · слушатели: ['jboss-logging'] · логин: False · профиль: False · капча: False · сброс: reset credentials: reset-credentials-choose-user · кабинет Keycloak: True/True"
+  "почта: False None · возврат: False · учётка: [] · admin: [] · номер: False · ключ: False · согласие: False False · слушатели: ['jboss-logging'] · логин: False · профиль: False · капча: False · сброс: reset credentials: reset-credentials-choose-user · кабинет Keycloak: True/True · пароли: False"
 check "до развёртывания: версии нет" "$(kc_get "" 'r["attributes"].get("platform.realmVersion")') / $("$ROOT/scripts/project/migrate-realms.py" --status "$REALM")" \
   "None / $REALM: версия 0 из $LATEST"
 
@@ -187,5 +190,36 @@ check "открытый профиль закрывается до включе�
   "открытый профиль: ok флаг: True username: ['admin'] phone: ['admin'] политика: ENABLED"
 check "phone не объявлен, неуправляемые атрибуты открыты — политика закрывается" "$(echo "$OUT" | grep '^phone не объявлен')" "phone не объявлен: ok политика: ADMIN_EDIT"
 check "закрытый профиль — без записи" "$(echo "$OUT" | grep '^закрытый профиль')" "закрытый профиль: ok записей профиля: 0 флаг: True"
+
+echo "7. Миграция 0010 добавляет проверку паролей по утечкам и не трогает остальные правила"
+OUT=$(PYTHONDONTWRITEBYTECODE=1 python3 - "$ROOT/scripts/project" <<'PY'
+import sys
+sys.path.insert(0, sys.argv[1])
+from keycloak_admin import load_script
+
+class Admin:
+    realm = "fake"
+    def __init__(self, policy): self.policy, self.calls = policy, []
+    def call(self, method, path, body=None, ok=(200, 201, 204)):
+        self.calls.append((method, path, body))
+        if (method, path) == ("GET", ""):
+            return {"passwordPolicy": self.policy}
+
+migration = load_script("realm-migrations/0010-pwned-password-policy.py")
+
+def run(policy):
+    admin = Admin(policy)
+    migration.apply(admin)
+    return [c[2]["passwordPolicy"] for c in admin.calls if c[0] == "PUT"]
+
+print("старая политика:", run("length(8) and maxLength(128) and notUsername"))
+print("пустая политика:", run(""))
+print("уже есть:", run("length(8) and platformPwned(on)"))
+PY
+)
+check "в политику без проверки добавляется platformPwned(on), остальное — как было" "$(echo "$OUT" | grep '^старая')" \
+  "старая политика: ['length(8) and maxLength(128) and notUsername and platformPwned(on)']"
+check "пустая политика — только проверка по утечкам" "$(echo "$OUT" | grep '^пустая')" "пустая политика: ['platformPwned(on)']"
+check "проверка уже есть — запись не нужна" "$(echo "$OUT" | grep '^уже есть')" "уже есть: []"
 
 summary

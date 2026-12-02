@@ -3,7 +3,7 @@
   "enabled": true,
   "displayName": "Auth Sandbox",
   "attributes": {
-    "platform.realmVersion": "8"
+    "platform.realmVersion": "10"
   },
   "sslRequired": "none",
   "registrationAllowed": false,
@@ -17,7 +17,7 @@
   "waitIncrementSeconds": 60,
   "maxFailureWaitSeconds": 900,
   "maxDeltaTimeSeconds": 43200,
-  "passwordPolicy": "length(8) and maxLength(128) and notUsername",
+  "passwordPolicy": "length(8) and maxLength(128) and notUsername and platformPwned(on)",
   "browserSecurityHeaders": {
     "contentSecurityPolicyReportOnly": "",
     "xContentTypeOptions": "nosniff",

@@ -30,6 +30,20 @@ class CodeMetricsTest {
         assertEquals(0, count("platform_code_budget_alerts", "realm", "shop", "percent", "80"));
         assertEquals(0, count("platform_code_budget_alerts", "realm", "shop", "percent", "100"));
         assertEquals(0, count("platform_code_captcha_unavailable", "realm", "shop"));
+        for (String result : new String[] {"checked_clean", "checked_pwned", "error"}) {
+            assertEquals(0, count("platform_pwned_checks", "realm", "shop", "result", result));
+        }
+    }
+
+    @Test
+    void pwnedCheck_CountsByResult() {
+        metrics.pwnedCheck("shop", "checked_pwned");
+        metrics.pwnedCheck("shop", "error");
+        metrics.pwnedCheck("shop", "error");
+
+        assertEquals(1, count("platform_pwned_checks", "realm", "shop", "result", "checked_pwned"));
+        assertEquals(2, count("platform_pwned_checks", "realm", "shop", "result", "error"));
+        assertEquals(0, count("platform_pwned_checks", "realm", "shop", "result", "checked_clean"));
     }
 
     @Test

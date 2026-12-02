@@ -133,6 +133,8 @@ internal static class ApiDescriptions
         ["GET /auth/admin/codes/usage"] = "Расход кодов входа",
         ["GET /auth/admin/consent-settings"] = "Настройки согласия на обработку персональных данных",
         ["PUT /auth/admin/consent-settings"] = "Изменить настройки согласия на обработку персональных данных (смена версии — согласие заново)",
+        ["GET /auth/admin/pwned-password-settings"] = "Проверка паролей по базам утечек: включена ли",
+        ["PUT /auth/admin/pwned-password-settings"] = "Включить или выключить проверку паролей по базам утечек (наружу уходит только короткая часть хеша)",
         ["GET /auth/admin/branding"] = "Оформление проекта",
         ["PUT /auth/admin/branding"] = "Изменить оформление проекта",
         ["GET /auth/admin/apps/{clientId}/branding"] = "Оформление приложения",
