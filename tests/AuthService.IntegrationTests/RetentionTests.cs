@@ -9,6 +9,7 @@ using AuthService.Domain.AuditLog;
 using AuthService.Domain.Invitations;
 using AuthService.IntegrationTests.Infrastructure;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -333,13 +334,28 @@ public sealed class RetentionTests : IClassFixture<AuthServiceWebFactory>
     [InlineData("Retention:RunEveryMinutes", "-1")]
     [InlineData("Retention:RunEverySeconds", "-1")]
     [InlineData("Retention:BatchSize", "0")]
-    public void InvalidSetting_ServiceDoesNotStart(string key, string value)
+    public void InvalidSetting_IsRejectedByValidator(string key, string value)
     {
-        using WebApplicationFactory<Program> custom = _factory.WithWebHostBuilder(builder => builder.UseSetting(key, value));
+        // Настройка из конфигурации → те же параметры → проверка запуска (ValidateOnStart). Сам старт хоста не гоняем: при отказе хост
+        // освобождает провайдер сервисов, и тест на нём плавает (ObjectDisposedException в CI).
+        IConfiguration configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { [key] = value }).Build();
+        RetentionOptions options = configuration.GetSection(RetentionOptions.SECTION_NAME).Get<RetentionOptions>() ?? new RetentionOptions();
 
-        OptionsValidationException error = Assert.Throws<OptionsValidationException>(() => custom.CreateClient());
+        ValidateOptionsResult result = new RetentionOptionsValidator().Validate(null, options);
 
-        Assert.Contains(key, string.Join(' ', error.Failures), StringComparison.Ordinal);
+        Assert.True(result.Failed);
+        Assert.Contains(key, string.Join(' ', result.Failures ?? []), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Options_ValidatorIsRegistered()
+    {
+        IConfiguration configuration = new ConfigurationBuilder().Build();
+
+        ServiceCollection services = [];
+        services.AddCore(configuration);
+
+        Assert.Contains(services, descriptor => descriptor.ServiceType == typeof(IValidateOptions<RetentionOptions>));
     }
 
     [Fact]
