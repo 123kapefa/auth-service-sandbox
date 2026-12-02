@@ -71,6 +71,7 @@ describe("DataExportCard", () => {
     const get = vi
       .spyOn(apiClient, "get")
       .mockResolvedValue(fileResponse('attachment; filename="my-data-2026-12-02.json"'));
+    const timers = vi.spyOn(globalThis, "setTimeout");
     renderWithProviders(<DataExportCard />);
 
     await userEvent.click(screen.getByRole("button", { name: "Скачать мои данные" }));
@@ -79,6 +80,11 @@ describe("DataExportCard", () => {
     expect(get).toHaveBeenCalledWith("/me/data-export", { responseType: "blob" });
     expect(saved[0]?.download).toBe("my-data-2026-12-02.json");
     expect(saved[0]?.href).toBe("blob:export");
+    // Адрес файла отзывается не сразу (иначе Safari и старый Firefox обрывают скачивание), а по таймеру в 10 секунд.
+    expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+    const revoke = timers.mock.calls.find(([, delay]) => delay === 10_000);
+    expect(revoke).toBeDefined();
+    (revoke?.[0] as () => void)();
     expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:export");
     expect(toast.success).toHaveBeenCalledWith("Файл сохранён: my-data-2026-12-02.json");
   });
