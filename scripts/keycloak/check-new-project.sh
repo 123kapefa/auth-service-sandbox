@@ -43,7 +43,7 @@ check "приложение «Заказы»" \
 # Повторный запуск после сбоя: шаги уже сделаны — пропускаются, атрибуты админа (режим в «Заказах») не теряются.
 ADMIN_ID=$(curl -s -H "Authorization: Bearer $MASTER" "$KC/admin/realms/$REALM/users?username=$ADMIN_PHONE&exact=true" | python3 -c 'import json,sys; print(json.load(sys.stdin)[0]["id"])')
 curl -s -o /dev/null -X PUT -H "Authorization: Bearer $MASTER" -H 'Content-Type: application/json' \
-  -d '{"attributes":{"phone":["+'"$ADMIN_PHONE"'"],"active_mode":["admin"],"active_mode.orders":["customer"]}}' "$KC/admin/realms/$REALM/users/$ADMIN_ID"
+  -d '{"username":"'"$ADMIN_PHONE"'","attributes":{"phone":["+'"$ADMIN_PHONE"'"],"active_mode":["admin"],"active_mode.orders":["customer"]}}' "$KC/admin/realms/$REALM/users/$ADMIN_ID"
 check "повторный запуск add-app.py и add-admin.py — без ошибок" \
   "$("$ROOT/scripts/project/add-app.py" "$REALM" orders "Заказы" --default-role customer --web http://localhost:5300 2>&1 | cut -d: -f1) / $("$ROOT/scripts/project/add-admin.py" "$REALM" "$ADMIN_PHONE" --email admin@demo-shop.test --password "$PASSWORD" 2>&1 | cut -d' ' -f1-4)" \
   "Приложение «Заказы» подключено к $REALM / Админ проекта $REALM: +$ADMIN_PHONE"
