@@ -3,9 +3,13 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type * as UserModule from "@/entities/user";
 import { type UserDetail } from "@/entities/user";
+import { EnvelopeError } from "@/shared/api";
 import { renderWithProviders } from "@/test/render";
 import { changePhoneSchema } from "../model/schemas";
 import { ChangePhone } from "../ui/change-phone";
+
+const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), warning: vi.fn() }));
+vi.mock("sonner", () => ({ toast }));
 
 const changePhone = vi.hoisted(() => vi.fn());
 vi.mock("@/entities/user", async (original) => {
@@ -39,6 +43,13 @@ describe("схема смены номера", () => {
     ).toBe(true);
   });
 
+  it("слишком длинная строка — ошибка на номере, как у сервера (до 32 символов)", () => {
+    const long = `+7 999 000-00-42${" ".repeat(20)}`;
+    const result = changePhoneSchema.safeParse({ phone: long + "1", confirm: long + "1" });
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0]?.path).toEqual(["phone"]);
+  });
+
   it("не номер и несовпадение — ошибки на своих полях", () => {
     const invalid = changePhoneSchema.safeParse({ phone: "abc", confirm: "abc" });
     expect(invalid.success).toBe(false);
@@ -51,7 +62,112 @@ describe("схема смены номера", () => {
 });
 
 describe("ChangePhone", () => {
-  beforeEach(() => changePhone.mockReset().mockResolvedValue(user));
+  beforeEach(() => {
+    toast.success.mockReset();
+    toast.error.mockReset();
+    toast.warning.mockReset();
+    changePhone.mockReset().mockResolvedValue({ user, notice: "email", sessionsEnded: true });
+  });
+
+  async function submitNewPhone(actor: ReturnType<typeof userEvent.setup>) {
+    renderWithProviders(<ChangePhone user={user} blocked={null} />);
+    await actor.click(screen.getByRole("button", { name: "Сменить номер" }));
+    const dialog = await screen.findByRole("dialog", { name: "Сменить номер телефона?" });
+    await actor.type(within(dialog).getByLabelText("Новый номер"), "89990000042");
+    await actor.type(within(dialog).getByLabelText("Повторите номер"), "89990000042");
+    await actor.click(within(dialog).getByRole("button", { name: "Сменить номер" }));
+  }
+
+  const rejected = (code: string, message: string, status = 409) =>
+    new EnvelopeError(
+      { type: status === 403 ? "AUTHORIZATION" : "CONFLICT", messages: [{ code, message }] },
+      status,
+    );
+
+  it("всё прошло — короткое «Номер изменён» без предупреждений", async () => {
+    await submitNewPhone(userEvent.setup());
+
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Номер изменён"));
+    expect(toast.warning).not.toHaveBeenCalled();
+  });
+
+  it("нет подтверждённой почты — админ видит, что письмо человеку не ушло", async () => {
+    changePhone.mockResolvedValue({ user, notice: "no_email", sessionsEnded: true });
+    await submitNewPhone(userEvent.setup());
+
+    await waitFor(() =>
+      expect(toast.warning).toHaveBeenCalledWith(
+        "Номер изменён",
+        expect.objectContaining({
+          description: expect.stringContaining("нет подтверждённой почты") as string,
+        }),
+      ),
+    );
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it("письмо не удалось отправить — предупреждение", async () => {
+    changePhone.mockResolvedValue({ user, notice: "failed", sessionsEnded: true });
+    await submitNewPhone(userEvent.setup());
+
+    await waitFor(() =>
+      expect(toast.warning).toHaveBeenCalledWith(
+        "Номер изменён",
+        expect.objectContaining({
+          description: expect.stringContaining("не удалось отправить") as string,
+        }),
+      ),
+    );
+  });
+
+  it("сессии не завершились — успех с предупреждением про «Выйти везде»", async () => {
+    changePhone.mockResolvedValue({ user, notice: "email", sessionsEnded: false });
+    await submitNewPhone(userEvent.setup());
+
+    await waitFor(() =>
+      expect(toast.warning).toHaveBeenCalledWith(
+        "Номер изменён",
+        expect.objectContaining({
+          description: expect.stringContaining("Выйти везде") as string,
+        }),
+      ),
+    );
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["users.phone_taken", "Этот номер уже занят другим аккаунтом."],
+    ["users.phone_too_often", "Номер меняли меньше суток назад: снова можно после 2026-12-03."],
+    ["users.staff_forbidden", "Номер сотрудника за него не меняется."],
+  ])(
+    "ошибка %s — сообщение сервиса в уведомлении, окно остаётся открытым",
+    async (code, message) => {
+      changePhone.mockRejectedValue(rejected(code, message));
+      await submitNewPhone(userEvent.setup());
+
+      await waitFor(() =>
+        expect(toast.error).toHaveBeenCalledWith("Ошибка: смена номера", { description: message }),
+      );
+      expect(screen.getByRole("dialog")).toBeInTheDocument();
+      expect(toast.success).not.toHaveBeenCalled();
+    },
+  );
+
+  it("нужен повторный вход — уведомление с кнопкой «Войти заново»", async () => {
+    changePhone.mockRejectedValue(
+      rejected("auth.reauthentication_required", "Подтвердите, что это вы", 403),
+    );
+    await submitNewPhone(userEvent.setup());
+
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        "Ошибка: смена номера",
+        expect.objectContaining({
+          action: expect.objectContaining({ label: "Войти заново" }) as object,
+        }),
+      ),
+    );
+  });
 
   it("номер вводится дважды; запрос уходит с введённым номером", async () => {
     const actor = userEvent.setup();

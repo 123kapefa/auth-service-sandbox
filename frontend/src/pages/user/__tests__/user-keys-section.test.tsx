@@ -43,6 +43,25 @@ describe("UserKeysSection", () => {
     expect(screen.queryByText("закончились")).not.toBeInTheDocument();
   });
 
+  it('пустая подпись ("" или пробелы) — «без названия», как и null; длинная — переносится', () => {
+    const long = "К".repeat(120);
+    render(
+      <UserKeysSection
+        user={{
+          ...BASE,
+          passkeys: [
+            { label: "", createdAt: "2026-10-01T10:00:00Z" },
+            { label: "   ", createdAt: "2026-10-02T10:00:00Z" },
+            { label: long, createdAt: "2026-10-03T10:00:00Z" },
+          ],
+        }}
+      />,
+    );
+
+    expect(screen.getAllByText("без названия")).toHaveLength(2);
+    expect(screen.getByText(long)).toHaveClass("break-words");
+  });
+
   it("ничего нет — «нет»; старый ответ без полей не ломает карточку", () => {
     render(<UserKeysSection user={BASE} />);
 

@@ -140,6 +140,20 @@ check "менеджер не видит сотрудников" "$(admin_get "$M
 check "менеджер видит покупателей" "$(admin_get "$MANAGER" '/auth/admin/users?search=79990000001' "$USERS")" "200 79990000001"
 ID_CUSTOMER=$(curl -s -b "$ADMIN" "$API/auth/admin/users?search=79990000001" | python3 -c 'import json,sys; print(json.load(sys.stdin)["result"]["items"][0]["id"])')
 ID_ADMIN=$(curl -s -b "$ADMIN" "$API/auth/admin/users?search=71234567890" | python3 -c 'import json,sys; print(json.load(sys.stdin)["result"]["items"][0]["id"])')
+# Права по claims токена (режим и роли), живьём: без токена — 401, не-admin режимы — 403 по коду ошибки в проверках ниже (раньше это делал check-api.sh на демо-маршрутах).
+ADMIN_AS_CUSTOMER="$WORK/admin-customer"; : > "$ADMIN_AS_CUSTOMER"
+MANAGER_AS_CUSTOMER="$WORK/manager-customer"; : > "$MANAGER_AS_CUSTOMER"
+login "$ADMIN_AS_CUSTOMER" /me/ 79990000002 > /dev/null # админ, режим customer
+login "$MANAGER_AS_CUSTOMER" /me/ 79990000003 > /dev/null # менеджер, режим customer
+ANONYMOUS="$WORK/anonymous"; : > "$ANONYMOUS"
+put_restriction() { curl -s -o /dev/null -w '%{http_code}' -b "$1" -X PUT -H 'Content-Type: application/json' -d '{"restricted":true}' "$API/auth/admin/users/$ID_CUSTOMER/restriction"; }
+check "аноним: список пользователей — 401" "$(status "$ANONYMOUS" GET /auth/admin/users)" 401
+check "аноним: блокировка — 401" "$(put_restriction "$ANONYMOUS")" 401
+check "менеджер в режиме customer: список пользователей — 403" "$(admin_get "$MANAGER_AS_CUSTOMER" /auth/admin/users 'r')" "403 auth.permission_missing"
+check "менеджер в режиме customer: блокировка — 403" "$(put_restriction "$MANAGER_AS_CUSTOMER")" 403
+check "админ в режиме customer: список пользователей — 403" "$(admin_get "$ADMIN_AS_CUSTOMER" /auth/admin/users 'r')" "403 auth.permission_missing"
+check "админ в режиме customer: блокировка — 403" "$(put_restriction "$ADMIN_AS_CUSTOMER")" 403
+check "блокировка с отказом не состоялась: покупатель не заблокирован" "$(admin_get "$ADMIN" "/auth/admin/users/$ID_CUSTOMER" 'str(r["isRestricted"])')" "200 False"
 check "карточка: роль, режимы, пароль" "$(admin_get "$ADMIN" "/auth/admin/users/$ID_ADMIN" 'r["role"] + " " + ",".join(r["availableRoles"]) + " " + str(r["hasPassword"])')" "200 admin customer,admin True"
 check "менеджер: карточка покупателя" "$(admin_get "$MANAGER" "/auth/admin/users/$ID_CUSTOMER" 'r["phone"]')" "200 +79990000001"
 check "менеджер: карточка сотрудника — 403" "$(admin_get "$MANAGER" "/auth/admin/users/$ID_ADMIN" 'r')" "403 users.staff_forbidden"
@@ -294,6 +308,29 @@ check "в карточке — последний вход" "$(admin_get "$ADMIN
 echo "9. Пароль и 2FA (право users.credentials.manage — только админ проекта)"
 MAILPIT="${MAILPIT:-http://localhost:${MAILPIT_UI_PORT:-8025}}"
 ID_OTP=$(curl -s -b "$ADMIN" "$API/auth/admin/users?search=79990000006" | python3 -c 'import json,sys; print(json.load(sys.stdin)["result"]["items"][0]["id"])')
+PROBE=79990009199
+remove_probe() {
+  local id
+  id=$(curl -s -H "Authorization: Bearer $MASTER" "$KC/admin/realms/sandbox/users?username=$PROBE&exact=true" | python3 -c 'import json,sys; u=json.load(sys.stdin); print(u[0]["id"] if u else "")')
+  [ -z "$id" ] || curl -s -o /dev/null -X DELETE -H "Authorization: Bearer $MASTER" "$KC/admin/realms/sandbox/users/$id"
+}
+trap 'remove_probe; rm -rf "$WORK"' EXIT
+# setup_recovery_codes <логин> — вход с обязательным действием «создать коды восстановления»: страница Keycloak, коды сохраняются как человек нажимает «Сохранить»;
+# печатает, куда сервис вернул браузер
+setup_recovery_codes() {
+  local jar="$WORK/codes-setup" page="$WORK/page.html" h="$WORK/h"
+  : > "$jar"
+  curl -s -o /dev/null -D "$h" -b "$jar" -c "$jar" "$API/auth/login?return_to=/me/"
+  curl -s -o "$page" -b "$jar" -c "$jar" "$(header "$h" location)"
+  curl -s -o /dev/null -D "$h" -b "$jar" -c "$jar" --data-urlencode "username=$1" --data-urlencode "password=$PASSWORD" "$(form_action "$page")"
+  curl -s -o "$page" -D "$h" -b "$jar" -c "$jar" "$(header "$h" location)"
+  [ "$(kc_page "$page")" = login-recovery-authn-code-config.ftl ] || { echo "нет страницы кодов восстановления: $(kc_page "$page")"; return; }
+  curl -s -o /dev/null -D "$h" -b "$jar" -c "$jar" \
+    --data-urlencode "generatedRecoveryAuthnCodes=$(kc "$page" 'c["recoveryAuthnCodesConfigBean"]["generatedRecoveryAuthnCodesAsString"]')" \
+    --data-urlencode "generatedAt=$(kc "$page" 'c["recoveryAuthnCodesConfigBean"]["generatedAt"]')" --data-urlencode "userLabel=Коды" "$(form_action "$page")"
+  curl -s -o /dev/null -D "$h" -b "$jar" -c "$jar" "$(header "$h" location)"
+  header "$h" location
+}
 # post_admin <jar> <метод> <путь> — запрос к API админки без тела; печатает «<код> <hasTwoFactor или код ошибки>»
 post_admin() {
   curl -s -o "$WORK/admin.json" -w '%{http_code}' -b "$1" -X "$2" "$API$3"
@@ -351,11 +388,31 @@ curl -s -o /dev/null -X PUT -H "Authorization: Bearer $MASTER" -H 'Content-Type:
   -d '{"requiredActions":["CONFIGURE_TOTP"]}' "$KC/admin/realms/sandbox/users/$ID_CUSTOMER"
 check "покупатель настроил 2FA при входе" "$(setup_otp 79990000001)" /me/
 check "в карточке — 2FA включена" "$(admin_get "$ADMIN" "/auth/admin/users/$ID_CUSTOMER" 'str(r["hasTwoFactor"])')" "200 True"
-check "в карточке — ключи доступа списком, коды восстановления есть в ответе, секретов нет (16.4)" \
-  "$(admin_get "$ADMIN" "/auth/admin/users/$ID_CUSTOMER" 'str(isinstance(r["passkeys"], list) and "recoveryCodes" in r and "secret" not in json.dumps(r).lower())')" "200 True"
+check "в карточке — ключи доступа списком (у покупателя без ключей — пустым), секретов нет (16.4)" \
+  "$(admin_get "$ADMIN" "/auth/admin/users/$ID_CUSTOMER" 'str(r["passkeys"] == [] and "secret" not in json.dumps(r).lower())')" "200 True"
 check "вход теперь спрашивает код" "$(: > "$WORK/otp-login"; login "$WORK/otp-login" /me/ 79990000001)" "keycloak: осталась форма"
 check "админ отключил 2FA" "$(post_admin "$ADMIN" DELETE "/auth/admin/users/$ID_CUSTOMER/two-factor")" "200 False"
 check "вход снова без кода" "$(: > "$WORK/otp-login"; login "$WORK/otp-login" /me/ 79990000001)" /me/
+# Ключ доступа и коды восстановления в карточке (16.4) — на настоящем Keycloak. Ключ заводится импортом пользователя (устройства для регистрации у скрипта нет —
+# так в Keycloak появляется настоящее учётное данное webauthn-passwordless с подписью и датой); коды — обязательным действием при входе, как их заводит человек
+# (страница Keycloak, 12 кодов, ни одного не использовано).
+remove_probe
+PROBE_BODY=$(python3 -c 'import json,sys; print(json.dumps({"username": sys.argv[1], "enabled": True, "attributes": {"phone": ["+" + sys.argv[1]], "active_mode": ["customer"]},
+  "requiredActions": ["CONFIGURE_RECOVERY_AUTHN_CODES"], "credentials": [{"type": "password", "value": "Test1234!", "temporary": False},
+  {"type": "webauthn-passwordless", "userLabel": "Ключ проверки check-admin", "secretData": "{}",
+   "credentialData": json.dumps({"aaguid": "00000000-0000-0000-0000-000000000000", "counter": 0, "attestationStatementFormat": "none", "credentialId": "AAAA", "credentialPublicKey": "AAAA", "transports": []})}]}))' "$PROBE")
+check "человек проверки с ключом доступа создан" "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $MASTER" -H 'Content-Type: application/json' -d "$PROBE_BODY" "$KC/admin/realms/sandbox/users")" 201
+ID_PROBE=$(curl -s -H "Authorization: Bearer $MASTER" "$KC/admin/realms/sandbox/users?username=$PROBE&exact=true" | python3 -c 'import json,sys; print(json.load(sys.stdin)[0]["id"])')
+check "до кодов: ключ в карточке с подписью и датой, кодов нет (recoveryCodes = null)" \
+  "$(admin_get "$ADMIN" "/auth/admin/users/$ID_PROBE" 'str([(p["label"], bool(p["createdAt"])) for p in r["passkeys"]]) + " " + str(r["recoveryCodes"])')" "200 [('Ключ проверки check-admin', True)] None"
+check "человек создаёт коды восстановления при входе (страница Keycloak)" "$(setup_recovery_codes "$PROBE")" /me/
+check "в карточке — коды: remaining и total числа, remaining == total > 0, дата создания есть" \
+  "$(admin_get "$ADMIN" "/auth/admin/users/$ID_PROBE" '(lambda c: str(isinstance(c["remaining"], int) and isinstance(c["total"], int) and c["remaining"] == c["total"] > 0 and bool(c["createdAt"])))(r["recoveryCodes"])')" "200 True"
+check "в карточке с кодами: ключ остался, секретов нет, 2FA включена" \
+  "$(admin_get "$ADMIN" "/auth/admin/users/$ID_PROBE" 'str(len(r["passkeys"]) == 1 and r["hasTwoFactor"] and "secret" not in json.dumps(r).lower())')" "200 True"
+check "в карточке нет самих кодов" \
+  "$(admin_get "$ADMIN" "/auth/admin/users/$ID_PROBE" 'str(sorted(r["recoveryCodes"]))')" "200 ['createdAt', 'remaining', 'total']"
+remove_probe
 check "в журнале — 2FA отключена" \
   "$(admin_get "$ADMIN" "/auth/admin/audit?objectId=$ID_CUSTOMER&action=UserTwoFactorDisabled&pageSize=1" 'str(r["items"][0]["changes"]["removed"] > 0)')" \
   "200 True"

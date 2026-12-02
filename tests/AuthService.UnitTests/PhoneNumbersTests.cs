@@ -3,7 +3,10 @@ using Xunit;
 
 namespace AuthService.UnitTests;
 
-/// <summary>Номер за человека (16.2): те же правила, что у плагина Keycloak (PhoneNormalizerTest) — случаи взяты оттуда.</summary>
+/// <summary>
+/// Номер за человека (16.2): те же правила, что у плагина Keycloak. Контракт: список ниже — тот же, что в PhoneNormalizerTest плагина
+/// (infra/keycloak/providers/code-login, «контракт с сервисом»); менять случаи нужно в обоих тестах сразу, иначе сервис и плагин разойдутся.
+/// </summary>
 public sealed class PhoneNumbersTests
 {
     [Theory]
@@ -15,6 +18,11 @@ public sealed class PhoneNumbersTests
     [InlineData("(999) 000-00-01", "79990000001")]
     [InlineData("+44 20 7946 0958", "442079460958")]
     [InlineData("  +7 999 000-00-01  ", "79990000001")]
+    [InlineData("88002000600", "78002000600")] // «8» вместо «+7» — российский формат: 8 → 7
+    [InlineData("1234567890", "71234567890")] // 10 цифр → 7 + номер, что бы ни было дальше
+    [InlineData("81312345678", "71312345678")] // 11 цифр на «8» плагин тоже превращает в «7…» (даже если это иностранный номер): известное совпадение, не расхождение
+    [InlineData("442079460958", "442079460958")] // 12 цифр на «4» — как есть
+    [InlineData("+8 800 200 06 00", "78002000600")]
     public void Phones_AreNormalizedToLogin(string input, string expected)
     {
         Assert.True(PhoneNumbers.TryToLogin(input, out string login));

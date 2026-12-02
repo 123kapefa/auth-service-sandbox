@@ -25,8 +25,9 @@ export function UserKeysSection({ user }: { user: UserDetail }) {
           ) : (
             <ul className="grid gap-1">
               {passkeys.map((key, index) => (
-                <li key={`${key.createdAt}-${index}`}>
-                  {key.label ?? "без названия"}
+                <li key={`${key.createdAt}-${index}`} className="break-words">
+                  {/* Подпись дал человек: может быть длинной без пробелов или пустой (тогда — без названия). */}
+                  <span className="break-words">{key.label?.trim() || "без названия"}</span>
                   <span className="text-muted-foreground">
                     {" "}
                     · с {formatDateTime(key.createdAt)}

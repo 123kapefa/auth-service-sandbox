@@ -163,8 +163,16 @@ public sealed class FakeIdentityAdmin : IIdentityAdmin
         };
     }
 
+    /// <summary>Что вернёт завершение сессий (LogoutUserAsync) вместо успеха.</summary>
+    public Error? LogoutFailure { get; set; }
+
+    /// <summary>Что вернёт запись пользователя с новым логином (UpdateUserAsync) вместо успеха — например, 409 от Keycloak.</summary>
+    public Error? UsernameUpdateFailure { get; set; }
+
     public void Reset()
     {
+        LogoutFailure = null;
+        UsernameUpdateFailure = null;
         _accounts.Clear();
         _linked.Clear();
         Unlinked.Clear();
@@ -365,6 +373,11 @@ public sealed class FakeIdentityAdmin : IIdentityAdmin
         if (!_accounts.TryGetValue(userId, out Account? account))
         {
             return Task.FromResult(UnitResult.Failure(IdentityProviderErrors.UserNotFound()));
+        }
+
+        if (changes.Username is not null && UsernameUpdateFailure is not null)
+        {
+            return Task.FromResult(UnitResult.Failure(UsernameUpdateFailure));
         }
 
         if (changes.Username is not null)
@@ -660,6 +673,11 @@ public sealed class FakeIdentityAdmin : IIdentityAdmin
 
     public Task<UnitResult<Error>> LogoutUserAsync(Guid userId, CancellationToken cancellationToken)
     {
+        if (LogoutFailure is not null)
+        {
+            return Task.FromResult(UnitResult.Failure(LogoutFailure));
+        }
+
         foreach (string sessionId in _sessions.Where(session => session.Value.UserId == userId).Select(session => session.Key).ToList())
         {
             _sessions.TryRemove(sessionId, out _);

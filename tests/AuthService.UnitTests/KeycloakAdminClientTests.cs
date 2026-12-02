@@ -113,6 +113,28 @@ public sealed class KeycloakAdminClientTests : IDisposable
     }
 
     [Fact]
+    public async Task UpdateUser_Conflict409OnUsername_IsPhoneTaken_NotProviderFailure()
+    {
+        _keycloak.PutStatus = HttpStatusCode.Conflict;
+
+        UnitResult<Error> result = await CreateClient().UpdateUserAsync(
+            _userId, new UserChanges(null, new Dictionary<string, string?> { ["phone"] = "+79990000042" }, "79990000042"), default);
+
+        Assert.Equal("users.phone_taken", result.Error.Messages[0].Code);
+        Assert.Equal(ErrorType.CONFLICT, result.Error.Type);
+    }
+
+    [Fact]
+    public async Task UpdateUser_Conflict409WithoutUsername_StaysProviderFailure()
+    {
+        _keycloak.PutStatus = HttpStatusCode.Conflict;
+
+        UnitResult<Error> result = await CreateClient().UpdateUserAsync(_userId, new UserChanges(false, new Dictionary<string, string?>()), default);
+
+        Assert.Equal(ErrorType.FAILURE, result.Error.Type);
+    }
+
+    [Fact]
     public async Task UpdateUser_NoUsername_LoginNotSent()
     {
         await CreateClient().UpdateUserAsync(_userId, new UserChanges(false, new Dictionary<string, string?>()), default);
@@ -282,6 +304,8 @@ public sealed class KeycloakAdminClientTests : IDisposable
 
         public HttpStatusCode UserStatus { get; set; } = HttpStatusCode.OK;
 
+        public HttpStatusCode PutStatus { get; set; } = HttpStatusCode.NoContent;
+
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             string url = request.RequestUri!.ToString();
@@ -291,7 +315,7 @@ public sealed class KeycloakAdminClientTests : IDisposable
                 if (request.Method == HttpMethod.Put)
                 {
                     Bodies.Add(await request.Content!.ReadAsStringAsync(cancellationToken));
-                    return new HttpResponseMessage(HttpStatusCode.NoContent);
+                    return new HttpResponseMessage(PutStatus);
                 }
 
                 if (url.Contains("/users?", StringComparison.Ordinal))

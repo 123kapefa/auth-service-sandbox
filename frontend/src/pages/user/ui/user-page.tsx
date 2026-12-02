@@ -145,7 +145,7 @@ export function UserPage() {
           <div className="mt-4">
             <ChangePhone
               user={user}
-              blocked={user.id === session.id ? "Свой номер меняйте в кабинете." : null}
+              blocked={phoneChangeBlocked(user.id === session.id, user.role)}
             />
           </div>
         )}
@@ -177,4 +177,15 @@ export function UserPage() {
       <SessionsSection userId={user.id} canLogout={can.has(Permissions.usersSessionsManage)} />
     </div>
   );
+}
+
+/** Почему «Сменить номер» неактивна: себе — кабинет; сотруднику сервис номер не меняет (служебный аккаунт), сервер ответит тем же отказом. */
+function phoneChangeBlocked(isSelf: boolean, role: string): string | null {
+  if (isSelf) {
+    return "Свой номер меняйте в кабинете.";
+  }
+
+  return role === "customer"
+    ? null
+    : "Номер сотрудника меняет он сам в кабинете; за него — только процедура вне сервиса (консоль Keycloak).";
 }

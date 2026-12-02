@@ -6,6 +6,9 @@
 #          с source=support.
 #   16.3 — отвязка внешнего входа (DELETE /auth/admin/users/{id}/external-logins/{provider}, право users.credentials.manage): правило «последний способ» как в
 #          кабинете (отказ sign_in_methods.last_method, привязка остаётся), письмо человеку, запись в журнале, все сессии человека завершены.
+#   Только покупателям: сотруднику (у кого есть роли в приложении) номер за него не меняется — 403 users.staff_forbidden. Ответ действий честно несёт итог: notice
+#   (email, no_email, failed) и sessionsEnded. Человек сам не меняет логин (миграция 0008 держит это профилем пользователя): профиль, закрытый Account REST API и
+#   страница UPDATE_PROFILE, которая не принимает отправленный логин.
 # Метрики support_actions и support_notices растут, а номеров и id в метриках и в журнале сервиса нет (этап 15).
 # Приёмник вебхуков — scripts/keycloak/webhook-receiver.py на этой машине (сервис в Docker ходит к нему по host.docker.internal), как в check-account-deletion.sh.
 # Запуск: стенд поднят (docker compose up -d --build --wait: сервис :8080, Keycloak :8180, Mailpit :8025, заглушка телефонии :8190), затем
@@ -87,6 +90,8 @@ except Exception: print("—"); sys.exit()
 print(d["error"]["messages"][0]["code"] if d.get("error") else "ok")' "$WORK/r.json"
 }
 field() { python3 -c "import json,sys; r=json.load(open('$WORK/r.json'))['result']; print($1)"; }
+# field_error <python-выражение над первым сообщением ошибки m> — из последнего ответа
+field_error() { python3 -c "import json; m=json.load(open('$WORK/r.json'))['error']['messages'][0]; print($1)"; }
 # audit <id> <действие> <python-выражение над первой записью i> — запись журнала админки
 audit() { api "$ADMIN" GET "/auth/admin/audit?objectId=$1&action=$2&pageSize=5" > /dev/null; field "(lambda i: $3)(r['items'][0])"; }
 # mails <почта> <тема> — сколько писем с такой темой пришло на адрес
@@ -148,6 +153,7 @@ curl -s -X DELETE "$MAILPIT/api/v1/search?query=to:$EMAIL_A" > /dev/null
 
 admin_login
 ADMIN_ID=$(api "$ADMIN" GET "/auth/admin/users?search=71234567890" > /dev/null; field 'r["items"][0]["id"]')
+MANAGER_ID=$(api "$ADMIN" GET "/auth/admin/users?search=70987654321" > /dev/null; field 'r["items"][0]["id"]')
 
 echo "1. Подписчик и люди"
 # Ключ подписи появляется при создании подписки, поэтому подписка — до запуска приёмника.
@@ -182,14 +188,17 @@ check "номер не указан — 400" "$(api "$ADMIN" PUT "/auth/admin/us
 check "не номер — 400" "$(api "$ADMIN" PUT "/auth/admin/users/$AID/phone" "$PHONE_BAD")" "400 invalid.format"
 check "тот же номер — 409" "$(api "$ADMIN" PUT "/auth/admin/users/$AID/phone" "$PHONE_A_SAME")" "409 users.phone_same"
 check "номер занят другим (8 (999) 000-91-62 — это B) — 409" "$(api "$ADMIN" PUT "/auth/admin/users/$AID/phone" "$PHONE_TAKEN")" "409 users.phone_taken"
+check "сотруднику (менеджер) номер не меняется — 403 users.staff_forbidden (иначе подконтрольный номер = вход под служебным аккаунтом)" \
+  "$(api "$ADMIN" PUT "/auth/admin/users/$MANAGER_ID/phone" "$PHONE_A_NEW")" "403 users.staff_forbidden"
+check "в отказе — что делать вместо: кабинет сотрудника или консоль Keycloak" "$(field_error 'm["message"].count("кабинете") + m["message"].count("Keycloak")')" 2
 check "себе номер менять нельзя — 403" "$(api "$ADMIN" PUT "/auth/admin/users/$ADMIN_ID/phone" "$PHONE_A_NEW")" "403 users.self_sign_in"
 check "нет такого человека — 404" "$(api "$ADMIN" PUT "/auth/admin/users/00000000-0000-0000-0000-000000000001/phone" "$PHONE_A_NEW")" "404 users.not_found"
 check "отказы ничего не изменили: номер и сессии на месте" "$(kc_user "$AID" 'u["username"]') $(status "$A1" GET /me/profile) $(status "$A2" GET /me/profile)" "$PERSON_A 200 200"
 check "отказы не оставили записей в журнале" "$(api "$ADMIN" GET "/auth/admin/audit?objectId=$AID&action=UserPhoneChanged&pageSize=5" > /dev/null; field 'len(r["items"])')" 0
 
 echo "3. Смена номера: человек A (с почтой)"
-check "номер изменён (ввели +7 (999) 000-92-71) — в карточке новый логин и телефон" \
-  "$(api "$ADMIN" PUT "/auth/admin/users/$AID/phone" "$PHONE_A_NEW") $(field 'r["username"] + " " + r["phone"]')" "200 ok $A_NEW +$A_NEW"
+check "номер изменён (ввели +7 (999) 000-92-71) — в ответе карточка с новым логином и телефоном, письмо ушло (notice=email), сессии завершены" \
+  "$(api "$ADMIN" PUT "/auth/admin/users/$AID/phone" "$PHONE_A_NEW") $(field 'r["user"]["username"] + " " + r["user"]["phone"] + " " + r["notice"] + " " + str(r["sessionsEnded"])')" "200 ok $A_NEW +$A_NEW email True"
 check "в Keycloak: логин — новый номер, атрибуты phone и phone_previous" \
   "$(kc_user "$AID" 'u["username"] + " " + u["attributes"]["phone"][0] + " " + u["attributes"]["phone_previous"][0]')" "$A_NEW +$A_NEW +$PERSON_A"
 check "в Keycloak записана дата смены (phone_changed_at)" "$(kc_user "$AID" '"phone_changed_at" in u["attributes"]')" True
@@ -198,6 +207,7 @@ check "обе старые сессии A завершены сразу (401)" "
 check "новым номером войти можно" "$(status "$A3" GET /me/profile)" 200
 check "старым номером войти нельзя" "$(login "$WORK/old" /me/ "$PERSON_A" | grep -c keycloak)" 1
 check "повторная смена — не чаще раза в сутки — 409" "$(api "$ADMIN" PUT "/auth/admin/users/$AID/phone" "$PHONE_A_AGAIN")" "409 users.phone_too_often"
+check "в отказе — как поправить ошибку (после времени; лимит один и у человека)" "$(field_error '"с ошибкой" in m["message"] and "после" in m["message"]')" True
 check "отказ ничего не изменил: логин A" "$(kc_user "$AID" 'u["username"]')" "$A_NEW"
 
 echo "4. Письмо человеку"
@@ -214,8 +224,8 @@ check "запись UserPhoneChanged: старый → новый, источн�
 check "в записи исполнитель — админ, объект — A" "$(audit "$AID" UserPhoneChanged 'str(i["actorId"] == "'"$ADMIN_ID"'") + " " + str(i["objectId"] == "'"$AID"'")')" "True True"
 
 echo "6. Человек B без почты: номер, который освободил A"
-check "B получает прежний номер A — 200 (номер свободен)" \
-  "$(api "$ADMIN" PUT "/auth/admin/users/$BID/phone" "$PHONE_B_NEW") $(field 'r["username"]')" "200 ok $PERSON_A"
+check "B получает прежний номер A — 200 (номер свободен); в ответе честно: письмо не отправлено (notice=no_email)" \
+  "$(api "$ADMIN" PUT "/auth/admin/users/$BID/phone" "$PHONE_B_NEW") $(field 'r["user"]["username"] + " " + r["notice"] + " " + str(r["sessionsEnded"])')" "200 ok $PERSON_A no_email True"
 check "в журнале: письма нет — no_email, прежний номер B записан" \
   "$(audit "$BID" UserPhoneChanged 'i["changes"]["notice"] + " " + i["changes"]["phone"]["old"]')" "no_email +$PERSON_B"
 check "SMS на новый номер не уходило" "$(phone_count "$PERSON_A" sms)" 0
@@ -236,16 +246,41 @@ check "себе отвязывать нельзя — 403" "$(api "$ADMIN" DELET
 : > "$A3"; login "$A3" /me/ "$A_NEW" > /dev/null
 check "сессия A до отвязки работает" "$(status "$A3" GET /me/profile)" 200
 BEFORE_MAILS=$(mails "$EMAIL_A" 'Способы входа изменены')
-check "Яндекс ID отвязан (остались Госуслуги) — ответ: способы входа" "$(api "$ADMIN" DELETE "/auth/admin/users/$AID/external-logins/yandex") $(field 'r["linkedProviders"]')" "200 ok ['esia']"
+check "Яндекс ID отвязан (остались Госуслуги) — ответ: способы входа, уведомление ушло, сессии завершены" \
+  "$(api "$ADMIN" DELETE "/auth/admin/users/$AID/external-logins/yandex") $(field 'str(r["methods"]["linkedProviders"]) + " " + r["notice"] + " " + str(r["sessionsEnded"])')" "200 ok ['esia'] email True"
 check "в Keycloak привязан только esia" "$(links "$AID")" esia
 check "все сессии A завершены (401)" "$(status "$A3" GET /me/profile)" 401
 check "письмо «Способы входа изменены» пришло" "$(mail_text "$EMAIL_A" 'Способы входа изменены' | grep -c -F 'Яндекс')" 1
 check "писем стало на одно больше" "$(mails "$EMAIL_A" 'Способы входа изменены')" "$((BEFORE_MAILS + 1))"
 check "журнал: UserExternalLoginUnlinked — провайдер, источник, письмо" \
   "$(audit "$AID" UserExternalLoginUnlinked 'i["changes"]["provider"] + " " + i["changes"]["source"] + " " + i["changes"]["notice"]')" "yandex support email"
-check "Госуслуги у A тоже можно отвязать (есть пароль)" "$(api "$ADMIN" DELETE "/auth/admin/users/$AID/external-logins/esia") $(field 'r["linkedProviders"]')" "200 ok []"
+check "Госуслуги у A тоже можно отвязать (есть пароль)" "$(api "$ADMIN" DELETE "/auth/admin/users/$AID/external-logins/esia") $(field 'r["methods"]["linkedProviders"]')" "200 ok []"
 
-echo "9. Метрики и журнал сервиса"
+echo "9. Человек сам не меняет логин (держится на профиле пользователя: username и phone правит только admin)"
+# Профиль — состояние; Account REST API — закрыт целиком; страница UPDATE_PROFILE показывает логин только для чтения, а отправленный логин и phone не принимает.
+PROFILE_STATE=$(admin_api "$KC/admin/realms/$REALM/users/profile" | python3 -c '
+import json,sys
+p=json.load(sys.stdin); a={x["name"]: x for x in p["attributes"]}
+print(a["username"].get("permissions",{}).get("edit"), "phone" in a or p.get("unmanagedAttributePolicy") != "ENABLED")')
+check "профиль: username правит только admin; phone неуправляемый — не ENABLED" "$PROFILE_STATE" "['admin'] True"
+USER_TOKEN=$(curl -s -d grant_type=password -d client_id=dev-cli -d "username=$PERSON_A" -d "password=$PASSWORD" "$KC/realms/$REALM/protocol/openid-connect/token" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("access_token",""))')
+check "у человека есть токен (dev-cli, пароль)" "$([ -n "$USER_TOKEN" ] && echo да)" да
+check "Account REST API закрыт: смена логина через него — 404 «account management not enabled»" \
+  "$(curl -s -o "$WORK/acc.json" -w '%{http_code}' -X POST -H "Authorization: Bearer $USER_TOKEN" -H 'Content-Type: application/json' -d '{"username":"hacked-by-user"}' "$KC/realms/$REALM/account") $(python3 -c "import json; print(json.load(open('$WORK/acc.json')).get('error'))")" \
+  "404 account management not enabled"
+JP="$WORK/profile"; : > "$JP"
+curl -s -o /dev/null -D "$WORK/hp" -b "$JP" -c "$JP" "$API/auth/login?return_to=/me/"
+curl -s -o "$WORK/pp.html" -D "$WORK/hp" -b "$JP" -c "$JP" "$(header "$WORK/hp" location)&kc_action=UPDATE_PROFILE"
+curl -s -o "$WORK/pp.html" -D "$WORK/hp" -b "$JP" -c "$JP" --data-urlencode "username=$PERSON_A" --data-urlencode "password=$PASSWORD" "$(form_action "$WORK/pp.html")"
+curl -s -o "$WORK/pp.html" -D "$WORK/hp" -b "$JP" -c "$JP" "$(header "$WORK/hp" location)"
+check "действие UPDATE_PROFILE: страница профиля, логин — только для чтения" \
+  "$(kc_page "$WORK/pp.html") $(kc "$WORK/pp.html" '[a["readOnly"] for a in c["profile"]["attributes"] if a["name"] == "username"][0]')" "login-update-profile.ftl True"
+curl -s -o "$WORK/pp2.html" -D "$WORK/hp" -b "$JP" -c "$JP" --data-urlencode "username=hacked-by-user" --data-urlencode "phone=+79990000999" --data-urlencode "firstName=Проверка" "$(form_action "$WORK/pp.html")"
+check "отправленный логин не принят: страница осталась, есть ошибка поля" "$(kc_page "$WORK/pp2.html") $([ -n "$(feedback "$WORK/pp2.html")" ] && echo ошибка)" "login-update-profile.ftl ошибка"
+check "логин B прежний, пользователя hacked-by-user нет, phone не подменён" \
+  "$(kc_user "$BID" 'u["username"] + " " + u["attributes"]["phone"][0]') $(user_id hacked-by-user | wc -c | tr -d ' ')" "$PERSON_A +$PERSON_A 1"
+
+echo "10. Метрики и журнал сервиса"
 M=$(curl -s "$METRICS/metrics")
 check "метрика support_actions{phone_change, ok}" "$(echo "$M" | grep -c '^auth_support_actions_total{.*action="phone_change".*result="ok".*} [1-9]')" 1
 check "метрика support_actions{phone_change, refused}" "$(echo "$M" | grep -c '^auth_support_actions_total{.*action="phone_change".*result="refused".*} [1-9]')" 1

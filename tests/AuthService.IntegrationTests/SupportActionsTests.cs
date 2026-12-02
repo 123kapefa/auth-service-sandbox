@@ -51,7 +51,7 @@ public sealed class SupportActionsTests : IClassFixture<AuthServiceWebFactory>
     [Fact]
     public async Task ChangePhone_Done_LoginAndPhoneChanged_CardReturned()
     {
-        JsonElement card = await ResultAsync(await ChangePhoneAsync(NEW_PHONE));
+        JsonElement card = await CardAsync(await ChangePhoneAsync(NEW_PHONE));
 
         Assert.Equal(NEW_LOGIN, card.GetProperty("username").GetString());
         Assert.Equal(NEW_E164, card.GetProperty("phone").GetString());
@@ -69,7 +69,7 @@ public sealed class SupportActionsTests : IClassFixture<AuthServiceWebFactory>
     [InlineData("+7 999 000-00-42")]
     public async Task ChangePhone_AnyCommonForm_SameE164(string input)
     {
-        JsonElement card = await ResultAsync(await ChangePhoneAsync(input));
+        JsonElement card = await CardAsync(await ChangePhoneAsync(input));
 
         Assert.Equal(NEW_E164, card.GetProperty("phone").GetString());
     }
@@ -81,6 +81,7 @@ public sealed class SupportActionsTests : IClassFixture<AuthServiceWebFactory>
     [InlineData("12345", "invalid.format")]
     [InlineData("+7999000004212345678", "invalid.format")]
     [InlineData("customer@sandbox.test", "invalid.format")]
+    [InlineData("+7 999 000 00 42 00000000000000000000", "length.is.invalid")] // длиннее 32 символов — до разбора номера
     public async Task ChangePhone_Invalid_BadRequest_NothingChanged(string? phone, string code)
     {
         await AssertErrorAsync(await ChangePhoneAsync(phone), HttpStatusCode.BadRequest, code);
@@ -127,7 +128,7 @@ public sealed class SupportActionsTests : IClassFixture<AuthServiceWebFactory>
         await _keycloak.UpdateUserAsync(emailAccount.Id, new UserChanges(null, new Dictionary<string, string?> { ["phone"] = "+79990000077" }, "other@sandbox.test"), default);
         _keycloak.UsernameChanges.Clear();
 
-        JsonElement card = await ResultAsync(await ChangePhoneAsync(NEW_PHONE, userId: emailAccount.Id));
+        JsonElement card = await CardAsync(await ChangePhoneAsync(NEW_PHONE, userId: emailAccount.Id));
 
         Assert.Equal("other@sandbox.test", card.GetProperty("username").GetString());
         Assert.Equal(NEW_E164, card.GetProperty("phone").GetString());
@@ -313,6 +314,111 @@ public sealed class SupportActionsTests : IClassFixture<AuthServiceWebFactory>
         Assert.True(metrics.Sum("support_actions", ("action", "phone_change"), ("result", "refused")) >= 1);
     }
 
+
+    [Fact]
+    public async Task ChangePhone_Done_ResponseSaysNoticeSent_SessionsEnded()
+    {
+        JsonElement response = await ResultAsync(await ChangePhoneAsync(NEW_PHONE));
+
+        Assert.Equal("email", response.GetProperty("notice").GetString());
+        Assert.True(response.GetProperty("sessionsEnded").GetBoolean());
+    }
+
+    [Theory]
+    [InlineData("89990000042", "79990000042")] // российский формат: 8 → 7
+    [InlineData("81312345678", "71312345678")] // и у иностранного на «8» — так же, как у плагина (PhoneNormalizer): известное совпадение, а не расхождение
+    public async Task ChangePhone_EightPrefix_SameAsPlugin(string input, string expectedLogin)
+    {
+        JsonElement card = await CardAsync(await ChangePhoneAsync(input));
+
+        Assert.Equal(expectedLogin, card.GetProperty("username").GetString());
+    }
+
+    [Fact]
+    public async Task ChangePhone_StaffTarget_Forbidden_NothingChanged()
+    {
+        await AssertErrorAsync(await ChangePhoneAsync(NEW_PHONE, userId: TestUser.ManagerInManagerMode.Id), HttpStatusCode.Forbidden, "users.staff_forbidden");
+
+        Assert.Empty(_keycloak.UsernameChanges);
+        Assert.Empty(_factory.AuditLog.Entries);
+        Assert.Empty(_factory.Notices.PhoneChanges);
+        Assert.Empty(_keycloak.Logouts);
+    }
+
+    [Fact]
+    public async Task ChangePhone_StaffTarget_MessageSaysWhatToDoInstead()
+    {
+        HttpResponseMessage response = await ChangePhoneAsync(NEW_PHONE, userId: TestUser.ManagerInManagerMode.Id);
+
+        using JsonDocument body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        string? message = body.RootElement.GetProperty("error").GetProperty("messages")[0].GetProperty("message").GetString();
+        Assert.Contains("кабинете", message, StringComparison.Ordinal);
+        Assert.Contains("Keycloak", message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ChangePhone_TooOften_MessageSaysHowToFixMistake()
+    {
+        await ResultAsync(await ChangePhoneAsync(NEW_PHONE));
+
+        HttpResponseMessage response = await ChangePhoneAsync("+79990000043");
+
+        using JsonDocument body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        string? message = body.RootElement.GetProperty("error").GetProperty("messages")[0].GetProperty("message").GetString();
+        Assert.Contains("после", message, StringComparison.Ordinal);
+        Assert.Contains("с ошибкой", message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ChangePhone_KeycloakConflictOnLogin_PhoneTaken_CountedAsRefused()
+    {
+        // Номер заняли между проверкой и записью: Keycloak отвечает 409 — это «номер занят», а не сбой сервера входа.
+        _keycloak.UsernameUpdateFailure = IdentityProviderErrors.UsernameTaken();
+        using var metrics = new MetricsRecorder(AuthMetrics.METER_NAME);
+
+        await AssertErrorAsync(await ChangePhoneAsync(NEW_PHONE), HttpStatusCode.Conflict, "users.phone_taken");
+
+        Assert.Empty(_factory.AuditLog.Entries);
+        Assert.Empty(_keycloak.Logouts);
+        Assert.True(metrics.Sum("support_actions", ("action", "phone_change"), ("result", "refused")) >= 1);
+        Assert.Equal(0, metrics.Sum("support_actions", ("action", "phone_change"), ("result", "error")));
+    }
+
+    [Fact]
+    public async Task ChangePhone_SessionsNotEnded_StillSuccess_ResponseAndJournalSayNo()
+    {
+        _keycloak.LogoutFailure = IdentityProviderErrors.Unavailable();
+        using var metrics = new MetricsRecorder(AuthMetrics.METER_NAME);
+
+        JsonElement response = await ResultAsync(await ChangePhoneAsync(NEW_PHONE));
+
+        Assert.False(response.GetProperty("sessionsEnded").GetBoolean());
+        Assert.Equal(NEW_LOGIN, response.GetProperty("user").GetProperty("username").GetString());
+        Assert.Equal(NEW_LOGIN, (await _keycloak.GetUserAsync(TestUser.Customer.Id, default)).Value.Username);
+        Assert.False(ChangesOf(Assert.Single(_factory.AuditLog.Entries)).GetProperty("sessionsEnded").GetBoolean());
+        Assert.True(metrics.Sum("support_actions", ("action", "phone_change"), ("result", "partial")) >= 1);
+    }
+
+    [Fact]
+    public async Task ChangePhone_ResponseSaysNoEmail_WhenEmailNotConfirmed()
+    {
+        _keycloak.Add(TestUser.Customer, [], email: "customer@sandbox.test"); // почта не подтверждена
+
+        JsonElement response = await ResultAsync(await ChangePhoneAsync(NEW_PHONE));
+
+        Assert.Equal("no_email", response.GetProperty("notice").GetString());
+    }
+
+    [Fact]
+    public async Task ChangePhone_ResponseSaysNoticeFailed()
+    {
+        _factory.Notices.Failure = IdentityProviderErrors.Unavailable();
+
+        JsonElement response = await ResultAsync(await ChangePhoneAsync(NEW_PHONE));
+
+        Assert.Equal("failed", response.GetProperty("notice").GetString());
+    }
+
     // ---------- 16.3: отвязка внешнего входа ----------
 
     [Fact]
@@ -320,9 +426,11 @@ public sealed class SupportActionsTests : IClassFixture<AuthServiceWebFactory>
     {
         _keycloak.Link(TestUser.Customer, "yandex", "esia");
 
-        JsonElement result = await ResultAsync(await UnlinkAsync("yandex"));
+        JsonElement response = await ResultAsync(await UnlinkAsync("yandex"));
 
-        Assert.Equal(["esia"], [.. result.GetProperty("linkedProviders").EnumerateArray().Select(item => item.GetString()!)]);
+        Assert.Equal("email", response.GetProperty("notice").GetString());
+        Assert.True(response.GetProperty("sessionsEnded").GetBoolean());
+        Assert.Equal(["esia"], [.. response.GetProperty("methods").GetProperty("linkedProviders").EnumerateArray().Select(item => item.GetString()!)]);
         Assert.Equal((TestUser.Customer.Id, "yandex"), Assert.Single(_keycloak.Unlinked));
         Assert.Equal((TestUser.Customer.Id, new SignInMethodNotice("unlinked", "yandex")), Assert.Single(_factory.Notices.Sent));
         AuditEntry entry = Assert.Single(_factory.AuditLog.Entries);
@@ -434,6 +542,45 @@ public sealed class SupportActionsTests : IClassFixture<AuthServiceWebFactory>
         Assert.Equal("failed", ChangesOf(Assert.Single(_factory.AuditLog.Entries)).GetProperty("notice").GetString());
     }
 
+
+    [Fact]
+    public async Task Unlink_OtherProviderOnInProject_Allowed_ProjectSsoKeepsSignIn()
+    {
+        // Свои способы выключены, но Госуслуги привязаны и включены в проекте (SSO проекта): после отвязки Яндекс ID войти есть чем.
+        AllOwnDisabledWithAuthenticator();
+        _keycloak.Link(TestUser.Customer, "yandex", "esia");
+
+        JsonElement response = await ResultAsync(await UnlinkAsync("yandex"));
+
+        Assert.Equal(["esia"], [.. response.GetProperty("methods").GetProperty("linkedProviders").EnumerateArray().Select(item => item.GetString()!)]);
+    }
+
+    [Fact]
+    public async Task Unlink_SessionsNotEnded_StillSuccess_ResponseAndJournalSayNo()
+    {
+        _keycloak.Link(TestUser.Customer, "yandex");
+        _keycloak.LogoutFailure = IdentityProviderErrors.Unavailable();
+        using var metrics = new MetricsRecorder(AuthMetrics.METER_NAME);
+
+        JsonElement response = await ResultAsync(await UnlinkAsync("yandex"));
+
+        Assert.False(response.GetProperty("sessionsEnded").GetBoolean());
+        Assert.Single(_keycloak.Unlinked);
+        Assert.False(ChangesOf(Assert.Single(_factory.AuditLog.Entries)).GetProperty("sessionsEnded").GetBoolean());
+        Assert.True(metrics.Sum("support_actions", ("action", "external_unlink"), ("result", "partial")) >= 1);
+    }
+
+    [Fact]
+    public async Task Unlink_NoticeFails_ResponseSaysFailed()
+    {
+        _keycloak.Link(TestUser.Customer, "yandex");
+        _factory.Notices.Failure = IdentityProviderErrors.Unavailable();
+
+        JsonElement response = await ResultAsync(await UnlinkAsync("yandex"));
+
+        Assert.Equal("failed", response.GetProperty("notice").GetString());
+    }
+
     [Fact]
     public async Task Unlink_Metrics_OkAndRefused()
     {
@@ -487,6 +634,8 @@ public sealed class SupportActionsTests : IClassFixture<AuthServiceWebFactory>
         using HttpClient client = _factory.CreateClientFor(caller ?? TestUser.AdminInAdminMode, DateTimeOffset.UtcNow - (loggedInAgo ?? TimeSpan.Zero));
         return await client.DeleteAsync(new Uri($"/auth/admin/users/{userId ?? TestUser.Customer.Id}/external-logins/{provider}", UriKind.Relative));
     }
+
+    private static async Task<JsonElement> CardAsync(HttpResponseMessage response) => (await ResultAsync(response)).GetProperty("user");
 
     private static async Task<JsonElement> ResultAsync(HttpResponseMessage response)
     {

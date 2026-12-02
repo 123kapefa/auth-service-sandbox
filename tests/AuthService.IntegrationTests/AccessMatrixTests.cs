@@ -8,23 +8,33 @@ using Xunit;
 
 namespace AuthService.IntegrationTests;
 
-/// <summary>Матрица прав (бывшая check-api.sh): по каждому пользователю и режиму — куда пускают, а где 403 (без токена — 401).</summary>
+/// <summary>
+/// Матрица прав (бывшая check-api.sh): по каждому пользователю и режиму — где запрос доходит до обработчика (код ответа из явного списка), а где 403 с кодом
+/// причины (auth.permission_missing или auth.mode_required); без токена — 401. Живую проверку на настоящих токенах делает scripts/keycloak/check-admin.sh.
+/// </summary>
 public sealed class AccessMatrixTests(AuthServiceWebFactory factory) : IClassFixture<AuthServiceWebFactory>
 {
     private const string UNKNOWN_USER = "00000000-0000-0000-0000-00000000dead";
 
-    // Метод + путь. Боевые эндпоинты /me и админки, плюс тестовые маршруты для политик «роль + режим» и права profile.view
-    // (боевых эндпоинтов, которые держались бы только на них, у сервиса нет).
-    private static readonly (HttpMethod Method, string Path)[] _routes =
+    private const string MODE = "auth.mode_required";
+    private const string PERMISSION = "auth.permission_missing";
+
+    // Боевые эндпоинты /me и админки, плюс тестовые маршруты для политик «роль + режим» и права profile.view (боевых эндпоинтов, которые держались бы только на них,
+    // у сервиса нет). У каждого: какие коды ответа допустимы, когда запрос дошёл до обработчика (а не «любой, кроме 401/403»), и какой код ошибки у отказа 403.
+    // PUT с пустым телом на несуществующий id: обработчик отвечает 400 (нет поля), 404 (нет пользователя) или 409 — явный список, а не «что угодно».
+    private static readonly int[] _reachedHandler = [(int)HttpStatusCode.OK];
+    private static readonly int[] _reachedHandlerWithEmptyBody = [(int)HttpStatusCode.BadRequest, (int)HttpStatusCode.NotFound, (int)HttpStatusCode.Conflict];
+
+    private static readonly Route[] _routes =
     [
-        (HttpMethod.Get, "/me/"),
-        (HttpMethod.Get, AccessProbeEndpoints.ADMIN_ONLY),
-        (HttpMethod.Get, AccessProbeEndpoints.MANAGER_OR_ADMIN),
-        (HttpMethod.Get, AccessProbeEndpoints.PROFILE),
-        (HttpMethod.Get, "/auth/admin/users"),
-        (HttpMethod.Put, $"/auth/admin/users/{UNKNOWN_USER}/restriction"),
-        (HttpMethod.Put, $"/auth/admin/users/{UNKNOWN_USER}/role"),
-        (HttpMethod.Get, "/auth/admin/audit"),
+        new(HttpMethod.Get, "/me/", _reachedHandler, PERMISSION),
+        new(HttpMethod.Get, AccessProbeEndpoints.ADMIN_ONLY, _reachedHandler, MODE),
+        new(HttpMethod.Get, AccessProbeEndpoints.MANAGER_OR_ADMIN, _reachedHandler, MODE),
+        new(HttpMethod.Get, AccessProbeEndpoints.PROFILE, _reachedHandler, PERMISSION),
+        new(HttpMethod.Get, "/auth/admin/users", _reachedHandler, PERMISSION),
+        new(HttpMethod.Put, $"/auth/admin/users/{UNKNOWN_USER}/restriction", _reachedHandlerWithEmptyBody, PERMISSION),
+        new(HttpMethod.Put, $"/auth/admin/users/{UNKNOWN_USER}/role", _reachedHandlerWithEmptyBody, PERMISSION),
+        new(HttpMethod.Get, "/auth/admin/audit", _reachedHandler, PERMISSION),
     ];
 
     private static readonly string[] _customerRoutes = ["/me/", AccessProbeEndpoints.PROFILE];
@@ -48,18 +58,31 @@ public sealed class AccessMatrixTests(AuthServiceWebFactory factory) : IClassFix
 
     [Theory]
     [MemberData(nameof(AllowedRoutes))]
-    public async Task User_GetsOkOnlyWhereAllowed_ElseForbidden(TestUser user, string[] allowed)
+    public async Task User_ReachesHandlerOnlyWhereAllowed_ElseForbiddenWithCode(TestUser user, string[] allowed)
     {
+        factory.IdentityAdmin.Reset(); // каталог ролей приложения нужен списку пользователей (без него — apps.not_found), как в остальных тестах админки
         using HttpClient client = factory.CreateClientFor(user);
 
-        foreach ((HttpMethod method, string path) in _routes)
+        foreach (Route route in _routes)
         {
-            using HttpResponseMessage response = await SendAsync(client, method, path);
+            using HttpResponseMessage response = await SendAsync(client, route.Method, route.Path);
             int code = (int)response.StatusCode;
-            // Допущенный пользователь доходит до обработчика: ответ любой, кроме 401/403 (на чужой id — 404, на пустое тело — 400).
-            bool ok = allowed.Contains(path) ? code is not (401 or 403) : code == 403;
-            Assert.True(ok, $"{user}: {method} {path} → {code}, разрешено: {allowed.Contains(path)}");
+            if (allowed.Contains(route.Path))
+            {
+                Assert.True(route.Reached.Contains(code), $"{user}: {route.Method} {route.Path} → {code} {await response.Content.ReadAsStringAsync()}, ожидали обработчик: {string.Join("/", route.Reached)}");
+            }
+            else
+            {
+                Assert.True(code == 403, $"{user}: {route.Method} {route.Path} → {code}, ожидали 403");
+                Assert.Equal(route.ForbiddenCode, await ErrorCodeAsync(response));
+            }
         }
+    }
+
+    private static async Task<string?> ErrorCodeAsync(HttpResponseMessage response)
+    {
+        using JsonDocument body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        return body.RootElement.GetProperty("error").GetProperty("messages")[0].GetProperty("code").GetString();
     }
 
     private static Task<HttpResponseMessage> SendAsync(HttpClient client, HttpMethod method, string path)
@@ -74,15 +97,17 @@ public sealed class AccessMatrixTests(AuthServiceWebFactory factory) : IClassFix
         return client.SendAsync(request);
     }
 
+    private sealed record Route(HttpMethod Method, string Path, int[] Reached, string ForbiddenCode);
+
     [Fact]
     public async Task Anonymous_GetsUnauthorizedEverywhere()
     {
         using HttpClient client = factory.CreateClientFor(null);
 
-        foreach ((HttpMethod method, string path) in _routes)
+        foreach (Route route in _routes)
         {
-            using HttpResponseMessage response = await SendAsync(client, method, path);
-            Assert.True(response.StatusCode == HttpStatusCode.Unauthorized, $"{method} {path} → {(int)response.StatusCode}");
+            using HttpResponseMessage response = await SendAsync(client, route.Method, route.Path);
+            Assert.True(response.StatusCode == HttpStatusCode.Unauthorized, $"{route.Method} {route.Path} → {(int)response.StatusCode}");
         }
     }
 

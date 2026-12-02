@@ -210,7 +210,7 @@ public static class AuthMetrics
 
     public static void RetentionDeleted(string kind, int count) => _retentionDeleted.Add(count, new KeyValuePair<string, object?>("kind", kind));
 
-    /// <summary>Действие поддержки закончилось: action — phone_change или external_unlink; result — ok, refused или error.</summary>
+    /// <summary>Действие поддержки закончилось: action — phone_change или external_unlink; result — ok, partial (сделано, но сессии завершить не удалось), refused или error.</summary>
     public static void SupportAction(string action, string result) =>
         _supportActions.Add(1, new KeyValuePair<string, object?>("action", action), Result(result));
 

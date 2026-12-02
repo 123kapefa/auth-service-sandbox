@@ -1,7 +1,14 @@
 import { keepPreviousData, queryOptions } from "@tanstack/react-query";
 import { type SignInMethods } from "@/entities/account-security";
 import { apiClient, type Envelope, unwrap } from "@/shared/api";
-import { type AppAccess, type UserDetail, type UserSession, type UsersPage } from "./types";
+import {
+  type AppAccess,
+  type ChangePhoneResult,
+  type UnlinkExternalLoginResult,
+  type UserDetail,
+  type UserSession,
+  type UsersPage,
+} from "./types";
 
 export interface UsersSearch {
   search: string;
@@ -30,15 +37,17 @@ export const userApi = {
     unwrap(
       await apiClient.get<Envelope<SignInMethods>>(`/auth/admin/users/${userId}/sign-in-methods`),
     ),
-  /** Сменить номер за человека (16.2): сервер приведёт номер к E.164; сессии человека завершатся, письмо уйдёт на подтверждённую почту. */
+  /** Сменить номер за человека (16.2): только покупателю; сервер приведёт номер к E.164. Ответ — карточка и итог письма и завершения сессий. */
   changePhone: async (userId: string, phone: string) =>
     unwrap(
-      await apiClient.put<Envelope<UserDetail>>(`/auth/admin/users/${userId}/phone`, { phone }),
+      await apiClient.put<Envelope<ChangePhoneResult>>(`/auth/admin/users/${userId}/phone`, {
+        phone,
+      }),
     ),
-  /** Отвязать внешний вход за человека (16.3): по правилу «последний способ»; ответ — способы входа после отвязки. */
+  /** Отвязать внешний вход за человека (16.3): по правилу «последний способ». Ответ — способы входа после отвязки и итог уведомления и сессий. */
   unlinkExternalLogin: async (userId: string, provider: string) =>
     unwrap(
-      await apiClient.delete<Envelope<SignInMethods>>(
+      await apiClient.delete<Envelope<UnlinkExternalLoginResult>>(
         `/auth/admin/users/${userId}/external-logins/${encodeURIComponent(provider)}`,
       ),
     ),

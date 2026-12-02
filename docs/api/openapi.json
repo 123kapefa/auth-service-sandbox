@@ -5500,7 +5500,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/EnvelopeOfSignInMethodsResponse"
+                  "$ref": "#/components/schemas/EnvelopeOfUnlinkExternalLoginResponse"
                 }
               }
             }
@@ -5837,7 +5837,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/EnvelopeOfUserDetailResponse"
+                  "$ref": "#/components/schemas/EnvelopeOfChangePhoneResponse"
                 }
               }
             }
@@ -9637,6 +9637,25 @@
           }
         }
       },
+      "ChangePhoneResponse": {
+        "required": [
+          "user",
+          "notice",
+          "sessionsEnded"
+        ],
+        "type": "object",
+        "properties": {
+          "user": {
+            "$ref": "#/components/schemas/UserDetailResponse"
+          },
+          "notice": {
+            "type": "string"
+          },
+          "sessionsEnded": {
+            "type": "boolean"
+          }
+        }
+      },
       "CodeBudgetUsage": {
         "required": [
           "spent",
@@ -10845,6 +10864,32 @@
           }
         }
       },
+      "EnvelopeOfChangePhoneResponse": {
+        "required": [
+          "result",
+          "error"
+        ],
+        "type": "object",
+        "properties": {
+          "result": {
+            "$ref": "#/components/schemas/ChangePhoneResponse"
+          },
+          "error": {
+            "$ref": "#/components/schemas/Error"
+          },
+          "isError": {
+            "type": "boolean"
+          },
+          "timeGenerated": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "traceId": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
       "EnvelopeOfCodeSettingsResponse": {
         "required": [
           "result",
@@ -11726,6 +11771,32 @@
         "properties": {
           "result": {
             "$ref": "#/components/schemas/TerminatedResponse"
+          },
+          "error": {
+            "$ref": "#/components/schemas/Error"
+          },
+          "isError": {
+            "type": "boolean"
+          },
+          "timeGenerated": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "traceId": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "EnvelopeOfUnlinkExternalLoginResponse": {
+        "required": [
+          "result",
+          "error"
+        ],
+        "type": "object",
+        "properties": {
+          "result": {
+            "$ref": "#/components/schemas/UnlinkExternalLoginResponse"
           },
           "error": {
             "$ref": "#/components/schemas/Error"
@@ -13184,6 +13255,25 @@
           "terminated": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
             "format": "int32"
+          }
+        }
+      },
+      "UnlinkExternalLoginResponse": {
+        "required": [
+          "methods",
+          "notice",
+          "sessionsEnded"
+        ],
+        "type": "object",
+        "properties": {
+          "methods": {
+            "$ref": "#/components/schemas/SignInMethodsResponse"
+          },
+          "notice": {
+            "type": "string"
+          },
+          "sessionsEnded": {
+            "type": "boolean"
           }
         }
       },

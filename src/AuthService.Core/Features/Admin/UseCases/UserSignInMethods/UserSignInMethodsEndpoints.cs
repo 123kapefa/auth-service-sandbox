@@ -1,4 +1,6 @@
+using AuthService.Contracts.Admin;
 using AuthService.Contracts.Me;
+using SignInMethodsResponse = AuthService.Contracts.Me.SignInMethodsResponse;
 using AuthService.Core.Abstractions;
 using AuthService.Core.Authorization;
 using AuthService.Core.Features.Admin.UseCases.AppUserRoles;
@@ -58,14 +60,14 @@ public sealed class UserSignInMethodsEndpoints : IEndpoint
         return result;
     }
 
-    private static async Task<EndpointResult<SignInMethodsResponse>> UnlinkAsync(
+    private static async Task<EndpointResult<UnlinkExternalLoginResponse>> UnlinkAsync(
         Guid userId,
         string provider,
         [FromServices] CurrentUser caller,
         [FromServices] SignInMethodsHandler handler,
         CancellationToken cancellationToken)
     {
-        Result<SignInMethodsResponse, Error> result =
+        Result<UnlinkExternalLoginResponse, Error> result =
             await handler.UnlinkByAdminAsync(new RoleChangeActor(caller.Id, caller.AuthenticatedAt), userId, provider, cancellationToken);
         return result;
     }

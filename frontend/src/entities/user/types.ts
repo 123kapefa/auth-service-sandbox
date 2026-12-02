@@ -1,3 +1,6 @@
+import { type SignInMethods } from "@/entities/account-security";
+import { type SupportOutcome } from "@/shared/lib/notify";
+
 /** Строка списка пользователей (GET /auth/admin/users). */
 export interface UserListItem {
   id: string;
@@ -34,6 +37,16 @@ export interface UserDetail extends UserListItem {
   passkeys?: UserPasskey[] | null;
   /** Набор кодов восстановления; null — набора нет. */
   recoveryCodes?: UserRecoveryCodes | null;
+}
+
+/** Ответ действия «Сменить номер»: карточка после смены и итог побочных шагов (смена уже сделана в любом случае). */
+export interface ChangePhoneResult extends SupportOutcome {
+  user: UserDetail;
+}
+
+/** Ответ действия «Отвязать внешний вход»: способы входа после отвязки и итог побочных шагов. */
+export interface UnlinkExternalLoginResult extends SupportOutcome {
+  methods: SignInMethods;
 }
 
 /** Ключ доступа в карточке: подпись, которую дал человек, и когда добавлен. */
