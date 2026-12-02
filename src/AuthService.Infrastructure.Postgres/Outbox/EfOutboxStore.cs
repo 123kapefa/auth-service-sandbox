@@ -83,6 +83,13 @@ internal sealed class EfOutboxStore(AuthDbContext db) : IOutboxStore
             "UPDATE auth.outbox_messages SET locked_until = NULL, attempts = attempts - 1 WHERE id = @id AND attempts = @attempt AND delivered_at IS NULL AND dead_at IS NULL",
             cancellationToken, ("id", id), ("attempt", attempt));
 
+    // Ключ события пользователя — «{подписка:N}:{пользователь:N}» (UserEvents.BuildAsync): по нему находим события человека у всех подписок.
+    public async Task<int> AnonymizeUserEventsAsync(Guid userId, CancellationToken cancellationToken) =>
+        await ExecuteAsync(
+            "UPDATE auth.outbox_messages SET payload = jsonb_set(payload, '{data}', '{}'::jsonb) "
+            + "WHERE type IN ('user.phone_changed', 'user.email_changed') AND key LIKE @key AND payload ? 'data' AND payload -> 'data' <> '{}'::jsonb",
+            cancellationToken, ("key", $"%:{userId:N}"));
+
     public async Task<OutboxState> StateAsync(DateTimeOffset now, CancellationToken cancellationToken)
     {
         await using DbCommand command = await CommandAsync(

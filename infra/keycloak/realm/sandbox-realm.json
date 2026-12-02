@@ -3,7 +3,7 @@
   "enabled": true,
   "displayName": "Auth Sandbox",
   "attributes": {
-    "platform.realmVersion": "6"
+    "platform.realmVersion": "7"
   },
   "sslRequired": "none",
   "registrationAllowed": false,
@@ -597,6 +597,7 @@
   },
   "adminPermissionsEnabled": true,
   "eventsEnabled": true,
+  "eventsListeners": ["platform-event-log"],
   "eventsExpiration": 2592000,
   "adminEventsEnabled": true,
   "adminEventsDetailsEnabled": true,

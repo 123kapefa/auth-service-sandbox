@@ -36,14 +36,14 @@ final class HttpPhoneProvider implements PhoneProvider {
     public Optional<String> call(KeycloakSession session, String phone) {
         try (SimpleHttpResponse response = SimpleHttp.create(session).doPost(url + "/call").param("phone", phone).asResponse()) {
             if (response.getStatus() != 200) {
-                LOG.warnf("Звонок на %s не удался: провайдер ответил %d", PhoneNormalizer.toE164(phone), response.getStatus());
+                LOG.warnf("Звонок на %s не удался: провайдер ответил %d", PersonalData.maskPhone(phone), response.getStatus());
                 return Optional.empty();
             }
             JsonNode json = response.asJson();
             String code = json == null ? "" : json.path("code").asText();
             return CALL_CODE.matcher(code).matches() ? Optional.of(code) : Optional.empty();
         } catch (IOException e) {
-            LOG.warnf(e, "Звонок на %s не удался", PhoneNormalizer.toE164(phone));
+            LOG.warnf("Звонок на %s не удался: %s", PersonalData.maskPhone(phone), PersonalData.errorType(e));
             return Optional.empty();
         }
     }
@@ -65,12 +65,12 @@ final class HttpPhoneProvider implements PhoneProvider {
         }
         try (SimpleHttpResponse response = request.asResponse()) {
             if (response.getStatus() != 200) {
-                LOG.warnf("SMS на %s не ушла: провайдер ответил %d", PhoneNormalizer.toE164(phone), response.getStatus());
+                LOG.warnf("SMS на %s не ушла: провайдер ответил %d", PersonalData.maskPhone(phone), response.getStatus());
                 return false;
             }
             return true;
         } catch (IOException e) {
-            LOG.warnf(e, "SMS на %s не ушла", PhoneNormalizer.toE164(phone));
+            LOG.warnf("SMS на %s не ушла: %s", PersonalData.maskPhone(phone), PersonalData.errorType(e));
             return false;
         }
     }

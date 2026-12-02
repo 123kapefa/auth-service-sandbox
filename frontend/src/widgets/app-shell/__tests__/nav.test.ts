@@ -46,12 +46,14 @@ describe("navItems", () => {
     expect(labels(session(["users.view", "branding.manage"]))).not.toContain("Вход и коды");
   });
 
-  it("журнал проекта — по audit.view; приложение только с журналом — тоже в меню", () => {
+  it("журнал и хранение данных проекта — по audit.view; приложение только с журналом — тоже в меню", () => {
     expect(labels(session(["audit.view"], [app("manager-1c", ["audit.view"])]))).toEqual([
       "Обзор",
       "Журнал",
+      "Хранение данных",
       "manager-1c",
     ]);
+    expect(labels(session(["users.view"]))).not.toContain("Хранение данных");
   });
 
   it("админ приложения: только своё приложение", () => {

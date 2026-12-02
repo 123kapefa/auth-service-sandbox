@@ -10,6 +10,7 @@ export const ACTION_LABELS: Record<string, string> = {
   UserSignInMethodsReset: "Способы входа по умолчанию",
   UserExternalLoginUnlinked: "Отвязка внешнего входа",
   UserPhoneChanged: "Смена номера",
+  UserDataExported: "Выгрузка данных человека",
   PermissionCreated: "Право создано",
   PermissionDeleted: "Право удалено",
   RoleCreated: "Роль создана",

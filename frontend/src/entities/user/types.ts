@@ -28,6 +28,8 @@ export interface UserDetail extends UserListItem {
   hasTwoFactor: boolean;
   /** Согласие на обработку данных; null — не давал. */
   consent: UserConsent | null;
+  /** Человек запросил удаление аккаунта: когда он будет удалён; null — не запрашивал. */
+  deletionScheduledAt: string | null;
 }
 
 /** Согласие пользователя: версия, когда и каким способом входа. */

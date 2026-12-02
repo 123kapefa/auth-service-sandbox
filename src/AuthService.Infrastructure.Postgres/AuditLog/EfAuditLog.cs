@@ -40,6 +40,29 @@ internal sealed class EfAuditLog(AuthDbContext db) : IAuditLog
         await transaction.CommitAsync(cancellationToken);
     }
 
+    public async Task EraseUserAsync(Guid userId, IReadOnlyCollection<Guid> relatedObjectIds, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(relatedObjectIds);
+
+        Guid[] related = [.. relatedObjectIds];
+        string[] withPersonalDetails = [.. AuditActions.WithPersonalDetails];
+
+        // Подробности, где лежат телефон или почта человека (смена номера, письмо для сброса пароля).
+        await db.AuditEntries
+            .Where(entry => entry.ObjectId == userId && withPersonalDetails.Contains(entry.Action))
+            .ExecuteUpdateAsync(setters => setters.SetProperty(entry => entry.Changes, "{}"), cancellationToken);
+
+        // Как звался объект (логин — телефон или почта; адрес приглашения).
+        await db.AuditEntries
+            .Where(entry => entry.ObjectId == userId || related.Contains(entry.ObjectId))
+            .ExecuteUpdateAsync(setters => setters.SetProperty(entry => entry.ObjectName, (string?)null), cancellationToken);
+
+        // Исполнитель записан по телефону.
+        await db.AuditEntries
+            .Where(entry => entry.ActorId == userId)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(entry => entry.ActorName, (string?)null), cancellationToken);
+    }
+
     public async Task<AuditPage> SearchAsync(AuditQuery query, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(query);
@@ -83,5 +106,17 @@ internal sealed class EfAuditLog(AuthDbContext db) : IAuditLog
             .ToListAsync(cancellationToken);
 
         return new AuditPage([.. page.Take(query.PageSize)], page.Count > query.PageSize);
+    }
+    public async Task<int> PurgeAsync(DateTimeOffset before, int batchSize, CancellationToken cancellationToken)
+    {
+        // Пачка: сначала идентификаторы самых старых (по индексу occurred_at), потом удаление по ним. Две реплики, взявшие одни и те же строки, не мешают
+        // друг другу: удаляется то, что ещё есть, а считается то, что удалил именно этот вызов.
+        List<Guid> ids = await db.AuditEntries
+            .Where(entry => entry.OccurredAt < before)
+            .OrderBy(entry => entry.OccurredAt)
+            .Select(entry => entry.Id)
+            .Take(batchSize)
+            .ToListAsync(cancellationToken);
+        return ids.Count == 0 ? 0 : await db.AuditEntries.Where(entry => ids.Contains(entry.Id)).ExecuteDeleteAsync(cancellationToken);
     }
 }

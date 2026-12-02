@@ -21,6 +21,7 @@ internal static class ApiDescriptions
         ("Вход и сессия", "Вход через Keycloak, обновление и завершение сессии, смена режима (роли), переходы в личный кабинет."),
         ("Профиль и безопасность", "Данные текущего пользователя, оформление, устройства и сессии, журнал входов."),
         ("Способы входа пользователя", "Какими способами входит сам пользователь: пароль, код, ключи доступа, внешние аккаунты."),
+        ("Удаление аккаунта", "Человек сам просит удалить свой аккаунт: запрос после недавнего входа, 14 дней ожидания (настройка), отмена в любой момент до срока; единственный админ приложения сначала передаёт права."),
         ("Приглашения", "Приглашения пользователей в приложение: создание и повтор администратором, переход по ссылке без входа."),
         ("Подписки на события", "Подписки сервисов на события пользователей и доступа (вебхуки с подписью): список, создание, смена ключа подписи."),
         ("Ключи сервисов", "Ключи доступа сервисов проекта к API сервиса входа: выпуск, перевыпуск, права, отзыв."),
@@ -39,10 +40,11 @@ internal static class ApiDescriptions
         (path => path.StartsWith("/auth/services/", StringComparison.Ordinal), "API для сервисов"),
         (path => path.StartsWith("/auth/invite/", StringComparison.Ordinal) || path.Contains("/invitations", StringComparison.Ordinal), "Приглашения"),
         (path => path.StartsWith("/me/sign-in-methods", StringComparison.Ordinal), "Способы входа пользователя"),
+        (path => path.StartsWith("/me/account-deletion", StringComparison.Ordinal), "Удаление аккаунта"),
         (path => path.StartsWith("/me", StringComparison.Ordinal) || path.StartsWith("/security/", StringComparison.Ordinal), "Профиль и безопасность"),
         (path => path.StartsWith("/auth/admin/sign-in/", StringComparison.Ordinal) || path.StartsWith("/auth/admin/codes/", StringComparison.Ordinal), "Способы входа проекта"),
         (path => path.Contains("/branding", StringComparison.Ordinal), "Оформление"),
-        (path => path.Contains("/audit", StringComparison.Ordinal) || path.StartsWith("/auth/admin/login-events", StringComparison.Ordinal), "Журнал"),
+        (path => path.Contains("/audit", StringComparison.Ordinal) || path.StartsWith("/auth/admin/login-events", StringComparison.Ordinal) || path.StartsWith("/auth/admin/retention", StringComparison.Ordinal), "Журнал"),
         (path => path.Contains("/roles", StringComparison.Ordinal) || path.Contains("/permissions", StringComparison.Ordinal), "Роли и права"),
         (path => path.StartsWith("/auth/admin/", StringComparison.Ordinal), "Пользователи"),
         (path => path.StartsWith("/auth/", StringComparison.Ordinal), "Вход и сессия"),
@@ -66,9 +68,13 @@ internal static class ApiDescriptions
         ["GET /me/profile"] = "Профиль текущего пользователя",
         ["GET /me/branding"] = "Оформление страниц для текущего пользователя",
         ["GET /me/security"] = "Сведения о безопасности аккаунта",
+        ["GET /me/data-export"] = "Выгрузить свои данные (файл JSON; не чаще 5 раз в час; без секретов)",
         ["GET /me/sign-in-methods"] = "Способы входа пользователя",
         ["PUT /me/sign-in-methods/{method}"] = "Включить или выключить способ входа",
         ["DELETE /me/sign-in-methods/providers/{provider}"] = "Отвязать внешний аккаунт",
+        ["GET /me/account-deletion"] = "Состояние удаления аккаунта",
+        ["POST /me/account-deletion"] = "Запросить удаление аккаунта",
+        ["DELETE /me/account-deletion"] = "Отменить удаление аккаунта",
         ["GET /security/logins"] = "История входов",
         ["GET /security/sessions"] = "Мои сессии",
         ["POST /security/sessions/{sessionId}/terminate"] = "Завершить сессию",
@@ -132,6 +138,7 @@ internal static class ApiDescriptions
         ["GET /auth/admin/audit"] = "Журнал действий администраторов",
         ["GET /auth/admin/apps/{clientId}/audit"] = "Журнал действий по приложению",
         ["GET /auth/admin/login-events"] = "События входа",
+        ["GET /auth/admin/retention"] = "Хранение данных: сроки по видам данных и результат очистки (только чтение)",
     };
 
     private static readonly Dictionary<string, string> _statusTexts = new(StringComparer.Ordinal)
@@ -251,6 +258,19 @@ internal static class ApiDescriptions
                     && (description.Length == 0 || description.All(char.IsAscii)))
                 {
                     plain.Description = russian;
+                }
+            }
+
+            if (string.Equals(route, "/me/data-export", StringComparison.Ordinal))
+            {
+                // Файл, а не конверт: состав — DataExportContents (раздел about внутри файла).
+                operation.Description = "Файл JSON со всеми данными текущего человека: профиль, способы входа, устройства, сессии, журнал входов, согласие, роли и доступ к приложениям, записи журнала аудита. " +
+                    "Без секретов (пароль, коды, ключи доступа, токены) и без данных других людей — что входит и что нет, перечислено в разделе about файла. " +
+                    "Ответ — вложение (Content-Disposition: attachment; filename=my-data-ГГГГ-ММ-ДД.json) с Cache-Control: no-store; недавний вход не нужен, " +
+                    "частота — не чаще 5 раз в час на человека (429 с Retry-After); каждая выгрузка записывается в журнал аудита без содержимого.";
+                if (operation.Responses.TryGetValue("200", out IOpenApiResponse? file) && file is OpenApiResponse ok)
+                {
+                    ok.Description = "Файл JSON (вложение), не конверт: поля описаны схемой.";
                 }
             }
 

@@ -1,4 +1,5 @@
 using AuthService.Core.Abstractions;
+using AuthService.Core.Features.AccountDeletion;
 using AuthService.Core.Features.Admin;
 using AuthService.Core.Features.Admin.Catalog;
 using AuthService.Core.Features.Admin.UseCases.AppAccess;
@@ -21,6 +22,7 @@ using AuthService.Core.Features.Auth.Cookies;
 using AuthService.Core.Features.Events;
 using AuthService.Core.Features.Invitations;
 using AuthService.Core.Features.Outbox;
+using AuthService.Core.Features.Retention;
 using AuthService.Core.Features.Auth.UseCases.BackchannelLogout;
 using AuthService.Core.Features.Auth.ReturnUrls;
 using AuthService.Core.Features.Auth.UseCases.Callback;
@@ -36,6 +38,7 @@ using Framework.Endpoints;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
 
 namespace AuthService.Core;
 
@@ -97,6 +100,7 @@ public static class Registration
         services.AddScoped<LoginDeviceRecorder>();
         services.AddScoped<Features.Phone.PhoneChangeRecorder>();
         services.AddScoped<LoginHistoryHandler>();
+        services.AddScoped<Features.Me.DataExport.DataExportHandler>();
         services.AddScoped<ServiceKeysHandler>();
         services.AddScoped<ServiceUsersHandler>();
         services.AddScoped<AppCatalogHandler>();
@@ -108,6 +112,19 @@ public static class Registration
         services.Configure<InvitationOptions>(configuration.GetSection(InvitationOptions.SECTION_NAME));
         services.AddScoped<InvitationsHandler>();
         services.AddScoped<InvitationAcceptance>();
+        services.Configure<AccountDeletionOptions>(configuration.GetSection(AccountDeletionOptions.SECTION_NAME));
+        services.AddScoped<LastAdminCheck>();
+        services.AddScoped<AccountDeletionAudit>();
+        services.AddScoped<AccountDeletionHandler>();
+        services.AddScoped<AccountDeletionProcessor>();
+        services.AddHostedService<AccountDeletionWorker>();
+        // Сроки хранения и фоновая очистка (15.4): значения проверяются при старте (отрицательный срок — сервис не запускается).
+        services.AddOptions<RetentionOptions>().Bind(configuration.GetSection(RetentionOptions.SECTION_NAME)).ValidateOnStart();
+        services.AddSingleton<IValidateOptions<RetentionOptions>, RetentionOptionsValidator>();
+        services.AddSingleton<RetentionState>();
+        services.AddScoped<RetentionCleaner>();
+        services.AddScoped<RetentionPolicyHandler>();
+        services.AddHostedService<RetentionWorker>();
 
         return services;
     }

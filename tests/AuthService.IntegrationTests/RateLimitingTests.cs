@@ -73,6 +73,26 @@ public sealed class RateLimitingTests : IClassFixture<AuthServiceWebFactory>, ID
         Assert.Equal(HttpStatusCode.Redirect, (await Get(client, LOGIN)).StatusCode); // вход считается отдельно
     }
 
+    [Fact]
+    public async Task AccountDeletion_ChangesOverLimit_429_OwnPolicy_ReadingStateNotLimited()
+    {
+        _factory.IdentityAdmin.Add(TestUser.Customer, []);
+        _factory.AccountDeletions.Reset();
+        using HttpClient client = Limited(("AccountDeletion:PermitLimit", "3"));
+        client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _factory.CreateToken(TestUser.Customer));
+
+        for (int i = 0; i < 3; i++)
+        {
+            Assert.Equal(HttpStatusCode.OK, (await client.DeleteAsync(new Uri("/me/account-deletion", UriKind.Relative))).StatusCode);
+        }
+
+        using HttpResponseMessage rejected = await client.DeleteAsync(new Uri("/me/account-deletion", UriKind.Relative));
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, rejected.StatusCode);
+        Assert.NotEmpty(rejected.Headers.GetValues("Retry-After"));
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(new Uri("/me/account-deletion", UriKind.Relative))).StatusCode);
+    }
+
     [Theory]
     [InlineData("/AUTH/INVITE/x")]
     [InlineData("/auth/invite/x/")]

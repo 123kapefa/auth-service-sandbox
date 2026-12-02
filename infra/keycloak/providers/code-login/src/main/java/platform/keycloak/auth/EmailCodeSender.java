@@ -64,7 +64,7 @@ final class EmailCodeSender implements CodeSender {
             session.getProvider(EmailSenderProvider.class).send(realm.getSmtpConfig(), target, subject, text, html);
             return true;
         } catch (EmailException | IOException | FreeMarkerException e) {
-            LOG.warnf(e, "Не удалось отправить код на %s", target);
+            LOG.warnf("Не удалось отправить код на %s: %s", PersonalData.maskEmail(target), PersonalData.errorType(e));
             return false;
         }
     }

@@ -23,6 +23,9 @@
 | События Keycloak (создан, удалён) подбираются? | `auth_keycloak_events_polled_total{result}` | `ok` растёт каждые 15 с, `error` нет |
 | События о действиях попадают в очередь? | `auth_events_not_queued_total`, `auth_audit_write_failed_total` | не растут |
 | Приглашения принимают? | `auth_invitations_total{result}` | `accepted` идёт за `created`; много `expired` — ссылки не доходят до людей или не открываются вовремя |
+| Очистка по срокам идёт? | `auth_retention_deleted_total{kind}`, страница «Хранение данных» | растёт по мере устаревания данных (на малом проекте может быть 0); «последняя очистка» на странице — не старше интервала (час). Оповещения нет |
+| Удаления аккаунтов доходят до конца? | `auth_account_deletions_total{result}` | `completed` идёт за `requested` через 14 дней; `error` — единицы, `blocked` разобрать. Оповещения нет |
+| Выгрузки данных собираются? | `auth_data_exports_total{result}` | `error` — единицы (Keycloak или база недоступны). Оповещения нет |
 
 Полный перечень меток и пример запросов — [monitoring.md](monitoring.md#метрики-сервиса-входа). Порты метрик (`:9100` сервис, `:9000` Keycloak) наружу не публикуются.
 
@@ -143,6 +146,48 @@ select id, type, key, created_at, dead_at, attempts, last_error from auth.outbox
 События Keycloak (создан, удалён, смена почты) приходят с задержкой опроса (`Events:KeycloakPollSeconds`, 15 с): `auth_keycloak_events_polled_total{result="ok"}` должен расти; растёт `error` — Keycloak или его Admin API недоступны для сервиса
 (оповещения на это нет); `KeycloakPollSeconds=0` — опрос выключен. Всплеск больше `Events:KeycloakMaxPages` × 100 событий за окно опроса теряет самые старые ([events.md](events.md#ограничения)).
 
+### Удаление аккаунта, очистка по срокам, выгрузка
+
+Оповещений на эти три процесса **нет**: сервис не будит, если очистка встала или удаление застряло. Смотрите сами — раз в неделю и после обновлений. Что они делают и что удаляют — [personal-data.md](personal-data.md).
+
+**Страница «Хранение данных»** — админка → «Хранение данных» (`/admin/retention`, право `audit.view`; API — `GET /auth/admin/retention`): по каждому виду срок, откуда он (сервис, очередь событий, Keycloak),
+когда очистка последний раз сработала и сколько удалила. «Последняя очистка» и счёт хранятся в памяти реплики, поэтому после перезапуска пусто, а при нескольких репликах страница показывает ту, что ответила.
+
+**Очистка не идёт.**
+
+1. `auth_retention_deleted_total{kind}` не растёт неделями при том, что данным больше срока — проверьте, что очистка включена: `Retention:RunEveryMinutes` не `0` ([environments.md](environments.md#персональные-данные-сроки-хранения-удаление-аккаунта-согласие)).
+   Неверные значения сервис не принимает при старте (не стартует вовсе), так что «молча сломанных» настроек нет, а `0` у вида — «не чистить».
+2. В журнале сервиса: `Очистка по сроку хранения: … не вышло, следующий круг повторит` — база недоступна или тайм-аут; `круг не удался` — сбой целого круга. Сбой вида не считается «последней очисткой» — страница
+   покажет старую дату.
+3. Сколько накопилось: `select count(*), min(occurred_at) from auth.audit_entries;` (аналогично `auth.login_devices` — `created_at`, `auth.invitations`, `auth.account_deletion_requests`). Строк больше пачки (1000)
+   очистка удаляет несколькими запросами за один круг.
+4. Срок событий входа Keycloak очисткой сервиса **не управляется**: `eventsExpiration` realm, страница его показывает или пишет «не известен».
+
+**Удаление застряло.** Запрос человека (`auth.account_deletion_requests`, статус `Pending`) с `scheduled_at` в прошлом должен исчезнуть в течение минут.
+
+```sql
+select id, user_id, requested_at, scheduled_at, status, attempts, next_attempt_at, locked_until, started_at
+from auth.account_deletion_requests where status = 'Pending' and scheduled_at < now() order by scheduled_at;
+```
+
+- **`attempts` растёт, `next_attempt_at` в будущем** — обработчик берёт запрос и не справляется (Keycloak или база недоступны); пауза растёт 1, 2, 4… до часа. Смотрите журнал сервиса (`Account deletion of user … failed; will retry`,
+  `postponed`) и `auth_account_deletions_total{result="error"}`; причина обычно в [Keycloak](#ошибки-keycloak-у-сервиса--authkeycloakerrors-authrefreshkeycloakerrors-authrefreshfailures) или
+  [базе](#база-сервиса-недоступна--authdatabaseunavailable). После починки запрос уйдёт сам.
+- **`attempts` 0, ничего не происходит** — обработчик выключен (`AccountDeletion:PollSeconds: 0`) или сервис остановлен.
+- **`locked_until` в будущем, `started_at` заполнен, а пользователь ещё есть в Keycloak** — реплика упала после точки невозврата: по истечении аренды (`AccountDeletion:LeaseSeconds`, 5 минут) запрос возьмёт другая и
+  дойдёт до конца; отмена в это время закрыта.
+- **`postponed: another replica is deleting an admin`** в журнале — штатно: проверка «последний админ» идёт по одному на весь сервис, запрос ждёт следующего круга.
+- **Статус `Blocked`** (`auth_account_deletions_total{result="blocked"}`): к сроку человек оказался единственным админом приложения (`blocked_apps` — какие). Это не сбой: человек видит «Удаление остановлено»
+  в кабинете. Свяжитесь с ним или с владельцем приложения: пусть передадут права, затем человек запросит удаление снова. Остановленный запрос хранится `Retention:AccountDeletionBlockedDays` (180).
+- **Токены удалённого человека** отзываются отметками в Redis; если Redis был недоступен, в журнале `Tokens of deleted user … were not revoked; they expire on their own` — токены истекут сами (до 15 минут).
+- **Подписчик не получил `user.deleted`** — как любое событие: [очередь событий](#очередь-событий-не-доставляется--authoutboxstuck-authoutboxdead-autheventsnotqueued).
+
+**Выгрузка данных не отдаётся.** 429 — человек выгрузил 5 раз за час (`RateLimiting:DataExport`; счёт в памяти реплики: после перезапуска или на другой реплике он свой). Ошибка и `auth_data_exports_total{result="error"}` — Keycloak или база
+не ответили: выгрузка собирается целиком, при сбое любой части файла нет; смотрите [Keycloak](#ошибки-keycloak-у-сервиса--authkeycloakerrors-authrefreshkeycloakerrors-authrefreshfailures) по `traceId` из ответа.
+
+**Согласие не появляется на входе.** Проверьте, что включено в админке («Согласие») и что заданы версия и ссылка: при неполных настройках согласие **тихо не запрашивается**, единственный след —
+предупреждение в журнале Keycloak `Согласие включено в realm …, но настройки неполные или неверные`. Версию человека и актуальность видно в карточке («не актуально»); при недоступном плагине признак не ставится.
+
 ### Перебор и неудачные входы — `AuthLoginFailuresSpike`, `AuthLoginFailureShareHigh`
 
 - Много неверных паролей или кодов за 5 минут (`Spike`) либо больше половины попыток неудачны (`ShareHigh`).
@@ -166,7 +211,7 @@ select id, type, key, created_at, dead_at, attempts, last_error from auth.outbox
 
 ### Нет оповещения, но люди жалуются на 429
 
-Лимиты запросов (`/auth/login`, `/auth/refresh`, `/auth/invite/*`, `/auth/services/*`) отвечают 429 с `Retry-After`; оповещения на них нет, цифры — `sum by (policy) (rate(auth_rate_limited_total[5m]))`.
+Лимиты запросов (`/auth/login`, `/auth/refresh`, `/auth/invite/*`, `/auth/services/*`, выгрузка данных, запрос и отмена удаления аккаунта) отвечают 429 с `Retry-After`; оповещения на них нет, цифры — `sum by (policy) (rate(auth_rate_limited_total[5m]))`.
 Если 429 получают настоящие клиенты — за прокси все видны одним адресом (не настроен `ForwardedHeaders:TrustedNetworks`) или лимит мал для вашего NAT.
 [environments.md](environments.md#лимиты-на-запросы-к-сервису).
 
@@ -241,12 +286,15 @@ scripts/keycloak/check-stand.sh                                       # осно
 | копия, потеря баз, восстановление | `check-backup.sh` | [migrations.md](migrations.md#резервные-копии) |
 | нагрузка (дымок; предел — `scripts/load/bench.sh`) | `check-load.sh` | [load-testing.md](load-testing.md) |
 | кэш каталога приложений | `check-catalog-cache.sh` | [ADR 0021](tech/adr/0021-app-catalog-cache.md) |
-| события: подписки, подпись, повторы, события Keycloak (вручную, в CI нет) | `check-events.sh` | [events.md](events.md) |
-| приглашения сотрудников (вручную, в CI нет) | `check-invitations.sh` | [access-and-roles.md](access-and-roles.md#приглашения-сотрудников) |
+| события: подписки, подпись, повторы, события Keycloak | `check-events.sh` | [events.md](events.md) |
+| приглашения сотрудников | `check-invitations.sh` | [access-and-roles.md](access-and-roles.md#приглашения-сотрудников) |
+| согласие на обработку: настройки, экран, запись, новая версия, отказ | `check-consent.sh` | [personal-data.md](personal-data.md#согласие-на-обработку) |
+| удаление аккаунта: запрос, отмена, срок, `user.deleted`, последний админ | `check-account-deletion.sh` | [personal-data.md](personal-data.md#удаление-аккаунта) |
+| сроки хранения и очистка | `check-retention.sh` | [personal-data.md](personal-data.md#сколько-хранится) |
 | описание API совпадает с кодом (в CI на каждый PR) | `scripts/ci/check-openapi.sh` | [embedding-guide.md](embedding-guide.md#9-события-клиент-для-браузера-описание-api) |
 | существующий проект на сервисе входа (education-platform; вручную) | `check-education-platform.sh` | [embedding-guide.md](embedding-guide.md#пример-education-platform) |
 | счётчики кодов в кластере, кэш на двух репликах | `scripts/k8s/check-kind.sh` | [kubernetes.md](kubernetes.md#стенд-в-kind) |
 | развёртывание из образов | `check-deploy.sh` | [release.md](release.md) |
 
 В CI это тяжёлые проверки: ночью, на тег, вручную и на PR по метке `run-heavy` (три параллельных стенда, развёртывание, kind, копии); лёгкий CI идёт на каждый PR
-([README](../README.md#живые-проверки-стенда)). Решения этапа — [ADR 0016–0023](tech/adr/README.md); события, формат ошибок и приглашения — [ADR 0024–0026](tech/adr/README.md).
+([README](../README.md#живые-проверки-стенда)). Решения этапа — [ADR 0016–0023](tech/adr/README.md); события, формат ошибок и приглашения — [ADR 0024–0026](tech/adr/README.md); согласие, права человека на свои данные и сроки хранения — [ADR 0027–0029](tech/adr/README.md).

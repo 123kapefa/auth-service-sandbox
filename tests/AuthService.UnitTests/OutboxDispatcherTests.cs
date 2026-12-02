@@ -229,6 +229,8 @@ public sealed class OutboxDispatcherTests
             return Task.CompletedTask;
         }
 
+        public Task<int> AnonymizeUserEventsAsync(Guid userId, CancellationToken cancellationToken) => Task.FromResult(0);
+
         public Task<OutboxState> StateAsync(DateTimeOffset now, CancellationToken cancellationToken) => Task.FromResult(new OutboxState(0, 0, 0));
 
         public Task<int> PurgeAsync(DateTimeOffset deliveredBefore, DateTimeOffset deadBefore, CancellationToken cancellationToken) => Task.FromResult(0);

@@ -19,6 +19,7 @@ export function navItems(access: AdminAccess): NavItem[] {
 
   if (access.projectAudit) {
     items.push({ to: "/journal", label: "Журнал" });
+    items.push({ to: "/retention", label: "Хранение данных" });
   }
 
   if (access.projectServices) {

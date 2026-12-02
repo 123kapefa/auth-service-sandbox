@@ -194,7 +194,7 @@ public final class CodeLoginAuthenticator implements Authenticator {
             .detail(Details.USERNAME, target.value())
             .detail(Details.REGISTER_METHOD, method(target))
             .success();
-        LOG.infof("Новый покупатель по коду: %s", target.value());
+        LOG.infof("Новый покупатель по коду: %s, способ %s", user.getId(), method(target));
         return user;
     }
 

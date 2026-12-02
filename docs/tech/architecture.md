@@ -198,6 +198,18 @@ Back-channel logout: Keycloak сообщает сервису о сессиях,
 - **Приглашения** — таблица `auth.invitations` (токен — только SHA-256), принятие в `/auth/callback` после обычного входа (`InvitationAcceptance`), роли выдаёт `UserRolesHandler`;
   запись журнала и событие `invitation.accepted` — одной транзакцией (подписчикам тип не рассылается).
 
+## Персональные данные
+
+([ADR 0027](adr/0027-consent-as-login-action.md), [ADR 0028](adr/0028-data-subject-rights.md), [ADR 0029](adr/0029-retention-and-logs-without-personal-data.md); как пользоваться — [personal-data.md](../personal-data.md))
+
+- **Согласие** — обязательное действие Keycloak `platform-consent` (плагин `code-login`, `ConsentAction`): настройки проекта в атрибутах realm `platform.consent.*`, согласие человека в его атрибутах; админка ходит в ресурс плагина
+  `/realms/{realm}/platform-consent/settings` (`KeycloakConsent`, `ConsentSettingsHandler`), доступ — роль realm `manage-sign-in` служебной учётки. Таблицы согласий в базе сервиса нет.
+- **Выгрузка** — `DataExportHandler` собирает файл из Keycloak (профиль, способы входа, сессии, события входа) и базы сервиса (устройства, журнал); состав — `DataExportContents`.
+- **Удаление аккаунта** — `AccountDeletionHandler` (запрос, отмена) и фоновый `AccountDeletionWorker` → `AccountDeletionProcessor` (проверка «последний админ» в `LastAdminCheck`, точка невозврата, удаление в Keycloak, отзыв токенов,
+  стирание данных сервиса, событие `user.deleted`). Запросы — `auth.account_deletion_requests`; взятие — `FOR UPDATE SKIP LOCKED` с арендой, номер взятия подтверждает владение, общая блокировка (advisory lock) на «удаление админов».
+- **Сроки хранения** — `RetentionWorker` → `RetentionCleaner` (пачками, по видам), таблица политики — `RetentionPolicyHandler`, состояние запусков в памяти — `RetentionState`.
+- **Журнал Keycloak без логина и IP** — слушатель `platform-event-log` (`EventLogListener`), маскирование — `PersonalData` в плагине.
+
 ## Единый формат ошибок
 
 ([ADR 0025](adr/0025-unified-error-format.md), список кодов — [api-errors.md](../api-errors.md))

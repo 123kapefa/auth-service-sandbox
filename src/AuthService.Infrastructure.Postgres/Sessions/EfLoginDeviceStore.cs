@@ -17,9 +17,6 @@ internal sealed class EfLoginDeviceStore(AuthDbContext db) : ILoginDeviceStore
             db.LoginDevices.Add(device);
             await db.SaveChangesAsync(cancellationToken);
         }
-
-        DateTimeOffset expired = device.CreatedAt - LoginDevice.Retention;
-        await db.LoginDevices.Where(found => found.CreatedAt < expired).ExecuteDeleteAsync(cancellationToken);
     }
 
     public async Task<IReadOnlyDictionary<string, string?>> GetUserAgentsAsync(
@@ -30,4 +27,18 @@ internal sealed class EfLoginDeviceStore(AuthDbContext db) : ILoginDeviceStore
             .AsNoTracking()
             .Where(found => found.UserId == userId && sessionIds.Contains(found.SessionId))
             .ToDictionaryAsync(found => found.SessionId, found => found.UserAgent, StringComparer.Ordinal, cancellationToken);
+
+    public async Task<int> DeleteForUserAsync(Guid userId, CancellationToken cancellationToken) =>
+        await db.LoginDevices.Where(found => found.UserId == userId).ExecuteDeleteAsync(cancellationToken);
+
+    public async Task<int> PurgeAsync(DateTimeOffset before, int batchSize, CancellationToken cancellationToken)
+    {
+        List<string> ids = await db.LoginDevices
+            .Where(found => found.CreatedAt < before)
+            .OrderBy(found => found.CreatedAt)
+            .Select(found => found.SessionId)
+            .Take(batchSize)
+            .ToListAsync(cancellationToken);
+        return ids.Count == 0 ? 0 : await db.LoginDevices.Where(found => ids.Contains(found.SessionId)).ExecuteDeleteAsync(cancellationToken);
+    }
 }

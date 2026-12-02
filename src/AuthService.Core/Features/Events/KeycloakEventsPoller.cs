@@ -137,7 +137,7 @@ public sealed partial class KeycloakEventsPoller(
                         found.Add(new Candidate($"created:{userId:N}", EventTypes.USER_CREATED, userId, loginEvent.Time, new { source = "keycloak", clientId = loginEvent.ClientId }));
                         break;
                     case "DELETE_ACCOUNT":
-                        found.Add(new Candidate($"deleted:{userId:N}", EventTypes.USER_DELETED, userId, loginEvent.Time, new { source = "keycloak" }));
+                        found.Add(new Candidate(UserEvents.DeletedFingerprint(userId), EventTypes.USER_DELETED, userId, loginEvent.Time, new { source = "keycloak" }));
                         break;
                     case "UPDATE_EMAIL":
                         found.Add(new Candidate(
@@ -186,7 +186,7 @@ public sealed partial class KeycloakEventsPoller(
                 }
                 else if (string.Equals(adminEvent.OperationType, "DELETE", StringComparison.Ordinal))
                 {
-                    found.Add(new Candidate($"deleted:{userId:N}", EventTypes.USER_DELETED, userId, adminEvent.Time, new { source = "keycloak" }));
+                    found.Add(new Candidate(UserEvents.DeletedFingerprint(userId), EventTypes.USER_DELETED, userId, adminEvent.Time, new { source = "keycloak" }));
                 }
             }
 

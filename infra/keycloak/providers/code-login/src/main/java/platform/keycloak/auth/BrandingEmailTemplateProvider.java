@@ -28,7 +28,7 @@ public final class BrandingEmailTemplateProvider extends FreeMarkerEmailTemplate
     @Override
     public void sendPasswordReset(String link, long expirationInMinutes) throws EmailException {
         if (user != null && SignInMethods.isDisabled(session, realm, user, SignInMethods.PASSWORD)) {
-            LOG.infof("Письмо «Забыли пароль» для %s не отправлено: вход по паролю выключен", user.getUsername());
+            LOG.infof("Письмо «Забыли пароль» для %s не отправлено: вход по паролю выключен", user.getId());
             return;
         }
         super.sendPasswordReset(link, expirationInMinutes);

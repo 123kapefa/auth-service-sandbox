@@ -48,6 +48,14 @@ public interface IOutboxStore
     /// <summary>Вернуть непрочитанное сообщение в очередь без траты попытки (остановка сервиса): другой экземпляр возьмёт его сразу, а не после аренды.</summary>
     Task ReleaseAsync(Guid id, int attempt, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Обезличить события человека в очереди (удаление аккаунта, 15.3): у <c>user.phone_changed</c> и <c>user.email_changed</c> содержимое <c>data</c>
+    /// (старый и новый номер или почта) заменяется на <c>{}</c> — в любом состоянии, и у недоставленных, и у доставленных, и у «мёртвых». Сообщение,
+    /// его id, тип, ключ и порядок остаются: диспетчер доставляет такое сообщение как обычное (подписчик узнаёт, что смена была, но не значения).
+    /// Возвращает, сколько сообщений изменено.
+    /// </summary>
+    Task<int> AnonymizeUserEventsAsync(Guid userId, CancellationToken cancellationToken);
+
     Task<OutboxState> StateAsync(DateTimeOffset now, CancellationToken cancellationToken);
 
     /// <summary>Удалить доставленные сообщения старше <paramref name="deliveredBefore"/> и «мёртвые» старше <paramref name="deadBefore"/>; возвращает, сколько удалено.</summary>

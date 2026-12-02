@@ -19,8 +19,24 @@ public static class AuditActions
     /// <summary>Человек отвязал внешний вход (Яндекс ID, Госуслуги) в кабинете.</summary>
     public const string USER_EXTERNAL_LOGIN_UNLINKED = "UserExternalLoginUnlinked";
 
+    /// <summary>Человек выгрузил свои данные из кабинета (15.2); содержимого в записи нет.</summary>
+    public const string USER_DATA_EXPORTED = "UserDataExported";
+
     /// <summary>Человек сам сменил номер (10.5) на странице Keycloak; запись — когда он вернулся в сервис.</summary>
     public const string USER_PHONE_CHANGED = "UserPhoneChanged";
+
+    /// <summary>
+    /// Удаление аккаунта самим человеком (15.3): запросил, отменил, аккаунт удалён, удаление остановлено (он последний админ приложения).
+    /// В записях только id: ни телефона, ни почты.
+    /// </summary>
+    public const string ACCOUNT_DELETION_REQUESTED = "AccountDeletionRequested";
+
+    public const string ACCOUNT_DELETION_CANCELLED = "AccountDeletionCancelled";
+    public const string ACCOUNT_DELETED = "AccountDeleted";
+    public const string ACCOUNT_DELETION_BLOCKED = "AccountDeletionBlocked";
+
+    /// <summary>Действия, в подробностях которых лежат телефон или почта: при удалении аккаунта подробности стираются.</summary>
+    public static readonly IReadOnlyList<string> WithPersonalDetails = [USER_PHONE_CHANGED, USER_PASSWORD_RESET_REQUESTED];
 
     public const string PERMISSION_CREATED = "PermissionCreated";
     public const string PERMISSION_DELETED = "PermissionDeleted";

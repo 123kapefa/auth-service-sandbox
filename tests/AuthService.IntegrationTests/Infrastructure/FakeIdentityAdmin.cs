@@ -45,6 +45,9 @@ public sealed class FakeIdentityAdmin : IIdentityAdmin
     /// <summary>Чтение журнала событий «Keycloak» падает (недоступен).</summary>
     public bool EventsUnavailable { get; set; }
 
+    /// <summary>Настройки хранения событий входа realm (как в песочнице: включено, 30 дней).</summary>
+    public LoginEventsSettings LoginEventsSettings { get; set; } = new(true, 2592000);
+
     /// <summary>У кого включена 2FA (OTP и коды восстановления).</summary>
     private readonly ConcurrentDictionary<Guid, bool> _twoFactor = new();
 
@@ -168,10 +171,15 @@ public sealed class FakeIdentityAdmin : IIdentityAdmin
         SeedAppRoles();
         AttributeChanges.Clear();
         Logouts.Clear();
+        DeletedUsers.Clear();
+        DeleteUnavailable = false;
+        DeleteDelay = TimeSpan.Zero;
+        OnClientsRead = null;
         DeletedSessions.Clear();
         LoginEvents.Clear();
         AdminEvents.Clear();
         EventsUnavailable = false;
+        LoginEventsSettings = new LoginEventsSettings(true, 2592000);
         _sessions.Clear();
         RoleChanges.Clear();
         Searches.Clear();
@@ -234,9 +242,19 @@ public sealed class FakeIdentityAdmin : IIdentityAdmin
     }
 
     // Как FGAP v2: учётка видит клиенты приложений и клиенты входа.
-    public Task<Result<IReadOnlyList<ClientInfo>, Error>> GetClientsAsync(CancellationToken cancellationToken) =>
-        Task.FromResult(Result.Success<IReadOnlyList<ClientInfo>, Error>(
-            [.. _appRoles.Keys.Order(StringComparer.Ordinal).Select(clientId => new ClientInfo(clientId, $"Приложение {clientId}"))]));
+    /// <summary>Вызывается в начале чтения списка приложений — первого шага проверки «последний админ» (тесту нужно «долгая проверка, за это время…»).</summary>
+    public Func<Task>? OnClientsRead { get; set; }
+
+    public async Task<Result<IReadOnlyList<ClientInfo>, Error>> GetClientsAsync(CancellationToken cancellationToken)
+    {
+        if (OnClientsRead is { } hook)
+        {
+            await hook();
+        }
+
+        return Result.Success<IReadOnlyList<ClientInfo>, Error>(
+            [.. _appRoles.Keys.Order(StringComparer.Ordinal).Select(clientId => new ClientInfo(clientId, $"Приложение {clientId}"))]);
+    }
 
     public Task<Result<IReadOnlyList<string>, Error>> GetClientRolesAsync(Guid userId, string clientId, CancellationToken cancellationToken) =>
         Task.FromResult(_accounts.TryGetValue(userId, out Account? account)
@@ -505,6 +523,11 @@ public sealed class FakeIdentityAdmin : IIdentityAdmin
                 [.. Apps.Append(MANAGER_1C).Order(StringComparer.Ordinal).Select(app => new AppAccessInfo(app, $"Приложение {app}", !account.DeniedApps.Contains(app)))])
             : IdentityProviderErrors.UserNotFound());
 
+    public Task<Result<LoginEventsSettings, Error>> GetLoginEventsSettingsAsync(CancellationToken cancellationToken) =>
+        Task.FromResult(EventsUnavailable
+            ? Result.Failure<LoginEventsSettings, Error>(IdentityProviderErrors.Unavailable())
+            : Result.Success<LoginEventsSettings, Error>(LoginEventsSettings));
+
     public Task<Result<IReadOnlyList<AdminEvent>, Error>> GetAdminEventsAsync(
         IReadOnlyCollection<string> resourceTypes,
         IReadOnlyCollection<string> operationTypes,
@@ -572,6 +595,36 @@ public sealed class FakeIdentityAdmin : IIdentityAdmin
         DeletedSessions.Add(sessionId);
         _sessions.TryRemove(sessionId, out _);
         return Task.FromResult(UnitResult.Success<Error>());
+    }
+
+    /// <summary>Каких пользователей сервис удалил (удаление аккаунта, 15.3).</summary>
+    public Collection<Guid> DeletedUsers { get; } = [];
+
+    /// <summary>Удаление пользователя «падает» (Keycloak недоступен).</summary>
+    public bool DeleteUnavailable { get; set; }
+
+    /// <summary>Сколько «длится» удаление пользователя (тесту нужно, чтобы две реплики пересеклись).</summary>
+    public TimeSpan DeleteDelay { get; set; }
+
+    public async Task<UnitResult<Error>> DeleteUserAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        if (DeleteUnavailable)
+        {
+            return UnitResult.Failure(IdentityProviderErrors.Unavailable());
+        }
+
+        if (DeleteDelay > TimeSpan.Zero)
+        {
+            await Task.Delay(DeleteDelay, cancellationToken);
+        }
+
+        if (!_accounts.TryRemove(userId, out _))
+        {
+            return UnitResult.Failure(IdentityProviderErrors.UserNotFound());
+        }
+
+        DeletedUsers.Add(userId);
+        return UnitResult.Success<Error>();
     }
 
     public Task<UnitResult<Error>> LogoutUserAsync(Guid userId, CancellationToken cancellationToken)

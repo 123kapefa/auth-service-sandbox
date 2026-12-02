@@ -19,19 +19,19 @@ final class LogPhoneProvider implements PhoneProvider {
     @Override
     public Optional<String> call(KeycloakSession session, String phone) {
         String code = String.format("%04d", random.nextInt(10_000));
-        LOG.infof("[DEV CALL] %s: звонок с +7900000%s", PhoneNormalizer.toE164(phone), code);
+        LOG.infof("[DEV CALL] %s: звонок с +7900000%s", PersonalData.maskPhone(phone), code);
         return Optional.of(code);
     }
 
     @Override
     public boolean sms(KeycloakSession session, String phone, String code) {
-        LOG.infof("[DEV SMS] %s: код входа %s", PhoneNormalizer.toE164(phone), code);
+        LOG.infof("[DEV SMS] %s: код входа %s", PersonalData.maskPhone(phone), code);
         return true;
     }
 
     @Override
     public boolean message(KeycloakSession session, String phone, String text) {
-        LOG.infof("[DEV SMS] %s: %s", PhoneNormalizer.toE164(phone), text);
+        LOG.infof("[DEV SMS] %s: %s", PersonalData.maskPhone(phone), text);
         return true;
     }
 }

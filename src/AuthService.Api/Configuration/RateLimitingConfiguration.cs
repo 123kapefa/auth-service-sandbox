@@ -13,6 +13,7 @@ namespace AuthService.Api.Configuration;
 
 /// <summary>
 /// 13.4: ограничения частоты запросов к тем адресам сервиса, которые открыты без входа или дороги для Keycloak и базы:
+/// <c>/me/data-export</c> (выгрузка данных человека, 15.2 — по человеку из токена),
 /// <c>/auth/login</c>, <c>/auth/refresh</c> и <c>/auth/invite/*</c> (ссылки приглашений, 14.7) — по IP клиента (за прокси — настоящий IP, см. ForwardedHeaders), <c>/auth/services/*</c> —
 /// по ключу сервиса (client_id из токена), а запросы без действующего токена сервиса — по IP, строже.
 /// Лимит — скользящее окно: без двойного всплеска на стыке окон. Превышение — 429 с Retry-After и обычным телом ошибки.
@@ -29,6 +30,11 @@ public static class RateLimitingConfiguration
     public const string POLICY_INVITE = "invite";
     public const string POLICY_SERVICES = "services";
     public const string POLICY_SERVICES_ANONYMOUS = "services_anonymous";
+    public const string POLICY_DATA_EXPORT = "data_export";
+
+    private const string DATA_EXPORT_PATH = "/me/data-export";
+
+    public const string POLICY_ACCOUNT_DELETION = "account_deletion";
 
     private const int SEGMENTS_PER_WINDOW = 6;
 
@@ -95,6 +101,20 @@ public static class RateLimitingConfiguration
             return Limited(POLICY_INVITE, ClientKey(context), options.Invite);
         }
 
+        if (path.StartsWithSegments(DATA_EXPORT_PATH, StringComparison.OrdinalIgnoreCase))
+        {
+            // 15.2: выгрузка данных — по человеку (sub из проверенного токена), чтобы общий IP за NAT не делил лимит; без токена — по IP.
+            string? subject = context.User.Identity?.IsAuthenticated == true ? context.User.FindFirst(AuthClaims.SUBJECT)?.Value : null;
+            return Limited(POLICY_DATA_EXPORT, string.IsNullOrEmpty(subject) ? ClientKey(context) : "user:" + subject, options.DataExport);
+        }
+
+        if (IsAccountDeletionChange(context.Request))
+        {
+            // Запрос и отмена удаления аккаунта — на человека (sub из проверенного токена), без токена — по IP.
+            string? subject = context.User.Identity?.IsAuthenticated == true ? context.User.FindFirst(AuthClaims.SUBJECT)?.Value : null;
+            return Limited(POLICY_ACCOUNT_DELETION, string.IsNullOrEmpty(subject) ? ClientKey(context) : subject, options.AccountDeletion);
+        }
+
         if (path.StartsWithSegments("/auth/services", StringComparison.OrdinalIgnoreCase))
         {
             // Токен сервиса уже проверен (подпись, срок, отзыв): client_id в нём настоящий. Человек, чужой токен и запрос без токена
@@ -109,6 +129,11 @@ public static class RateLimitingConfiguration
 
         return RateLimitPartition.GetNoLimiter("none");
     }
+
+    // Чтение состояния (GET) не ограничиваем: кабинет его перечитывает; ограничены действия — запрос и отмена.
+    private static bool IsAccountDeletionChange(HttpRequest request) =>
+        request.Path.StartsWithSegments("/me/account-deletion", StringComparison.OrdinalIgnoreCase)
+        && !HttpMethods.IsGet(request.Method);
 
     private static RateLimitPartition<string> Limited(string policy, string key, RateLimitRule rule) =>
         rule.PermitLimit <= 0
@@ -163,6 +188,16 @@ public static class RateLimitingConfiguration
             return POLICY_INVITE;
         }
 
+        if (path.StartsWithSegments(DATA_EXPORT_PATH, StringComparison.OrdinalIgnoreCase))
+        {
+            return POLICY_DATA_EXPORT;
+        }
+
+        if (path.StartsWithSegments("/me/account-deletion", StringComparison.OrdinalIgnoreCase))
+        {
+            return POLICY_ACCOUNT_DELETION;
+        }
+
         return user.Identity?.IsAuthenticated == true && !string.IsNullOrEmpty(user.FindFirst(AuthClaims.CLIENT_ID)?.Value)
             ? POLICY_SERVICES
             : POLICY_SERVICES_ANONYMOUS;
@@ -197,12 +232,19 @@ public sealed class RateLimitingOptions
     /// <summary>Запросы к /auth/services/* без действующего токена сервиса — по IP: подбор и мусор не должны занимать чужие лимиты.</summary>
     public RateLimitRule ServicesAnonymous { get; set; } = new() { PermitLimit = 30, WindowSeconds = 60 };
 
+    /// <summary>Выгрузка данных человека (GET /me/data-export, 15.2) на одного человека: файл собирается из сервера входа и базы — дорого, а нужен раз в долгое время.</summary>
+    public RateLimitRule DataExport { get; set; } = new() { PermitLimit = 5, WindowSeconds = 3600 };
+    /// <summary>Запрос и отмена удаления аккаунта (POST и DELETE /me/account-deletion) на одного человека: нажимают единицы раз, а не десятки.</summary>
+    public RateLimitRule AccountDeletion { get; set; } = new() { PermitLimit = 5, WindowSeconds = 60 };
+
     /// <summary>Ошибка в настройке останавливает старт: молча выключенный или нулевой лимит хуже, чем отказ запуститься.</summary>
     public void Validate()
     {
         foreach ((string name, RateLimitRule rule) in new[]
         {
             (nameof(Login), Login), (nameof(Refresh), Refresh), (nameof(Invite), Invite), (nameof(Services), Services), (nameof(ServicesAnonymous), ServicesAnonymous),
+            (nameof(DataExport), DataExport),
+            (nameof(AccountDeletion), AccountDeletion),
         })
         {
             if (rule.PermitLimit < 0)
@@ -224,6 +266,8 @@ public sealed class RateLimitingOptions
             RateLimitingConfiguration.POLICY_REFRESH => Refresh.WindowSeconds,
             RateLimitingConfiguration.POLICY_INVITE => Invite.WindowSeconds,
             RateLimitingConfiguration.POLICY_SERVICES => Services.WindowSeconds,
+            RateLimitingConfiguration.POLICY_DATA_EXPORT => DataExport.WindowSeconds,
+            RateLimitingConfiguration.POLICY_ACCOUNT_DELETION => AccountDeletion.WindowSeconds,
             _ => ServicesAnonymous.WindowSeconds,
         };
 }
