@@ -37,10 +37,16 @@ final class AccountNotices {
     /** Письмо, если у человека есть почта; false — почты нет. */
     static boolean email(KeycloakSession session, RealmModel realm, UserModel user, String subjectKey, String template,
                          String text, String notYou) throws EmailException {
+        return email(session, realm, user, subjectKey, template, text, notYou, Map.of());
+    }
+
+    /** То же с дополнительными атрибутами шаблона (например, строки сведений и ссылка у уведомления о новом устройстве). */
+    static boolean email(KeycloakSession session, RealmModel realm, UserModel user, String subjectKey, String template,
+                         String text, String notYou, Map<String, Object> extra) throws EmailException {
         if (user.getEmail() == null || user.getEmail().isBlank()) {
             return false;
         }
-        Map<String, Object> attributes = new HashMap<>();
+        Map<String, Object> attributes = new HashMap<>(extra);
         attributes.put("noticeText", text);
         attributes.put("noticeNotYou", notYou);
         session.getProvider(EmailTemplateProvider.class).setRealm(realm).setUser(user)
@@ -59,7 +65,13 @@ final class AccountNotices {
 
     /** Телефония кодов (настройки плагина входа по коду). */
     static PhoneProvider phoneProvider(KeycloakSession session) {
+        CodeLoginAuthenticatorFactory codeLogin = codeLogin(session);
+        return codeLogin != null ? codeLogin.phone() : new NoPhoneProvider();
+    }
+
+    /** Фабрика входа по коду: настройки и телефония кодов; null — плагин входа не подключён. */
+    static CodeLoginAuthenticatorFactory codeLogin(KeycloakSession session) {
         Object factory = session.getKeycloakSessionFactory().getProviderFactory(Authenticator.class, CodeLoginAuthenticatorFactory.PROVIDER_ID);
-        return factory instanceof CodeLoginAuthenticatorFactory codeLogin ? codeLogin.phone() : new NoPhoneProvider();
+        return factory instanceof CodeLoginAuthenticatorFactory codeLogin ? codeLogin : null;
     }
 }

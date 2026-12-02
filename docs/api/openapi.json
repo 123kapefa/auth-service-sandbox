@@ -8240,6 +8240,210 @@
         ]
       }
     },
+    "/me/notifications": {
+      "get": {
+        "tags": [
+          "Профиль и безопасность"
+        ],
+        "summary": "Настройки уведомлений",
+        "responses": {
+          "200": {
+            "description": "Успех: данные в result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeOfNotificationSettingsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Запрос не разобран или данные не прошли проверку.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Нужен вход: токен не передан или не принят.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Недостаточно прав (причина — в коде ошибки).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Объект или адрес не найден.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Конфликт с текущим состоянием.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Слишком много запросов: повторите через время из заголовка Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Внутренняя ошибка сервера: назовите поддержке traceId.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": [ ]
+          },
+          {
+            "cookie": [ ]
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Профиль и безопасность"
+        ],
+        "summary": "Включить или выключить уведомление о входе с нового устройства",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetNotificationSettingsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Успех: данные в result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeOfNotificationSettingsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Запрос не разобран или данные не прошли проверку.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Нужен вход: токен не передан или не принят.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Недостаточно прав (причина — в коде ошибки).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Объект или адрес не найден.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Конфликт с текущим состоянием.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Слишком много запросов: повторите через время из заголовка Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Внутренняя ошибка сервера: назовите поддержке traceId.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": [ ]
+          },
+          {
+            "cookie": [ ]
+          }
+        ]
+      }
+    },
     "/me/profile": {
       "get": {
         "tags": [
@@ -10363,6 +10567,10 @@
           "activeMode": {
             "type": "string",
             "nullable": true
+          },
+          "newDeviceNotices": {
+            "type": "boolean",
+            "default": true
           }
         }
       },
@@ -11476,6 +11684,32 @@
           }
         }
       },
+      "EnvelopeOfNotificationSettingsResponse": {
+        "required": [
+          "result",
+          "error"
+        ],
+        "type": "object",
+        "properties": {
+          "result": {
+            "$ref": "#/components/schemas/NotificationSettingsResponse"
+          },
+          "error": {
+            "$ref": "#/components/schemas/Error"
+          },
+          "isError": {
+            "type": "boolean"
+          },
+          "timeGenerated": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "traceId": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
       "EnvelopeOfProfileResponse": {
         "required": [
           "result",
@@ -12339,6 +12573,21 @@
           }
         }
       },
+      "NotificationSettingsResponse": {
+        "required": [
+          "newDevice",
+          "newDeviceAvailable"
+        ],
+        "type": "object",
+        "properties": {
+          "newDevice": {
+            "type": "boolean"
+          },
+          "newDeviceAvailable": {
+            "type": "boolean"
+          }
+        }
+      },
       "PermissionResponse": {
         "required": [
           "name",
@@ -12891,6 +13140,18 @@
           },
           "text": {
             "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "SetNotificationSettingsRequest": {
+        "required": [
+          "newDevice"
+        ],
+        "type": "object",
+        "properties": {
+          "newDevice": {
+            "type": "boolean",
             "nullable": true
           }
         }

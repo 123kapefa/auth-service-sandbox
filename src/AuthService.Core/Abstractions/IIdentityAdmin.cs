@@ -207,6 +207,7 @@ public sealed record UserChanges(bool? Enabled, IReadOnlyDictionary<string, stri
 /// <param name="ConsentVersion">Версия согласия на обработку данных (атрибут platform.consent.version, пишет плагин).</param>
 /// <param name="ConsentAt">Когда согласился (platform.consent.at).</param>
 /// <param name="ConsentChannel">Способ входа, при котором согласился (platform.consent.channel).</param>
+/// <param name="NewDeviceNoticesOff">Человек выключил уведомления о входе с нового устройства (атрибут new_device_notices = off, 17.2); по умолчанию включены.</param>
 public sealed record IdentityUser(
     Guid Id,
     string Username,
@@ -224,7 +225,8 @@ public sealed record IdentityUser(
     string? PreviousPhone = null,
     string? ConsentVersion = null,
     DateTimeOffset? ConsentAt = null,
-    string? ConsentChannel = null);
+    string? ConsentChannel = null,
+    bool NewDeviceNoticesOff = false);
 
 /// <summary>Сессия пользователя на сервере входа.</summary>
 /// <param name="Id">Id сессии (claim sid в токенах этой сессии).</param>
@@ -382,6 +384,14 @@ public static class UserAttributes
 
     public const string CONSENT_AT = "platform.consent.at";
     public const string CONSENT_CHANNEL = "platform.consent.channel";
+
+    /// <summary>
+    /// Уведомления о входе с нового устройства (17.2): значение <see cref="NEW_DEVICE_NOTICES_OFF"/> — человек выключил их в кабинете; атрибута нет — включены.
+    /// Пишет только сервис, из кабинета (PUT /me/notifications).
+    /// </summary>
+    public const string NEW_DEVICE_NOTICES = "new_device_notices";
+
+    public const string NEW_DEVICE_NOTICES_OFF = "off";
 
     /// <summary>Версия доступа: меняется со сменой ролей — в токене access_version.</summary>
     public const string ACCESS_VERSION = "access_version";

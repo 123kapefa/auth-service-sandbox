@@ -6,7 +6,7 @@ namespace AuthService.Core;
 /// Метрики сервиса входа (встроенные <see cref="Meter"/> .NET; в Prometheus их отдаёт порт метрик сервиса). Имена в Prometheus:
 /// <c>auth_logins_started_total</c>, <c>auth_logins_total{result}</c>, <c>auth_refreshes_total{result}</c>,
 /// <c>auth_logouts_total{result}</c>, <c>auth_backchannel_logouts_total{result}</c>, <c>auth_keycloak_requests_total{target,outcome}</c>,
-/// <c>auth_keycloak_request_duration_seconds{target}</c>, <c>auth_rate_limited_total{policy}</c>, <c>auth_catalog_cache_total{result}</c>, <c>auth_outbox_messages_total{result}</c>, <c>auth_invitations_total{result}</c>, <c>auth_audit_write_failed_total</c>, <c>auth_webhook_deliveries_total{result}</c>, <c>auth_events_not_queued_total</c>, <c>auth_keycloak_events_polled_total{result}</c>, <c>auth_data_exports_total{result}</c>, <c>auth_support_actions_total{action,result}</c>, <c>auth_support_notices_total{result}</c>. В метках — только короткие перечисления
+/// <c>auth_keycloak_request_duration_seconds{target}</c>, <c>auth_rate_limited_total{policy}</c>, <c>auth_catalog_cache_total{result}</c>, <c>auth_outbox_messages_total{result}</c>, <c>auth_invitations_total{result}</c>, <c>auth_audit_write_failed_total</c>, <c>auth_webhook_deliveries_total{result}</c>, <c>auth_events_not_queued_total</c>, <c>auth_keycloak_events_polled_total{result}</c>, <c>auth_data_exports_total{result}</c>, <c>auth_support_actions_total{action,result}</c>, <c>auth_support_notices_total{result}</c>, <c>auth_new_device_notices_total{result}</c>. В метках — только короткие перечисления
 /// исхода: ни адресов, ни кодов, ни идентификаторов людей и сессий. Проверка токенов и отзыв — <c>PlatformAuthMetrics</c>
 /// (пакет Platform.Authentication), ответы Keycloak — здесь же (<see cref="KeycloakRequested"/>).
 /// </summary>
@@ -101,6 +101,12 @@ public static class AuthMetrics
         description: "Письма человеку о действии поддержки (16.2, 16.3): email — письмо ушло; sms — почты нет, ушла SMS (только при отвязке входа); no_email — нет подтверждённой почты (при отвязке — и номера), письма нет (запись в журнале есть); "
             + "failed — письмо не ушло (сервер входа или почта недоступны). Действие при этом выполнено.");
 
+    private static readonly Counter<long> _newDeviceNotices = _meter.CreateCounter<long>(
+        "new_device_notices",
+        description: "Уведомления о входе с нового устройства (17.2): sent — письмо или SMS ушло; no_channel — писать некуда (нет подтверждённой почты и номера, или почты нет и бюджет SMS исчерпан); "
+            + "disabled_by_user — человек выключил уведомления; throttled — за сутки уже отправлено максимум (Notifications:NewDeviceMaxPerDay); failed — не вышло (сервер входа, почта или база недоступны). "
+            + "Вход при любом исходе состоялся. Адресов, номеров и идентификаторов в метках нет.");
+
     private static readonly Histogram<double> _keycloakDuration = _meter.CreateHistogram<double>(
         "keycloak_request_duration_seconds", unit: "s", description: "Время ответа Keycloak на запросы сервиса.");
 
@@ -179,6 +185,11 @@ public static class AuthMetrics
             _supportNotices.Add(0, Result(result));
         }
 
+        foreach (string result in new[] { "sent", "no_channel", "disabled_by_user", "throttled", "failed" })
+        {
+            _newDeviceNotices.Add(0, Result(result));
+        }
+
         foreach (string result in new[] { "created", "accepted", "expired", "revoked" })
         {
             _invitations.Add(0, Result(result));
@@ -216,6 +227,9 @@ public static class AuthMetrics
 
     /// <summary>Письмо человеку о действии поддержки: email, sms, no_email или failed.</summary>
     public static void SupportNotice(string result) => _supportNotices.Add(1, Result(result));
+
+    /// <summary>Итог уведомления о входе с нового устройства: sent, no_channel, disabled_by_user, throttled или failed.</summary>
+    public static void NewDeviceNotice(string result) => _newDeviceNotices.Add(1, Result(result));
 
     public static void DataExported(bool success) => _dataExports.Add(1, Result(success ? "ok" : "error"));
 

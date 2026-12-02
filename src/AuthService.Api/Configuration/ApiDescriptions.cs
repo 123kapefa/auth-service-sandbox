@@ -72,6 +72,8 @@ internal static class ApiDescriptions
         ["GET /me/sign-in-methods"] = "Способы входа пользователя",
         ["PUT /me/sign-in-methods/{method}"] = "Включить или выключить способ входа",
         ["DELETE /me/sign-in-methods/providers/{provider}"] = "Отвязать внешний аккаунт",
+        ["GET /me/notifications"] = "Настройки уведомлений",
+        ["PUT /me/notifications"] = "Включить или выключить уведомление о входе с нового устройства",
         ["GET /me/account-deletion"] = "Состояние удаления аккаунта",
         ["POST /me/account-deletion"] = "Запросить удаление аккаунта",
         ["DELETE /me/account-deletion"] = "Отменить удаление аккаунта",

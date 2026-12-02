@@ -46,11 +46,10 @@ public sealed class InMemoryLoginDevices : ILoginDeviceStore
         return Task.FromResult(removed);
     }
 
-    public Task RecordAsync(LoginDevice device, CancellationToken cancellationToken)
+    public Task<bool> RecordAsync(LoginDevice device, CancellationToken cancellationToken)
     {
         ThrowIfBroken();
-        _devices.TryAdd(device.SessionId, device);
-        return Task.CompletedTask;
+        return Task.FromResult(_devices.TryAdd(device.SessionId, device));
     }
 
     public Task<IReadOnlyDictionary<string, string?>> GetUserAgentsAsync(
@@ -62,6 +61,38 @@ public sealed class InMemoryLoginDevices : ILoginDeviceStore
         return Task.FromResult<IReadOnlyDictionary<string, string?>>(_devices.Values
             .Where(device => device.UserId == userId && sessionIds.Contains(device.SessionId))
             .ToDictionary(device => device.SessionId, device => device.UserAgent, StringComparer.Ordinal));
+    }
+
+    public Task<IReadOnlyList<string?>> GetKnownUserAgentsAsync(
+        Guid userId,
+        DateTimeOffset since,
+        string exceptSessionId,
+        CancellationToken cancellationToken)
+    {
+        ThrowIfBroken();
+        return Task.FromResult<IReadOnlyList<string?>>([
+            .. _devices.Values
+                .Where(device => device.UserId == userId && device.CreatedAt >= since && device.SessionId != exceptSessionId)
+                .Select(device => device.UserAgent)
+                .Distinct(),
+        ]);
+    }
+
+    public Task<int> CountNoticesAsync(Guid userId, DateTimeOffset since, CancellationToken cancellationToken)
+    {
+        ThrowIfBroken();
+        return Task.FromResult(_devices.Values.Count(device => device.UserId == userId && device.NoticeSentAt >= since));
+    }
+
+    public Task MarkNoticeSentAsync(string sessionId, DateTimeOffset at, CancellationToken cancellationToken)
+    {
+        ThrowIfBroken();
+        if (_devices.TryGetValue(sessionId, out LoginDevice? device))
+        {
+            device.MarkNoticeSent(at);
+        }
+
+        return Task.CompletedTask;
     }
 
     public Task<int> DeleteForUserAsync(Guid userId, CancellationToken cancellationToken)

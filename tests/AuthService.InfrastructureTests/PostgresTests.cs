@@ -276,8 +276,8 @@ public sealed class LoginDeviceStoreTests(InfrastructureFixture fixture) : Postg
         Assert.Equal(["new"], (await UserAgentsAsync(s_user, "old", "new")).Keys);
     }
 
-    private Task RecordAsync(LoginDevice device) =>
-        InScopeAsync<ILoginDeviceStore>(store => store.RecordAsync(device, CancellationToken.None));
+    private Task<bool> RecordAsync(LoginDevice device) =>
+        InScopeAsync<ILoginDeviceStore, bool>(store => store.RecordAsync(device, CancellationToken.None));
 
     private Task<IReadOnlyDictionary<string, string?>> UserAgentsAsync(Guid user, params string[] sessions) =>
         InScopeAsync<ILoginDeviceStore, IReadOnlyDictionary<string, string?>>(

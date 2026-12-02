@@ -2,6 +2,12 @@ package platform.keycloak.auth;
 
 import java.io.IOException;
 import java.text.MessageFormat;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -36,14 +42,17 @@ import org.keycloak.services.resource.RealmResourceProvider;
  * нужна роль manage-users (realm-management), которая у неё и так есть, чтобы менять пользователей.
  * Тело: {"event": "disabled" | "enabled" | "reset", "method": "password" | "phone-code" | "email-code"} или
  * {"event": "unlinked", "method": "yandex" | "esia"} или {"event": "phone-changed", "method": "<новый номер, уже со скрытыми цифрами>"}.
- * Ответ: {"sent": "email" | "sms" | "none"}.
+ * Вход с нового устройства (17.2): {"event": "new-device", "device": "Chrome · macOS", "at": "2026-12-03T11:05:00Z", "place": "203.0.*.*", "link": "https://…/account/devices"} —
+ * письмо на подтверждённую почту; SMS — только если подтверждённой почты нет совсем, есть номер и дневной бюджет SMS проекта (настройки кодов) не исчерпан (расход
+ * учитывается вместе с кодами). Решение «новое ли устройство», выключение человеком и ограничение частоты — в сервисе входа.
+ * Ответ: {"sent": "email" | "sms" | "none" | "budget"} (budget — только у new-device: почты нет, а бюджет SMS исчерпан).
  */
 public final class AccountNoticeResource implements RealmResourceProvider {
 
     static final String TEMPLATE = "platform-sign-in-methods.ftl";
     static final String PHONE_CHANGED = "phone-changed";
     static final String PHONE_TEMPLATE = "platform-phone-changed.ftl";
-    static final List<String> EVENTS = List.of("disabled", "enabled", "unlinked", "reset", PHONE_CHANGED);
+    static final List<String> EVENTS = List.of("disabled", "enabled", "unlinked", "reset", PHONE_CHANGED, NewDeviceNoticeRules.EVENT);
 
     private static final Logger LOG = Logger.getLogger(AccountNoticeResource.class);
 
@@ -57,6 +66,14 @@ public final class AccountNoticeResource implements RealmResourceProvider {
     public static final class Notice {
         public String event;
         public String method;
+        /** new-device: браузер и система. */
+        public String device;
+        /** new-device: когда вошли, ISO-8601 UTC. */
+        public String at;
+        /** new-device: подсеть IP со скрытыми частями. */
+        public String place;
+        /** new-device: ссылка на «Устройства» кабинета. */
+        public String link;
     }
 
     @Override
@@ -88,7 +105,7 @@ public final class AccountNoticeResource implements RealmResourceProvider {
                 .type(MediaType.APPLICATION_JSON).build();
         }
 
-        String sent = send(realm, user, notice);
+        String sent = NewDeviceNoticeRules.EVENT.equals(notice.event) ? sendNewDevice(realm, user, notice) : send(realm, user, notice);
         return Response.ok(Map.of("sent", sent)).build();
     }
 
@@ -117,9 +134,65 @@ public final class AccountNoticeResource implements RealmResourceProvider {
         }
     }
 
+    private String sendNewDevice(RealmModel realm, UserModel user, Notice notice) {
+        try {
+            Properties messages = AccountNotices.messages(session, realm, user);
+            Locale locale = session.getContext().resolveLocale(user);
+            CodeLoginAuthenticatorFactory codeLogin = AccountNotices.codeLogin(session);
+            ZoneId zone = codeLogin == null ? ZoneId.of("UTC") : codeLogin.policy(realm).zone();
+            String project = AccountNotices.realmName(realm);
+            return switch (NewDeviceNoticeRules.channel(user.getEmail(), user.isEmailVerified(), AccountNotices.phone(user))) {
+                case EMAIL -> {
+                    Map<String, Object> extra = new HashMap<>();
+                    extra.put("noticeDetails", NewDeviceNoticeRules.details(messages, locale, notice, zone));
+                    extra.put("noticeLink", notice.link);
+                    extra.put("noticeLinkLabel", messages.getProperty("platformNewDeviceButton", "Devices"));
+                    yield AccountNotices.email(session, realm, user, "platformNewDeviceEmailSubject", NewDeviceNoticeRules.TEMPLATE,
+                        NewDeviceNoticeRules.format(messages, locale, "platformNewDeviceText", project),
+                        messages.getProperty("platformNewDeviceNotYou", ""), extra)
+                        ? "email" : "none";
+                }
+                case SMS -> sendNewDeviceSms(realm, user, notice, messages, locale, zone, project, codeLogin);
+                case NONE -> "none";
+            };
+        } catch (EmailException | IOException | RuntimeException e) {
+            LOG.warnf("Уведомление о новом устройстве для %s не отправлено: %s", user.getId(), PersonalData.errorType(e));
+            return "none";
+        }
+    }
+
+    // SMS — самый крайний случай: платная. Нужны телефония, разрешённый SMS-канал и страна номера; расход занимает слот в дневном бюджете кодов (атомарно), исчерпан — «budget».
+    private String sendNewDeviceSms(RealmModel realm, UserModel user, Notice notice, Properties messages, Locale locale, ZoneId zone,
+                                    String project, CodeLoginAuthenticatorFactory codeLogin) {
+        PhoneProvider phone = AccountNotices.phoneProvider(session);
+        String number = AccountNotices.phone(user);
+        if (codeLogin == null || !phone.available() || number == null) {
+            return "none";
+        }
+        CodeLimitPolicy policy = codeLogin.policy(realm);
+        CodeTarget target = new CodeTarget(CodeTarget.Channel.SMS, number);
+        if (!policy.allows(CodeDelivery.SMS) || !new CodeLimits(policy).countryAllowed(target)) {
+            return "none";
+        }
+        Instant now = Clock.systemUTC().instant();
+        LocalDate today = LocalDate.ofInstant(now, policy.zone());
+        List<Map.Entry<String, Integer>> spend = new ArrayList<>();
+        if (!new CodeLimitStore(session, realm).reserveSpend(CodeDelivery.SMS, policy, today, spend)) {
+            LOG.infof("[NEW DEVICE] %s: SMS не отправлена — дневной бюджет исчерпан", realm.getName());
+            return "budget";
+        }
+        // Расход уже занят и не возвращается, даже если провайдер не ответил (как у кодов: SMS могла уйти).
+        boolean sent = phone.message(session, number, NewDeviceNoticeRules.sms(messages, locale, project, notice, zone));
+        if (sent) {
+            CodeMetrics.global().sent(realm.getName(), CodeDelivery.SMS, policy.smsCost());
+        }
+        return sent ? "sms" : "none";
+    }
+
     // У reset способа нет, у unlinked — провайдер (незнакомый — алиасом), у остальных — способ из SignInMethods.ALL.
     static boolean validMethod(Notice notice) {
         return switch (notice.event) {
+            case NewDeviceNoticeRules.EVENT -> NewDeviceNoticeRules.valid(notice);
             case "reset" -> true;
             case "unlinked", PHONE_CHANGED -> notice.method != null && !notice.method.isBlank();
             default -> SignInMethods.ALL.contains(notice.method);
