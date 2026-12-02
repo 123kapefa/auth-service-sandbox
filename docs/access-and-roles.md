@@ -74,6 +74,8 @@ Access-токен живёт 15 минут. Сервис проверяет по
 | Журнал | действия сотрудников и входы (30 дней) |
 | Приложения → пользователи, роли, журнал | управление ролями и правами одного приложения |
 | Вход и коды | способы входа проекта, коды, расход ([login-methods.md](login-methods.md)) |
+| Согласие | запрос согласия на обработку персональных данных при входе: включить, версия, ссылка, текст ([personal-data.md](personal-data.md#согласие-на-обработку)) — право `sign-in.manage` |
+| Хранение данных | сроки хранения данных и когда очистка сработала, только чтение ([personal-data.md](personal-data.md#сколько-хранится)) — право `audit.view` |
 | Оформление | название, логотип, цвета ([account-and-branding.md](account-and-branding.md)) |
 | Сервисы | ключи сервисов проекта |
 | Подписки | куда сервис входа присылает события о людях ([events.md](events.md)) — админ проекта |
@@ -134,7 +136,7 @@ Access-токен живёт 15 минут. Сервис проверяет по
 
 **Защита.** Токен — 256 случайных бит, одноразовый; из двух одновременных принятий побеждает одно; не удалась выдача (роль удалили, Keycloak недоступен) — приглашение возвращается в «ожидает»,
 ссылка не сгорает зря. Открытие ссылок ограничено по IP (20 в минуту, политика `invite`, [environments.md](environments.md#лимиты-на-запросы-к-сервису)). Приглашение не заменяет блокировку и закрытие доступа
-к приложению: они действуют как прежде. Принятие пишется в журнал действий и в метрику `auth_invitations_total{result}` ([monitoring.md](monitoring.md#метрики-сервиса-входа)); старые записи сервис не чистит.
+к приложению: они действуют как прежде. Принятие пишется в журнал действий и в метрику `auth_invitations_total{result}` ([monitoring.md](monitoring.md#метрики-сервиса-входа)); старые приглашения сервис чистит по сроку хранения (`Retention:InvitationDays`, 90 дней, [personal-data.md](personal-data.md#сколько-хранится)).
 Решение и границы — [ADR 0026](tech/adr/0026-staff-invitations.md).
 
 Новому проекту право `invitations.manage` попадает в роль `admin` сразу, проектам, созданным раньше, — миграцией настроек проектов № 5 ([migrations.md](migrations.md#настройки-проектов-realm));
@@ -164,6 +166,8 @@ Access-токен живёт 15 минут. Сервис проверяет по
 | `GET /auth/admin/audit`, `GET /auth/admin/login-events` | `audit.view` | журнал действий и входов |
 | `GET/PUT /auth/admin/branding` | `branding.manage` | оформление проекта |
 | `GET/PUT /auth/admin/codes/settings`, `/sign-in/methods` | `sign-in.manage` | коды и способы входа |
+| `GET/PUT /auth/admin/consent-settings` | `sign-in.manage` | согласие на обработку: включено, версия, ссылка, текст. Отдельного права нет: тот, кто может менять способы входа, меняет и версию или ссылку документа |
+| `GET /auth/admin/retention` | `audit.view` | сроки хранения данных и результат очистки (только чтение) |
 | `GET /auth/admin/services` и далее | `services.manage` | ключи сервисов |
 | `GET/POST /auth/admin/subscriptions` и далее | `services.manage` | подписки на события ([events.md](events.md#подписки)) |
 
@@ -174,6 +178,9 @@ Access-токен живёт 15 минут. Сервис проверяет по
 
 Для сервисов по ключу: `GET /auth/services/users/{id}`, `GET /auth/services/users?login=…`,
 `GET /auth/services/users/{id}/access?permission=…`, `PUT /auth/services/catalog`.
+
+Свои данные человека (любой вошедший, только свои): `GET /me/data-export` — выгрузка данных; `GET`, `POST`, `DELETE /me/account-deletion` — состояние, запрос и отмена удаления аккаунта
+([personal-data.md](personal-data.md)).
 
 Свои сессии человека: `GET /security/sessions`, `POST /security/sessions/{id}/terminate`,
 `POST /security/sessions/terminate-all-others`, `GET /security/logins`.

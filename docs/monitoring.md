@@ -23,7 +23,7 @@ Grafana «Сервис входа», а в [alerts.yml](../deploy/monitoring/ale
 | `auth_refreshes_total` | `result` | `ok`, `no_session`, `rejected` (сессия закончилась), `error` |
 | `auth_logouts_total`, `auth_backchannel_logouts_total` | `result` | выход; сообщения Keycloak о завершённой сессии |
 | `auth_keycloak_requests_total` | `target`, `outcome` | запросы сервиса к Keycloak: куда (`token`, `keys`, `logout`, `admin`, `registration`, `other`) и чем кончились (`2xx`…`5xx`, `error`) |
-| `auth_rate_limited_total` | `policy` | запросы, отклонённые лимитом частоты (429): `login`, `refresh`, `invite` (ссылки приглашений), `services` (по ключу сервиса), `services_anonymous` (без токена сервиса, по IP); [лимиты](environments.md#лимиты-на-запросы-к-сервису) |
+| `auth_rate_limited_total` | `policy` | запросы, отклонённые лимитом частоты (429): `login`, `refresh`, `invite` (ссылки приглашений), `services` (по ключу сервиса), `services_anonymous` (без токена сервиса, по IP), `data_export` (выгрузка данных человека), `account_deletion` (запрос и отмена удаления аккаунта); [лимиты](environments.md#лимиты-на-запросы-к-сервису) |
 | `auth_catalog_cache_total` | `result` | кэш каталога приложений ([ADR 0021](tech/adr/0021-app-catalog-cache.md)): `hit` — из кэша, `miss` — из Keycloak, `skipped` — прочитано во время изменения и не запомнено, `invalidated` — обработано сообщение о сбросе кэша приложения (изменение здесь или на другой реплике; на изменение здесь — два: своё и полученное по Redis) |
 | `auth_keycloak_request_duration_seconds` | `target` | время ответа Keycloak (гистограмма) |
 | `auth_outbox_pending` | — | сколько сообщений очереди доставки ждёт отправки (датчик; обновляется раз в ~10 с) |
@@ -35,6 +35,9 @@ Grafana «Сервис входа», а в [alerts.yml](../deploy/monitoring/ale
 | `auth_keycloak_events_polled_total` | `result` | опрос журнала Keycloak: `ok` — круг прошёл, `error` — Keycloak или база не ответили (круг повторится), `new` — найдено новых событий для подписчиков |
 | `auth_audit_write_failed_total` | — | запись журнала действий и событий не удалась (база недоступна): действие выполнено, записи нет |
 | `auth_invitations_total` | `result` | приглашения сотрудников: `created` (в том числе «отправить заново»), `accepted`, `expired`, `revoked`; без адресов и идентификаторов |
+| `auth_data_exports_total` | `result` | выгрузки данных человека из кабинета: `ok` — файл отдан, `error` — собрать не удалось (Keycloak или база недоступны); без идентификаторов людей |
+| `auth_account_deletions_total` | `result` | удаление аккаунта по запросу человека: `requested`, `cancelled`, `completed` (аккаунт удалён), `blocked` (остановлено: человек — последний админ приложения), `error` (Keycloak или база не ответили, повторим на следующем круге) |
+| `auth_retention_deleted_total` | `kind` | удалено очисткой по срокам хранения: `audit`, `login_devices`, `invitations`, `account_deletions`; только счёт строк, без данных ([personal-data.md](personal-data.md#сколько-хранится)) |
 | `platformauth_token_checks_total` | `status` | проверка токена по отметкам отзыва: `valid`, `revoked`, `access_changed`, `unavailable` |
 | `platformauth_revocation_store_errors_total` | `mode`, `kind` | Redis не ответил (`connection`) или отказал (`server`: ACL, пароль); `mode` — режим при сбое |
 | `platformauth_revocation_writes_total` | `kind`, `result` | записи отметок отзыва |
@@ -167,6 +170,10 @@ Alertmanager подавляет оповещения-следствия: пок�
 отвечает 503) и недоступная SmartCaptcha (`AuthCaptchaUnavailable`: адрес капчи не существует) тоже проверены живыми сбоями; «зависшая» база (пауза контейнера) —
 оповещением `AuthDatabaseUnavailable`. Только модульным тестом проверено `AuthDependencyChecksStale`: метка времени проверок застывает лишь при дефекте самой публикации
 (зависшая база даёт не «застыло», а «недоступна»).
+
+**Оповещений на персональные данные нет.** В `alerts.yml` нет правил на очистку по срокам (`auth_retention_deleted_total` не растёт, очистка выключена или падает), на удаление аккаунта
+(`auth_account_deletions_total{result="error"}` и `blocked`, запросы, у которых срок вышел, а аккаунт не удалён) и на выгрузки (`auth_data_exports_total{result="error"}`); нет и отдельного оповещения на 429 по лимитам `data_export` и
+`account_deletion` (`auth_rate_limited_total`). Эти счётчики есть и видны запросом, но на них никто не будит: что смотреть и когда — [operations.md](operations.md#удаление-аккаунта-очистка-по-срокам-выгрузка). На панелях Grafana их тоже нет.
 
 **Исключение — оповещения об очереди событий** (`AuthOutboxStuck`, `AuthOutboxDead`, `AuthEventsNotQueued`): проверены только модульными тестами `alerts_test.yml` (promtool, пункт 1). Живого сбоя
 (получатель молчит и сообщение уходит в «мёртвые», база недоступна при блокировке) в `check-alerts.sh` нет; `check-events.sh` проверяет доставку и метрики, а не оповещения. Оповещений на долю неудачных
