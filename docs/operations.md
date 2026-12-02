@@ -286,8 +286,8 @@ scripts/keycloak/check-stand.sh                                       # осно
 | копия, потеря баз, восстановление | `check-backup.sh` | [migrations.md](migrations.md#резервные-копии) |
 | нагрузка (дымок; предел — `scripts/load/bench.sh`) | `check-load.sh` | [load-testing.md](load-testing.md) |
 | кэш каталога приложений | `check-catalog-cache.sh` | [ADR 0021](tech/adr/0021-app-catalog-cache.md) |
-| события: подписки, подпись, повторы, события Keycloak (вручную, в CI нет) | `check-events.sh` | [events.md](events.md) |
-| приглашения сотрудников (вручную, в CI нет) | `check-invitations.sh` | [access-and-roles.md](access-and-roles.md#приглашения-сотрудников) |
+| события: подписки, подпись, повторы, события Keycloak | `check-events.sh` | [events.md](events.md) |
+| приглашения сотрудников | `check-invitations.sh` | [access-and-roles.md](access-and-roles.md#приглашения-сотрудников) |
 | согласие на обработку: настройки, экран, запись, новая версия, отказ | `check-consent.sh` | [personal-data.md](personal-data.md#согласие-на-обработку) |
 | удаление аккаунта: запрос, отмена, срок, `user.deleted`, последний админ | `check-account-deletion.sh` | [personal-data.md](personal-data.md#удаление-аккаунта) |
 | сроки хранения и очистка | `check-retention.sh` | [personal-data.md](personal-data.md#сколько-хранится) |
