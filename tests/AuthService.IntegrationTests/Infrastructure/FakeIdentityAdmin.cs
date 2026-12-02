@@ -129,6 +129,13 @@ public sealed class FakeIdentityAdmin : IIdentityAdmin
         _accounts[user.Id] = _accounts[user.Id] with { User = _accounts[user.Id].User with { Email = email } };
     }
 
+    /// <summary>Почта пользователя подтверждена или нет.</summary>
+    public void SetEmailVerified(TestUser user, bool verified)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+        _accounts[user.Id] = _accounts[user.Id] with { User = _accounts[user.Id].User with { EmailVerified = verified } };
+    }
+
     /// <summary>Привязать пользователю внешний вход (yandex, esia).</summary>
     public void Link(TestUser user, params string[] providers)
     {
@@ -396,6 +403,7 @@ public sealed class FakeIdentityAdmin : IIdentityAdmin
                 "active_mode" => user with { ActiveMode = value },
                 UserAttributes.DISABLED_SIGN_IN_METHODS => user with { DisabledSignInMethods = value },
                 "phone" => user with { Phone = value },
+                UserAttributes.NEW_DEVICE_NOTICES => user with { NewDeviceNoticesOff = string.Equals(value, UserAttributes.NEW_DEVICE_NOTICES_OFF, StringComparison.Ordinal) },
                 UserAttributes.PHONE_CHANGED_AT => user with { PhoneChangedAt = value is null ? null : DateTimeOffset.Parse(value, CultureInfo.InvariantCulture) },
                 UserAttributes.PHONE_PREVIOUS => user with { PreviousPhone = value },
                 _ when name.StartsWith(UserAttributes.APP_MODE_PREFIX, StringComparison.Ordinal) => user with

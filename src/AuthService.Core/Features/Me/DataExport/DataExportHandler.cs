@@ -134,7 +134,8 @@ public sealed class DataExportHandler(
             !user.Enabled,
             user.RestrictionReason,
             user.RestrictedAt,
-            user.ActiveMode);
+            user.ActiveMode,
+            !user.NewDeviceNoticesOff);
 
     private async Task<Result<DataExportSignIn, Error>> SignInAsync(IdentityUser user, CancellationToken cancellationToken)
     {

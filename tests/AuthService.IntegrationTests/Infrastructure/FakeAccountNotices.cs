@@ -17,6 +17,15 @@ public sealed class FakeAccountNotices : IAccountNotices
     /// <summary>Что вернёт отправка письма о смене номера вместо «email» (например, none — у человека нет почты).</summary>
     public string PhoneChangeOutcome { get; set; } = "email";
 
+    /// <summary>Уведомления о входе с нового устройства: (кому, что).</summary>
+    public Collection<(Guid UserId, NewDeviceNotice Notice)> NewDevices { get; } = [];
+
+    /// <summary>Что вернёт отправка уведомления о новом устройстве вместо «email» (sms, none, budget).</summary>
+    public string NewDeviceOutcome { get; set; } = "email";
+
+    /// <summary>Пауза перед ответом на уведомление о новом устройстве (проверка, что вход не ждёт письма).</summary>
+    public TimeSpan NewDeviceDelay { get; set; }
+
     public Error? Failure { get; set; }
 
     public void Reset()
@@ -24,6 +33,9 @@ public sealed class FakeAccountNotices : IAccountNotices
         Sent.Clear();
         PhoneChanges.Clear();
         PhoneChangeOutcome = "email";
+        NewDevices.Clear();
+        NewDeviceOutcome = "email";
+        NewDeviceDelay = TimeSpan.Zero;
         Failure = null;
     }
 
@@ -47,5 +59,21 @@ public sealed class FakeAccountNotices : IAccountNotices
 
         PhoneChanges.Add((userId, maskedPhone));
         return Task.FromResult(Result.Success<string, Error>(PhoneChangeOutcome));
+    }
+
+    public async Task<Result<string, Error>> NewDeviceAsync(Guid userId, NewDeviceNotice notice, CancellationToken cancellationToken)
+    {
+        if (NewDeviceDelay > TimeSpan.Zero)
+        {
+            await Task.Delay(NewDeviceDelay, cancellationToken);
+        }
+
+        if (Failure is not null)
+        {
+            return Result.Failure<string, Error>(Failure);
+        }
+
+        NewDevices.Add((userId, notice));
+        return Result.Success<string, Error>(NewDeviceOutcome);
     }
 }

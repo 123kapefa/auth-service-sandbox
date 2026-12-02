@@ -8,6 +8,7 @@ import {
   accountDevicesQueries,
   type LoginAttempt,
 } from "@/entities/account-devices";
+import { accountNotificationsQueries } from "@/entities/account-notifications";
 import { apiClient } from "@/shared/api";
 import { renderWithProviders } from "@/test/render";
 import { AccountDevicesPage } from "../ui/account-devices-page";
@@ -48,6 +49,10 @@ function renderPage(sessions: AccountSession[], logins: LoginAttempt[] = history
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   queryClient.setQueryData(accountDevicesQueries.sessions().queryKey, sessions);
   queryClient.setQueryData(accountDevicesQueries.logins().queryKey, logins);
+  queryClient.setQueryData(accountNotificationsQueries.settings().queryKey, {
+    newDevice: true,
+    newDeviceAvailable: true,
+  });
   return renderWithProviders(
     <Suspense>
       <AccountDevicesPage />

@@ -244,8 +244,8 @@ public sealed class AccountDeletionStoreTests(InfrastructureFixture fixture) : P
         }
 
         await InScopeAsync<IInvitationStore, bool>(store => store.TryAcceptAsync(acceptedByHim.Id, user, Now, CancellationToken.None));
-        await InScopeAsync<ILoginDeviceStore>(store => store.RecordAsync(LoginDevice.Record("s-1", user, "Mozilla", Now), CancellationToken.None));
-        await InScopeAsync<ILoginDeviceStore>(store => store.RecordAsync(LoginDevice.Record("s-2", other, "Mozilla", Now), CancellationToken.None));
+        await InScopeAsync<ILoginDeviceStore, bool>(store => store.RecordAsync(LoginDevice.Record("s-1", user, "Mozilla", Now), CancellationToken.None));
+        await InScopeAsync<ILoginDeviceStore, bool>(store => store.RecordAsync(LoginDevice.Record("s-2", other, "Mozilla", Now), CancellationToken.None));
         await InScopeAsync<IAuditLog>(log => log.RecordAsync(Entry(AuditActions.USER_PHONE_CHANGED, user, "79990000001", "{\"new\":\"+79990000001\"}", user, "+79990000001"), CancellationToken.None));
         await InScopeAsync<IAuditLog>(log => log.RecordAsync(Entry(AuditActions.INVITATION_CREATED, toHim.Id, "79990000001", "{\"app\":\"manager-1c\"}", other, "Админ"), CancellationToken.None));
         await InScopeAsync<IAuditLog>(log => log.RecordAsync(Entry(AuditActions.USER_RESTRICTION_CHANGED, other, "79990000002", "{}", user, "+79990000001"), CancellationToken.None));

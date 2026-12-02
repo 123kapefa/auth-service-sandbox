@@ -83,6 +83,9 @@ jobs:
       - name: check-admin-second-factor
         if: ${{ !cancelled() && steps.up.outcome == 'success' }}
         run: scripts/keycloak/check-admin-second-factor.sh 2>&1 | tee -a stand-logs/check-admin-second-factor.log
+      - name: check-new-device
+        if: ${{ !cancelled() && steps.up.outcome == 'success' }}
+        run: scripts/keycloak/check-new-device.sh 2>&1 | tee -a stand-logs/check-new-device.log
       - name: check-realm-migrations
         if: ${{ !cancelled() && steps.up.outcome == 'success' }}
         run: scripts/keycloak/check-realm-migrations.sh 2>&1 | tee -a stand-logs/check-realm-migrations.log
