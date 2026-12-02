@@ -103,7 +103,7 @@ interface CaptchaVerifier {
                     try {
                         json = response.asJson();
                     } catch (IOException | RuntimeException e) {
-                        log.warnf("SmartCaptcha: непонятный ответ — капча не пройдена (%s)", e.getMessage());
+                        log.warnf("SmartCaptcha: непонятный ответ — капча не пройдена (%s)", PersonalData.errorType(e));
                     }
                 }
                 answer = answer(response.getStatus(), json);

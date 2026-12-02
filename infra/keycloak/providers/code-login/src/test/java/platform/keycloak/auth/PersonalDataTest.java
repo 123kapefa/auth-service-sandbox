@@ -17,6 +17,9 @@ class PersonalDataTest {
     @Test
     void shortOrEmptyPhoneIsFullyMasked() {
         assertEquals("••••••", PersonalData.maskPhone("12345"));
+        // 8–9 цифр — только две последние (четыре были бы половиной номера)
+        assertEquals("+••••••78", PersonalData.maskPhone("12345678"));
+        assertEquals("+••••••89", PersonalData.maskPhone("123456789"));
         assertEquals("••••••", PersonalData.maskPhone("abc"));
         assertEquals("", PersonalData.maskPhone(null));
     }

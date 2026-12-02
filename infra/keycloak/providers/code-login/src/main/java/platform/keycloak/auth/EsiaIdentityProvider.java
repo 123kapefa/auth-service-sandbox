@@ -98,7 +98,7 @@ public final class EsiaIdentityProvider extends AbstractOAuth2IdentityProvider<E
         try {
             oid = EsiaRequest.oid(accessToken);
         } catch (IllegalArgumentException e) {
-            throw new IdentityBrokerException(e.getMessage(), e);
+            throw new IdentityBrokerException("Госуслуги: не удалось прочитать ответ", e);
         }
         String person = getConfig().getApiUrl() + "/rs/prns/" + oid;
         JsonNode personJson = api(person, accessToken);
@@ -119,11 +119,12 @@ public final class EsiaIdentityProvider extends AbstractOAuth2IdentityProvider<E
         try {
             JsonNode json = SimpleHttp.create(session).doGet(url).auth(accessToken).acceptJson().asJson();
             if (json == null) {
-                throw new IdentityBrokerException("Госуслуги: пустой ответ " + url);
+                throw new IdentityBrokerException("Госуслуги: пустой ответ на запрос данных");
             }
             return json;
         } catch (IOException e) {
-            throw new IdentityBrokerException("Госуслуги: не удалось получить данные " + url, e);
+            // Адрес не пишем: в нём идентификатор человека в Госуслугах (oid).
+            throw new IdentityBrokerException("Госуслуги: не удалось получить данные", e);
         }
     }
 

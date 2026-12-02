@@ -597,7 +597,7 @@
   },
   "adminPermissionsEnabled": true,
   "eventsEnabled": true,
-  "eventsListeners": [],
+  "eventsListeners": ["platform-event-log"],
   "eventsExpiration": 2592000,
   "adminEventsEnabled": true,
   "adminEventsDetailsEnabled": true,

@@ -64,6 +64,7 @@ public sealed partial class RetentionCleaner(
     private async Task CleanAsync(string kind, DateTimeOffset now, Dictionary<string, int> result, Func<Task<int>> purgeBatch, CancellationToken cancellationToken)
     {
         int deleted = 0;
+        bool failed = false;
         try
         {
             int round;
@@ -77,12 +78,18 @@ public sealed partial class RetentionCleaner(
         }
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
         {
-            // Сколько успело удалиться до сбоя — учтено ниже; остальное доберёт следующий круг.
+            // Сколько успело удалиться до сбоя — учтено ниже; остальное доберёт следующий круг. «Последней очисткой» сбой не считаем:
+            // иначе в админке неделями стояло бы «очищено только что», пока очистка не работает.
             LogFailed(logger, exception, kind);
+            failed = true;
         }
 
         result[kind] = deleted;
-        state.Record(kind, now, deleted);
+        if (!failed)
+        {
+            state.Record(kind, now, deleted);
+        }
+
         if (deleted > 0)
         {
             AuthMetrics.RetentionDeleted(kind, deleted);

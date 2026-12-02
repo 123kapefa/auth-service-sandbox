@@ -21,7 +21,9 @@ final class PersonalData {
             return DOTS;
         }
         String prefix = digits.length() == 11 && digits.charAt(0) == '7' ? "+7" : "+";
-        return prefix + DOTS + digits.substring(digits.length() - 4);
+        // Короткие номера (8–9 цифр) — только 2 последние: 4 из 8 — это половина номера.
+        int visible = digits.length() < 10 ? 2 : 4;
+        return prefix + DOTS + digits.substring(digits.length() - visible);
     }
 
     /** Почта: первая буква и домен (i•••@example.com); без домена — только маска. */

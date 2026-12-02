@@ -14,6 +14,17 @@ public sealed class RetentionOptionsValidator : IValidateOptions<RetentionOption
         Days(failures, nameof(RetentionOptions.InvitationDays), options.InvitationDays);
         Days(failures, nameof(RetentionOptions.AccountDeletionDays), options.AccountDeletionDays);
         Days(failures, nameof(RetentionOptions.AccountDeletionBlockedDays), options.AccountDeletionBlockedDays);
+        // Task.Delay принимает не больше ~49 суток: больший интервал останавливал бы хост исключением.
+        if (options.RunEveryMinutes > 43200)
+        {
+            failures.Add($"Retention:{nameof(RetentionOptions.RunEveryMinutes)} — не больше 43200 (30 суток).");
+        }
+
+        if (options.RunEverySeconds > 2592000)
+        {
+            failures.Add($"Retention:{nameof(RetentionOptions.RunEverySeconds)} — не больше 2592000 (30 суток).");
+        }
+
         if (options.RunEveryMinutes < 0)
         {
             failures.Add($"Retention:{nameof(RetentionOptions.RunEveryMinutes)} не может быть отрицательным (0 — очистка выключена).");
