@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { signInSettingsQueries } from "@/entities/sign-in-settings";
+import { AdminSecondFactorCard } from "@/features/admin-second-factor-edit";
 import { CodeSettingsEditor } from "@/features/code-settings-edit";
 import { ProjectMethodsCard } from "@/features/project-sign-in-edit";
 import { getErrorMessage } from "@/shared/api";
@@ -7,13 +8,14 @@ import { ErrorState, Loading } from "@/shared/ui";
 import { UsageCard } from "./usage-card";
 
 /**
- * «Вход и коды» (админ проекта, экраны 15 и 22 этапа 10): способы входа проекта, расход кодов за сегодня, каналы и
+ * «Вход и коды» (админ проекта, экраны 15 и 22 этапа 10): способы входа проекта, второй фактор для администраторов, расход кодов за сегодня, каналы и
  * защита от накрутки. Каждый блок грузится сам: нет плагина или прав у одного — остальные работают.
  */
 export function SignInSettingsPage() {
   const methods = useQuery(signInSettingsQueries.methods());
   const usage = useQuery(signInSettingsQueries.usage());
   const codes = useQuery(signInSettingsQueries.codes());
+  const secondFactor = useQuery(signInSettingsQueries.secondFactor());
 
   return (
     <div className="grid gap-4">
@@ -26,6 +28,18 @@ export function SignInSettingsPage() {
         />
       ) : (
         <ProjectMethodsCard settings={methods.data} />
+      )}
+      {secondFactor.isPending ? (
+        <Loading />
+      ) : secondFactor.isError ? (
+        <ErrorState
+          message={getErrorMessage(
+            secondFactor.error,
+            "Не удалось загрузить требование второго фактора",
+          )}
+        />
+      ) : (
+        <AdminSecondFactorCard settings={secondFactor.data} />
       )}
       {usage.isPending ? (
         <Loading />

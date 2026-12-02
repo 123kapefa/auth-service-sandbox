@@ -92,3 +92,9 @@ export interface MethodUsers {
   users: number;
   only: number;
 }
+
+/** Второй фактор для ролей с правами управления (GET /auth/admin/second-factor-settings). */
+export interface SecondFactorSettings {
+  /** Требовать приложение-аутентификатор или ключ доступа у людей с ролью, дающей право управлять ролями. */
+  enabled: boolean;
+}

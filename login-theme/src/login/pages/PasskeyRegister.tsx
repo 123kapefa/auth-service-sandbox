@@ -31,6 +31,8 @@ export default function PasskeyRegister(props: Props) {
   const { submitting, markSubmitting, setSubmitting } = useSubmitting();
   const failed = kcContext.pageId === "webauthn-error.ftl";
   const offer = kcContext.platformPasskeyOffer === "true";
+  // Требование второго фактора для роли с правами управления: без «Не сейчас» и «Отмены», зато «Выбрать другой способ».
+  const adminFactor = kcContext.platformAdminSecondFactor === "true";
   const transition = offer ? parseTransition(kcContext.platformSignInTransition) : undefined;
   const register = useRef<Promise<RegisterModule> | null>(null);
 
@@ -94,14 +96,18 @@ export default function PasskeyRegister(props: Props) {
           </span>
           {transition
             ? msg("platformSignInTransitionTitle")
-            : msg(offer ? "platformPasskeyOfferTitle" : "platformPasskeyAddTitle")}
+            : adminFactor
+              ? msg("platformAdminFactorPasskey")
+              : msg(offer ? "platformPasskeyOfferTitle" : "platformPasskeyAddTitle")}
         </span>
       }
     >
       <p id="platform-passkey-offer-text" className="mb-4 text-sm">
         {transition
           ? msg("platformSignInTransitionText", msgStr(transition.method), transition.until)
-          : msg(offer ? "platformPasskeyOfferText" : "platformPasskeyAddText")}
+          : adminFactor
+            ? msg("platformAdminFactorPasskeyText")
+            : msg(offer ? "platformPasskeyOfferText" : "platformPasskeyAddText")}
       </p>
       {failed && (
         <p id="input-error" role="alert" className={`mb-4 ${kcClsx("kcInputErrorMessageClass")}`}>
@@ -138,7 +144,7 @@ export default function PasskeyRegister(props: Props) {
           ].map((name) => (
             <input key={name} type="hidden" id={name} name={name} />
           ))}
-          {!offer && (
+          {!offer && !adminFactor && (
             // Как у стандартной страницы Keycloak: ключ добавлен — завершить остальные сеансы.
             <label className="mb-4 flex items-center text-sm">
               <input
@@ -162,7 +168,21 @@ export default function PasskeyRegister(props: Props) {
           </button>
         </form>
       )}
-      {(offer || kcContext.isAppInitiatedAction) && (
+      {adminFactor && (
+        <form action={url.loginAction} method="post" className="mt-2" onSubmit={markSubmitting}>
+          <button
+            id="platform-admin-factor-back"
+            name="back"
+            value="true"
+            type="submit"
+            disabled={submitting}
+            className={kcClsx("kcButtonClass", "kcButtonSecondaryClass", "kcButtonBlockClass")}
+          >
+            {msgStr("platformAdminFactorBack")}
+          </button>
+        </form>
+      )}
+      {!adminFactor && (offer || kcContext.isAppInitiatedAction) && (
         <form action={url.loginAction} method="post" className="mt-2" onSubmit={markSubmitting}>
           <button
             id="platform-passkey-skip"

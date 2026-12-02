@@ -3,7 +3,7 @@
   "enabled": true,
   "displayName": "Auth Sandbox",
   "attributes": {
-    "platform.realmVersion": "8"
+    "platform.realmVersion": "9"
   },
   "sslRequired": "none",
   "registrationAllowed": false,
@@ -547,6 +547,15 @@
       "enabled": true,
       "defaultAction": false,
       "priority": 160,
+      "config": {}
+    },
+    {
+      "alias": "platform-admin-second-factor",
+      "name": "Sandbox: второй фактор для ролей с правами управления",
+      "providerId": "platform-admin-second-factor",
+      "enabled": true,
+      "defaultAction": false,
+      "priority": 170,
       "config": {}
     },
     {

@@ -8,6 +8,7 @@ import {
   type ProjectMethod,
   type ProjectMethodState,
   type ProjectSignIn,
+  type SecondFactorSettings,
 } from "./types";
 
 export const signInSettingsApi = {
@@ -30,6 +31,17 @@ export const signInSettingsApi = {
         ),
         twoFactor: settings.twoFactor,
       }),
+    ),
+  secondFactor: async () =>
+    unwrap(
+      await apiClient.get<Envelope<SecondFactorSettings>>("/auth/admin/second-factor-settings"),
+    ),
+  saveSecondFactor: async (settings: SecondFactorSettings) =>
+    unwrap(
+      await apiClient.put<Envelope<SecondFactorSettings>>(
+        "/auth/admin/second-factor-settings",
+        settings,
+      ),
     ),
   affected: async (method: ProjectMethod) =>
     unwrap(
@@ -54,6 +66,11 @@ export const signInSettingsQueries = {
     queryOptions({
       queryKey: [...signInSettingsQueries.all(), "methods"],
       queryFn: signInSettingsApi.methods,
+    }),
+  secondFactor: () =>
+    queryOptions({
+      queryKey: [...signInSettingsQueries.all(), "second-factor"],
+      queryFn: signInSettingsApi.secondFactor,
     }),
   affected: (method: ProjectMethod) =>
     queryOptions({

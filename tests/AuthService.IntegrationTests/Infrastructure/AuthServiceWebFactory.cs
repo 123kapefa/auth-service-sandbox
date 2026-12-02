@@ -90,6 +90,9 @@ public sealed class AuthServiceWebFactory : WebApplicationFactory<Program>
     /// <summary>Настройки согласия на обработку данных в памяти вместо плагина Keycloak.</summary>
     public FakeProjectConsent Consent { get; } = new();
 
+    /// <summary>Требование второго фактора для ролей с правами управления в памяти вместо плагина Keycloak.</summary>
+    public FakeProjectAdminSecondFactor SecondFactor { get; } = new();
+
     /// <summary>Уведомления человеку в памяти вместо плагина Keycloak.</summary>
     public FakeAccountNotices Notices { get; } = new();
 
@@ -248,6 +251,8 @@ public sealed class AuthServiceWebFactory : WebApplicationFactory<Program>
             services.AddSingleton<IProjectSignIn>(SignIn);
             services.RemoveAll<IProjectConsent>();
             services.AddSingleton<IProjectConsent>(Consent);
+            services.RemoveAll<IProjectAdminSecondFactor>();
+            services.AddSingleton<IProjectAdminSecondFactor>(SecondFactor);
             services.RemoveAll<IAccountNotices>();
             services.AddSingleton<IAccountNotices>(Notices);
             // Ключи шифрования — в памяти: база в тестах недоступна.

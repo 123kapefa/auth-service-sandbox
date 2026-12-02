@@ -133,6 +133,8 @@ internal static class ApiDescriptions
         ["GET /auth/admin/codes/usage"] = "Расход кодов входа",
         ["GET /auth/admin/consent-settings"] = "Настройки согласия на обработку персональных данных",
         ["PUT /auth/admin/consent-settings"] = "Изменить настройки согласия на обработку персональных данных (смена версии — согласие заново)",
+        ["GET /auth/admin/second-factor-settings"] = "Требование второго фактора для ролей с правами управления",
+        ["PUT /auth/admin/second-factor-settings"] = "Включить или выключить требование второго фактора для ролей с правами управления (при следующем входе)",
         ["GET /auth/admin/branding"] = "Оформление проекта",
         ["PUT /auth/admin/branding"] = "Изменить оформление проекта",
         ["GET /auth/admin/apps/{clientId}/branding"] = "Оформление приложения",

@@ -66,6 +66,13 @@ export type KcContextExtensionPerPage = {
     /** Версия документа, с которой соглашаются. */
     consentVersion: string;
   };
+  /** Второй фактор для ролей с правами управления (действие platform-admin-second-factor, 17.1): выбор способа. */
+  "platform-admin-second-factor.ftl": {
+    /** "true" — ключи доступа включены в проекте (иначе — только приложение-аутентификатор). */
+    adminFactorPasskeyAvailable: string;
+    /** "true" — у человека уже есть ключ доступа, но в этом входе он не предъявлен. */
+    adminFactorHasPasskey: string;
+  };
   /** Регистрация ключа доступа; platformPasskeyOffer "true" — это предложение после входа по коду (10.6). */
   "webauthn-register.ftl": PasskeyOffer;
   "webauthn-error.ftl": PasskeyOffer;
@@ -76,6 +83,8 @@ type PasskeyOffer = {
   platformPasskeyOffer?: string;
   /** Способ входа в переходном периоде проекта (10.7): «phone:2026-11-05» — предложение при каждом входе. */
   platformSignInTransition?: string;
+  /** "true" — страница показана внутри требования второго фактора (platform-admin-second-factor): без «Не сейчас» и «Отмены». */
+  platformAdminSecondFactor?: string;
 };
 
 export type KcContext = ExtendKcContext<KcContextExtension, KcContextExtensionPerPage>;

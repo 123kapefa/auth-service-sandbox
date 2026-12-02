@@ -15,8 +15,18 @@ export const { getKcContextMock } = createGetKcContextMock({
       consentUrl: "https://example.com/privacy",
       consentVersion: "2026-12-01",
     } as { consentUrl: string; consentText?: string; consentVersion: string },
-    "webauthn-register.ftl": {} as { platformPasskeyOffer?: string },
-    "webauthn-error.ftl": {} as { platformPasskeyOffer?: string },
+    "platform-admin-second-factor.ftl": {
+      adminFactorPasskeyAvailable: "true",
+      adminFactorHasPasskey: "false",
+    } as { adminFactorPasskeyAvailable: string; adminFactorHasPasskey: string },
+    "webauthn-register.ftl": {} as {
+      platformPasskeyOffer?: string;
+      platformAdminSecondFactor?: string;
+    },
+    "webauthn-error.ftl": {} as {
+      platformPasskeyOffer?: string;
+      platformAdminSecondFactor?: string;
+    },
     "platform-code-login.ftl": {
       codeChannel: "SMS" as "SMS" | "EMAIL",
       codeDelivery: "SMS" as "CALL" | "SMS" | "EMAIL",

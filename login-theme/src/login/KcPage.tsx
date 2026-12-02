@@ -9,6 +9,7 @@ import Template from "./Template";
 
 const UserProfileFormFields = lazy(() => import("keycloakify/login/UserProfileFormFields"));
 const CodeLogin = lazy(() => import("./pages/CodeLogin"));
+const AdminSecondFactor = lazy(() => import("./pages/AdminSecondFactor"));
 const Consent = lazy(() => import("./pages/Consent"));
 const Login = lazy(() => import("./pages/Login"));
 const LoginResetPassword = lazy(() => import("./pages/LoginResetPassword"));
@@ -74,6 +75,16 @@ export default function KcPage({ kcContext }: { kcContext: KcContext }) {
                 doUseDefaultCss={false}
               />
             );
+          case "platform-admin-second-factor.ftl":
+            return (
+              <AdminSecondFactor
+                kcContext={kcContext}
+                i18n={i18n}
+                classes={pageClasses}
+                Template={Template}
+                doUseDefaultCss={false}
+              />
+            );
           case "platform-update-phone.ftl":
             return (
               <UpdatePhone
@@ -90,6 +101,7 @@ export default function KcPage({ kcContext }: { kcContext: KcContext }) {
             if (
               kcContext.pageId === "webauthn-register.ftl" ||
               kcContext.platformPasskeyOffer === "true" ||
+              kcContext.platformAdminSecondFactor === "true" ||
               kcContext.isAppInitiatedAction
             ) {
               return (

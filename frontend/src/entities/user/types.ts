@@ -29,6 +29,8 @@ export interface UserDetail extends UserListItem {
   hasPassword: boolean;
   lastLoginAt: string | null;
   hasTwoFactor: boolean;
+  /** Второй фактор обязателен по роли: проект включил требование, у человека роль с правами управления. */
+  secondFactorRequired?: boolean;
   /** Согласие на обработку данных; null — не давал. */
   consent: UserConsent | null;
   /** Человек запросил удаление аккаунта: когда он будет удалён; null — не запрашивал. */

@@ -1,7 +1,7 @@
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router";
 import { adminSessionQueries, Permissions } from "@/entities/admin-session";
-import { userQueries } from "@/entities/user";
+import { type UserDetail, userQueries } from "@/entities/user";
 import { CredentialsActions } from "@/features/user-credentials";
 import { ChangePhone } from "@/features/user-phone-change";
 import { RestrictionControl } from "@/features/user-restriction";
@@ -18,6 +18,11 @@ import { AppAccessSection, AppRolesSection, SessionsSection } from "./user-secti
  * пароль и 2FA, «вернуть способы входа по умолчанию» и отвязка внешнего входа — users.credentials.manage,
  * смена номера — users.phone.change.
  */
+/** Есть ли второй фактор: приложение-аутентификатор (или коды восстановления) либо ключ доступа. */
+function hasSecondFactor(user: UserDetail): boolean {
+  return user.hasTwoFactor || (user.passkeys?.length ?? 0) > 0;
+}
+
 /** Способ входа, при котором дали согласие (значение пишет плагин входа). */
 function consentChannelLabel(channel: string): string {
   const labels: Record<string, string> = {
@@ -101,6 +106,15 @@ export function UserPage() {
           <dt className="text-muted-foreground">Пароль · 2FA</dt>
           <dd>
             {user.hasPassword ? "задан" : "нет"} · {user.hasTwoFactor ? "включена" : "нет"}
+          </dd>
+          <dt className="text-muted-foreground">Второй фактор</dt>
+          <dd>
+            {hasSecondFactor(user) ? "есть" : "нет"}{" "}
+            {user.secondFactorRequired && (
+              <Badge variant={hasSecondFactor(user) ? "solid" : "warning"}>
+                обязателен по роли
+              </Badge>
+            )}
           </dd>
           <dt className="text-muted-foreground">Согласие на данные</dt>
           <dd>

@@ -37,7 +37,7 @@ profile_locked() {
 }
 # Кабинет Keycloak (миграция 0004): включены ли клиенты account и account-console.
 account_clients() { echo "$(kc_get "/clients?clientId=account" 'r[0]["enabled"]')/$(kc_get "/clients?clientId=account-console" 'r[0]["enabled"]')"; }
-# Всё, что дают миграции 0001 (6б), 0002 (10), 0003 (сброс пароля), 0004 (кабинет Keycloak) 0006 (согласие), 0007 (слушатель событий без логина в логе) и 0008 (право смены номера за человека, разрешение менять логин-номер и закрытый для пользователей профиль), — одной строкой.
+# Всё, что дают миграции 0001 (6б), 0002 (10), 0003 (сброс пароля), 0004 (кабинет Keycloak) 0006 (согласие), 0009 (второй фактор для ролей с правами управления), 0007 (слушатель событий без логина в логе) и 0008 (право смены номера за человека, разрешение менять логин-номер и закрытый для пользователей профиль), — одной строкой.
 migrated() {
   echo "почта: $(kc_get /authentication/required-actions/UPDATE_EMAIL 'r["enabled"], r["config"].get("verifyEmail")')" \
     "· возврат: $(kc_get "/clients/$BFF_ID" 'bool(r.get("baseUrl"))')" \
@@ -46,6 +46,7 @@ migrated() {
     "· номер: $(kc_get /authentication/required-actions/platform-update-phone 'r["enabled"]')" \
     "· ключ: $(kc_get /authentication/required-actions/platform-passkey-offer 'r["enabled"]')" \
     "· согласие: $(kc_get /authentication/required-actions/platform-consent 'r["enabled"], r["defaultAction"]')" \
+    "· второй фактор: $(kc_get /authentication/required-actions/platform-admin-second-factor 'r["enabled"], r["defaultAction"]')" \
     "· слушатели: $(kc_get "" 'r.get("eventsListeners")')" \
     "· логин: $(kc_get "" 'r["editUsernameAllowed"]')" \
     "· профиль: $(profile_locked)" \
@@ -63,7 +64,7 @@ snapshot() {
 # deploy — развёртывание: контейнер мигратора, как при docker compose up. Печатает его вывод.
 deploy() { COMPOSE_IGNORE_ORPHANS=1 docker compose --project-directory "$ROOT" --progress quiet run --rm --no-deps realm-migrator 2>&1; }
 
-TEMPLATE="почта: True true · возврат: True · учётка: ['manage-branding', 'manage-sign-in'] · admin: ['branding.manage', 'invitations.manage', 'sign-in.manage', 'users.phone.change'] · номер: True · ключ: True · согласие: True False · слушатели: ['platform-event-log'] · логин: True · профиль: True · капча: True · сброс: platform reset credentials: platform-reset-choose-user · кабинет Keycloak: False/False"
+TEMPLATE="почта: True true · возврат: True · учётка: ['manage-branding', 'manage-sign-in'] · admin: ['branding.manage', 'invitations.manage', 'sign-in.manage', 'users.phone.change'] · номер: True · ключ: True · согласие: True False · второй фактор: True False · слушатели: ['platform-event-log'] · логин: True · профиль: True · капча: True · сброс: platform reset credentials: platform-reset-choose-user · кабинет Keycloak: False/False"
 
 echo "1. Стенд из шаблона"
 check "realm — как из шаблона, версия — последняя" "$(migrated) / $(kc_get "" 'r["attributes"].get("platform.realmVersion")')" "$TEMPLATE / $LATEST"
@@ -75,7 +76,7 @@ kc_put PUT "" "$(kc_get "" 'json.dumps({"attributes": {**r["attributes"], "platf
 others() { kc_get "" 'json.dumps({k: v for k, v in sorted(r["attributes"].items()) if k != "platform.realmVersion"})'; }
 kc_put PUT /authentication/required-actions/UPDATE_EMAIL \
   "$(kc_get /authentication/required-actions/UPDATE_EMAIL 'json.dumps({**r, "enabled": False, "config": {}})')" > /dev/null
-for action in platform-update-phone platform-passkey-offer platform-consent; do
+for action in platform-update-phone platform-passkey-offer platform-consent platform-admin-second-factor; do
   kc_put PUT "/authentication/required-actions/$action" \
     "$(kc_get "/authentication/required-actions/$action" 'json.dumps({**r, "enabled": False})')" > /dev/null
 done
@@ -98,7 +99,7 @@ for client in account account-console; do
 done
 OTHERS=$(others)
 check "до развёртывания: ничего из 6б и 10" "$(migrated)" \
-  "почта: False None · возврат: False · учётка: [] · admin: [] · номер: False · ключ: False · согласие: False False · слушатели: ['jboss-logging'] · логин: False · профиль: False · капча: False · сброс: reset credentials: reset-credentials-choose-user · кабинет Keycloak: True/True"
+  "почта: False None · возврат: False · учётка: [] · admin: [] · номер: False · ключ: False · согласие: False False · второй фактор: False False · слушатели: ['jboss-logging'] · логин: False · профиль: False · капча: False · сброс: reset credentials: reset-credentials-choose-user · кабинет Keycloak: True/True"
 check "до развёртывания: версии нет" "$(kc_get "" 'r["attributes"].get("platform.realmVersion")') / $("$ROOT/scripts/project/migrate-realms.py" --status "$REALM")" \
   "None / $REALM: версия 0 из $LATEST"
 

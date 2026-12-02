@@ -1,6 +1,7 @@
 using AuthService.Contracts.Admin;
 using AuthService.Core.Abstractions;
 using AuthService.Core.Authorization;
+using AuthService.Core.Features.Admin.UseCases.SecondFactorSettings;
 using AuthService.Domain.AccountDeletion;
 using CSharpFunctionalExtensions;
 using Microsoft.Extensions.Options;
@@ -14,6 +15,7 @@ public sealed class GetUserHandler(
     IIdentityAdmin identityAdmin,
     UserAppRoles userRoles,
     IProjectConsent projectConsent,
+    AdminSecondFactorRequirement secondFactorRequirement,
     IAccountDeletionStore deletions,
     IOptions<JwtAuthenticationOptions> authentication)
 {
@@ -74,7 +76,8 @@ public sealed class GetUserHandler(
             consent,
             deletion?.ScheduledAt,
             Passkeys(credentials.Value),
-            RecoveryCodes(credentials.Value));
+            RecoveryCodes(credentials.Value),
+            await secondFactorRequirement.IsRequiredAsync(userId, cancellationToken));
     }
 
     // Только подписи и даты: Id, публичные ключи и секреты в карточку не попадают.

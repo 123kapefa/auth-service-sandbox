@@ -100,7 +100,8 @@ const { useI18n, ofTypeI18n: _ofTypeI18n } = i18nBuilder
       platformPasswordOff: "Вход по паролю в проекте выключен. Войдите по коду или ключом доступа.",
       platformPhoneChangeOff: "Вход по телефону в проекте выключен — номер не поменять.",
       platformConsentTitle: "Согласие на обработку данных",
-      platformConsentIntro: "Чтобы продолжить, подтвердите, что вы согласны на обработку ваших персональных данных.",
+      platformConsentIntro:
+        "Чтобы продолжить, подтвердите, что вы согласны на обработку ваших персональных данных.",
       platformConsentDocument: "Документ об обработке персональных данных",
       platformConsentAgree: "Согласен",
       platformConsentDecline: "Не согласен",
@@ -109,6 +110,20 @@ const { useI18n, ofTypeI18n: _ofTypeI18n } = i18nBuilder
       platformPasskeyAddText:
         "Входите по Face ID, отпечатку или PIN этого устройства — без пароля и кода. Ключ хранится на устройстве, и его нельзя украсть вместе с номером.",
       platformPasskeyAddFailed: "Не получилось добавить ключ. Попробуйте ещё раз.",
+      platformAdminFactorTitle: "Нужен второй фактор",
+      platformAdminFactorIntro:
+        "Для вашей роли нужен второй фактор: без него войти нельзя. Выберите, чем подтверждать вход.",
+      platformAdminFactorTotp: "Приложение-аутентификатор",
+      platformAdminFactorTotpHint:
+        "Код из приложения на телефоне: Google Authenticator, 2FAS и другие.",
+      platformAdminFactorPasskey: "Ключ доступа",
+      platformAdminFactorPasskeyHint: "Face ID, отпечаток или PIN этого устройства.",
+      platformAdminFactorHasPasskey:
+        "У вас уже есть ключ доступа, но в этот раз вы вошли без него. Войдите ключом или добавьте приложение-аутентификатор.",
+      platformAdminFactorNoSkip: "Пропустить этот шаг нельзя.",
+      platformAdminFactorPasskeyText:
+        "Добавьте ключ доступа: он станет вторым фактором для вашей роли. Пропустить этот шаг нельзя.",
+      platformAdminFactorBack: "Выбрать другой способ",
       platformCodeLabelCall: "Последние 4 цифры номера",
       platformCodeCallAgain: "Позвонить ещё раз",
       platformCodeSendSms: "Прислать SMS",
@@ -307,7 +322,8 @@ const { useI18n, ofTypeI18n: _ofTypeI18n } = i18nBuilder
       platformPhoneChangeOff:
         "Signing in by phone is turned off in this project, so the number can't be changed.",
       platformConsentTitle: "Consent to data processing",
-      platformConsentIntro: "To continue, confirm that you agree to the processing of your personal data.",
+      platformConsentIntro:
+        "To continue, confirm that you agree to the processing of your personal data.",
       platformConsentDocument: "Personal data processing document",
       platformConsentAgree: "I agree",
       platformConsentDecline: "I don't agree",
@@ -316,6 +332,20 @@ const { useI18n, ofTypeI18n: _ofTypeI18n } = i18nBuilder
       platformPasskeyAddText:
         "Sign in with Face ID, a fingerprint or this device's PIN, without a password or code. The passkey stays on your device and can't be stolen along with your number.",
       platformPasskeyAddFailed: "Couldn't add the passkey. Please try again.",
+      platformAdminFactorTitle: "A second factor is required",
+      platformAdminFactorIntro:
+        "Your role needs a second factor: you can't sign in without it. Choose how to confirm your sign-in.",
+      platformAdminFactorTotp: "Authenticator app",
+      platformAdminFactorTotpHint:
+        "A code from an app on your phone: Google Authenticator, 2FAS and others.",
+      platformAdminFactorPasskey: "Passkey",
+      platformAdminFactorPasskeyHint: "Face ID, a fingerprint or this device's PIN.",
+      platformAdminFactorHasPasskey:
+        "You already have a passkey, but you signed in without it this time. Sign in with the passkey or add an authenticator app.",
+      platformAdminFactorNoSkip: "This step can't be skipped.",
+      platformAdminFactorPasskeyText:
+        "Add a passkey: it becomes the second factor for your role. This step can't be skipped.",
+      platformAdminFactorBack: "Choose another way",
       platformCodeLabelCall: "Last 4 digits of the number",
       platformCodeCallAgain: "Call again",
       platformCodeSendSms: "Send an SMS",

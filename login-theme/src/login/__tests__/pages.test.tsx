@@ -636,3 +636,58 @@ describe("согласие на обработку данных", () => {
     expect(document.getElementById("platform-consent-link")).toBeNull();
   });
 });
+
+describe("второй фактор для ролей с правами управления", () => {
+  const page = (overrides: Record<string, unknown> = {}) => (
+    <KcPage
+      kcContext={getKcContextMock({ pageId: "platform-admin-second-factor.ftl", overrides })}
+    />
+  );
+
+  it("выбор: приложение-аутентификатор или ключ доступа, «Не сейчас» нет", async () => {
+    render(page());
+
+    expect(await screen.findByText("Нужен второй фактор")).toBeInTheDocument();
+    expect(screen.getByText(/Для вашей роли нужен второй фактор/)).toBeInTheDocument();
+    const totp = screen.getByRole("button", { name: "Приложение-аутентификатор" });
+    expect(totp).toHaveAttribute("name", "choice");
+    expect(totp).toHaveAttribute("value", "totp");
+    expect(screen.getByRole("button", { name: "Ключ доступа" })).toHaveAttribute(
+      "value",
+      "passkey",
+    );
+    expect(screen.queryByRole("button", { name: "Не сейчас" })).not.toBeInTheDocument();
+    expect(document.getElementById("platform-admin-factor-has-passkey")).toBeNull();
+  });
+
+  it("ключи выключены в проекте — только приложение; ключ уже есть — подсказка", async () => {
+    render(page({ adminFactorPasskeyAvailable: "false", adminFactorHasPasskey: "true" }));
+
+    expect(
+      await screen.findByRole("button", { name: "Приложение-аутентификатор" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Ключ доступа" })).not.toBeInTheDocument();
+    expect(document.getElementById("platform-admin-factor-has-passkey")).toBeInTheDocument();
+  });
+
+  it("добавление ключа в этом требовании — без «Не сейчас» и «Отмены», с «Выбрать другой способ»", async () => {
+    render(
+      <KcPage
+        kcContext={getKcContextMock({
+          pageId: "webauthn-register.ftl",
+          overrides: { platformAdminSecondFactor: "true", isAppInitiatedAction: false },
+        })}
+      />,
+    );
+
+    expect(
+      await screen.findByRole("button", { name: "Добавить ключ доступа" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Не сейчас" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Отмена" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Выбрать другой способ" })).toHaveAttribute(
+      "name",
+      "back",
+    );
+  });
+});
