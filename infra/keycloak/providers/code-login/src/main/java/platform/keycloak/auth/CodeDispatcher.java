@@ -233,7 +233,7 @@ final class CodeDispatcher {
         request.store().save(request.target(), state, now);
         limitStore.recordSend(request.target(), request.ip(), range, null, 0, 0, today, now, spent -> 0);
         metrics.refused(request.realm().getName(), "method-disabled");
-        LOG.infof("Код на %s не отправлен: способ входа выключен у пользователя", request.target().value());
+        LOG.infof("Код на %s не отправлен: способ входа выключен у пользователя", PersonalData.maskLogin(request.target().value()));
         return new Outcome.Sent(state);
     }
 
@@ -290,7 +290,7 @@ final class CodeDispatcher {
             }
             case CodeLimits.Decision.Limited limited -> {
                 metrics.refused(realm.getName(), "limit");
-                LOG.infof("Код на %s не отправлен: лимит %s, повтор через %d с", request.target().value(), limited.limit(),
+                LOG.infof("Код на %s не отправлен: лимит %s, повтор через %d с", PersonalData.maskLogin(request.target().value()), limited.limit(),
                     limited.retryAfterSeconds());
                 yield new Outcome.Refused(current, "platformCodeLimit",
                     new Object[] {(limited.retryAfterSeconds() + 59) / 60}, false);

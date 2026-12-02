@@ -218,7 +218,7 @@ public final class UpdatePhoneAction implements RequiredActionProvider {
         context.getEvent()
             .detail("previous_phone", previous == null ? "" : PhoneNormalizer.toE164(previous))
             .detail("updated_phone", phone.display());
-        LOG.infof("Номер изменён: %s → %s", previous, phone.value());
+        LOG.infof("Номер изменён у пользователя %s", user.getId());
         notifyChange(context.getSession(), context.getRealm(), user, previous, phone);
         context.success();
     }
@@ -237,7 +237,7 @@ public final class UpdatePhoneAction implements RequiredActionProvider {
                 AccountNotices.phoneProvider(session).message(session, previous, (sms + " " + notYou).trim());
             }
         } catch (EmailException | IOException e) {
-            LOG.warnf(e, "Уведомление о смене номера для %s не отправлено", user.getUsername());
+            LOG.warnf("Уведомление о смене номера для %s не отправлено: %s", user.getId(), PersonalData.errorType(e));
         }
     }
 
