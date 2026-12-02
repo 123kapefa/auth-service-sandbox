@@ -31,17 +31,19 @@ import org.keycloak.services.resource.RealmResourceProvider;
 
 /**
  * /realms/{realm}/platform-account-notice/users/{userId} — уведомить человека об изменении в его аккаунте (10.3:
- * способ входа выключен, включён, внешний вход отвязан, админ вернул способы по умолчанию). Письмо в оформлении проекта, если есть почта;
- * иначе SMS (она платная — только когда письмо послать некуда). Вызывает сервис входа токеном служебной учётки —
+ * способ входа выключен, включён, внешний вход отвязан, админ вернул способы по умолчанию; 16.2 — поддержка сменила номер). Письмо в оформлении проекта, если есть почта;
+ * иначе SMS (она платная — только когда письмо послать некуда). О смене номера поддержкой — только письмо: SMS ушла бы на новый номер, а прежний уже не тот. Вызывает сервис входа токеном служебной учётки —
  * нужна роль manage-users (realm-management), которая у неё и так есть, чтобы менять пользователей.
  * Тело: {"event": "disabled" | "enabled" | "reset", "method": "password" | "phone-code" | "email-code"} или
- * {"event": "unlinked", "method": "yandex" | "esia"}.
+ * {"event": "unlinked", "method": "yandex" | "esia"} или {"event": "phone-changed", "method": "<новый номер, уже со скрытыми цифрами>"}.
  * Ответ: {"sent": "email" | "sms" | "none"}.
  */
 public final class AccountNoticeResource implements RealmResourceProvider {
 
     static final String TEMPLATE = "platform-sign-in-methods.ftl";
-    static final List<String> EVENTS = List.of("disabled", "enabled", "unlinked", "reset");
+    static final String PHONE_CHANGED = "phone-changed";
+    static final String PHONE_TEMPLATE = "platform-phone-changed.ftl";
+    static final List<String> EVENTS = List.of("disabled", "enabled", "unlinked", "reset", PHONE_CHANGED);
 
     private static final Logger LOG = Logger.getLogger(AccountNoticeResource.class);
 
@@ -96,6 +98,11 @@ public final class AccountNoticeResource implements RealmResourceProvider {
             Locale locale = session.getContext().resolveLocale(user);
             String text = text(messages, locale, notice, AccountNotices.realmName(realm));
             String notYou = messages.getProperty("platformSignInMethodsNotYou", "");
+            if (PHONE_CHANGED.equals(notice.event)) {
+                // Смена номера поддержкой: только письмо (шаблон и тема — как у смены номера самим человеком).
+                return AccountNotices.email(session, realm, user, "platformPhoneChangedEmailSubject", PHONE_TEMPLATE, text, notYou)
+                    ? "email" : "none";
+            }
             if (AccountNotices.email(session, realm, user, "platformSignInMethodsEmailSubject", TEMPLATE, text, notYou)) {
                 return "email";
             }
@@ -114,7 +121,7 @@ public final class AccountNoticeResource implements RealmResourceProvider {
     static boolean validMethod(Notice notice) {
         return switch (notice.event) {
             case "reset" -> true;
-            case "unlinked" -> notice.method != null && !notice.method.isBlank();
+            case "unlinked", PHONE_CHANGED -> notice.method != null && !notice.method.isBlank();
             default -> SignInMethods.ALL.contains(notice.method);
         };
     }
@@ -125,6 +132,7 @@ public final class AccountNoticeResource implements RealmResourceProvider {
             case "disabled" -> "platformSignInMethodsDisabledText";
             case "enabled" -> "platformSignInMethodsEnabledText";
             case "unlinked" -> "platformSignInMethodsUnlinkedText";
+            case PHONE_CHANGED -> "platformPhoneChangedBySupportText";
             default -> "platformSignInMethodsResetText";
         };
         String method = notice.method == null ? "" : messages.getProperty(methodKey(notice.method), notice.method);

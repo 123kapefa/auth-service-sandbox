@@ -3,14 +3,14 @@
   "enabled": true,
   "displayName": "Auth Sandbox",
   "attributes": {
-    "platform.realmVersion": "7"
+    "platform.realmVersion": "8"
   },
   "sslRequired": "none",
   "registrationAllowed": false,
   "loginWithEmailAllowed": true,
   "duplicateEmailsAllowed": false,
   "resetPasswordAllowed": true,
-  "editUsernameAllowed": false,
+  "editUsernameAllowed": true,
   "verifyEmail": false,
   "bruteForceProtected": true,
   "failureFactor": 5,
@@ -692,6 +692,7 @@
                 "users.roles.manage",
                 "users.sessions.manage",
                 "users.credentials.manage",
+                "users.phone.change",
                 "audit.view",
                 "roles.manage",
                 "services.manage",
@@ -783,6 +784,20 @@
         {
           "name": "users.credentials.manage",
           "description": "Сброс пароля и 2FA",
+          "composite": false,
+          "clientRole": true,
+          "attributes": {
+            "kind": [
+              "permission"
+            ],
+            "source": [
+              "code"
+            ]
+          }
+        },
+        {
+          "name": "users.phone.change",
+          "description": "Смена номера телефона за пользователя",
           "composite": false,
           "clientRole": true,
           "attributes": {

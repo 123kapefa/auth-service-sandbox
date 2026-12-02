@@ -7,6 +7,7 @@ export const Permissions = {
   usersRolesManage: "users.roles.manage",
   usersSessionsManage: "users.sessions.manage",
   usersCredentialsManage: "users.credentials.manage",
+  usersPhoneChange: "users.phone.change",
   auditView: "audit.view",
   rolesManage: "roles.manage",
   servicesManage: "services.manage",

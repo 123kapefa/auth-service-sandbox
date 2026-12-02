@@ -118,6 +118,13 @@ class SignInMethodsTest {
         assertEquals("Администратор Магазин вернул способы входа.", AccountNoticeResource.text(messages, ru, reset, "Магазин"));
         assertEquals("От аккаунта в Магазин отвязан Яндекс ID.", AccountNoticeResource.text(messages, ru, unlinked, "Магазин"));
         assertEquals("От аккаунта в Магазин отвязан github.", AccountNoticeResource.text(messages, ru, unknown, "Магазин"));
+
+        // 16.2: поддержка сменила номер — в тексте новый номер (его скрывает сервис).
+        messages.setProperty("platformPhoneChangedBySupportText", "Поддержка {0} сменила номер на {1}.");
+        AccountNoticeResource.Notice phone = new AccountNoticeResource.Notice();
+        phone.event = "phone-changed";
+        phone.method = "+7 *** ***-**-01";
+        assertEquals("Поддержка Магазин сменила номер на +7 *** ***-**-01.", AccountNoticeResource.text(messages, ru, phone, "Магазин"));
     }
 
     @Test
@@ -133,5 +140,11 @@ class SignInMethodsTest {
         assertFalse(AccountNoticeResource.validMethod(notice));
         notice.method = PASSWORD;
         assertTrue(AccountNoticeResource.validMethod(notice));
+        notice.event = "phone-changed";
+        notice.method = "+7 *** ***-**-01";
+        assertTrue(AccountNoticeResource.validMethod(notice));
+        notice.method = " ";
+        assertFalse(AccountNoticeResource.validMethod(notice));
+        assertTrue(AccountNoticeResource.EVENTS.contains("phone-changed"));
     }
 }

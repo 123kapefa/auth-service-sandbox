@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router";
 import { adminSessionQueries, Permissions } from "@/entities/admin-session";
 import { userQueries } from "@/entities/user";
 import { CredentialsActions } from "@/features/user-credentials";
+import { ChangePhone } from "@/features/user-phone-change";
 import { RestrictionControl } from "@/features/user-restriction";
 import { getErrorMessage } from "@/shared/api";
 import { formatDateTime } from "@/shared/lib/format";
@@ -13,7 +14,8 @@ import { AppAccessSection, AppRolesSection, SessionsSection } from "./user-secti
 /**
  * Карточка пользователя для админа проекта (и менеджера — только покупатели). Блоки — по правам вызвавшего:
  * блокировка и доступ — users.block, роли — users.roles.manage в приложении, «выйти везде» — users.sessions.manage,
- * пароль и 2FA, «вернуть способы входа по умолчанию» — users.credentials.manage.
+ * пароль и 2FA, «вернуть способы входа по умолчанию» и отвязка внешнего входа — users.credentials.manage,
+ * смена номера — users.phone.change.
  */
 /** Способ входа, при котором дали согласие (значение пишет плагин входа). */
 function consentChannelLabel(channel: string): string {
@@ -138,10 +140,19 @@ export function UserPage() {
             <RestrictionControl user={user} />
           </div>
         )}
+        {can.has(Permissions.usersPhoneChange) && (
+          <div className="mt-4">
+            <ChangePhone
+              user={user}
+              blocked={user.id === session.id ? "Свой номер меняйте в кабинете." : null}
+            />
+          </div>
+        )}
       </Card>
       <SignInMethodsSection
         userId={user.id}
         canReset={can.has(Permissions.usersCredentialsManage)}
+        canUnlink={can.has(Permissions.usersCredentialsManage)}
         self={user.id === session.id}
       />
       {can.has(Permissions.usersCredentialsManage) && (
