@@ -15,7 +15,7 @@
 | `user.blocked` | аккаунт заблокирован | `null` | `{ "reason": "…" }` |
 | `user.unblocked` | блокировка снята | `null` | `{ "reason": "…" }` |
 | `user.deleted` | пользователь удалён | `null` | `{ "source": "keycloak" }` — удалили в Keycloak (консоль, администратор); `{ "source": "self_service", "reason": "requested_by_user", "requestedAt": "…" }` — человек удалил аккаунт сам ([personal-data.md](personal-data.md#удаление-аккаунта)) |
-| `user.phone_changed` | человек сменил номер | `null` | `{ "phone": { "old": "…", "new": "…" } }` |
+| `user.phone_changed` | номер сменился: человек сменил сам или поддержка в админке | `null` | `{ "phone": { "old": "…", "new": "…" } }`; если сменила поддержка — ещё `"source": "support"` ([support-actions.md](support-actions.md)) |
 | `user.email_changed` | человек сменил почту (только он сам, в кабинете) | `null` | `{ "email": { "old": "…", "new": "…" } }` |
 | `user.roles_changed` | роли человека в приложении изменились | код приложения | `{ "app": "…", "roles": [итог], "granted": [добавлены], "revoked": [сняты] }` |
 | `user.app_access_revoked` | доступ к приложению закрыт | код приложения | `{ "app": "…" }` |

@@ -40,11 +40,11 @@ API: `GET/PUT /auth/admin/branding` (проект), `GET/PUT /auth/admin/apps/{c
 |---|---|---|
 | Согласие (`/admin/consent`) | включить запрос согласия при входе, версия документа, ссылка, текст над кнопками; смена версии — все согласятся заново | `sign-in.manage` |
 | Хранение данных (`/admin/retention`) | таблица сроков хранения по видам данных, откуда срок и когда очистка последний раз сработала; только чтение | `audit.view` |
-| Карточка человека | поле «Согласие» (версия, время, способ входа, «не актуально»); «Удаление аккаунта — запланировано» с датой, если человек запросил удаление | `users.view` |
+| Карточка человека | поле «Согласие» (версия, время, способ входа, «не актуально»); «Удаление аккаунта — запланировано» с датой, если человек запросил удаление; «Ключи доступа и коды восстановления» (подписи, даты, сколько кодов осталось) | `users.view` |
 
-Подробности и сроки — [personal-data.md](personal-data.md).
+Подробности и сроки — [personal-data.md](personal-data.md). Что поддержка делает за человека (смена номера, отвязка внешнего входа) — [support-actions.md](support-actions.md): в кабинете человек делает то же сам.
 
 ## Проверить
 
 `scripts/keycloak/check-account.sh` (кабинет), `check-devices.sh`, `check-branding.sh`, `check-app-branding.sh`; всё
-вместе — `check-6b.sh`; `check-consent.sh`, `check-account-deletion.sh`, `check-retention.sh` — согласие, удаление аккаунта, сроки хранения ([personal-data.md](personal-data.md#проверить)).
+вместе — `check-6b.sh`; `check-consent.sh`, `check-account-deletion.sh`, `check-retention.sh` — согласие, удаление аккаунта, сроки хранения ([personal-data.md](personal-data.md#проверить)); `check-support-actions.sh` — смена номера и отвязка входа админом ([support-actions.md](support-actions.md#как-проверить)).

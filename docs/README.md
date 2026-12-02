@@ -12,6 +12,7 @@
 | подключить к своему проекту | [embedding-guide.md](embedding-guide.md) |
 | настроить способы входа и коды | [login-methods.md](login-methods.md) |
 | управлять ролями, правами и доступом, приглашать сотрудников | [access-and-roles.md](access-and-roles.md) |
+| помочь человеку за него: сменить номер, отвязать внешний вход, посмотреть ключи и коды восстановления; когда сервис откажет | [support-actions.md](support-actions.md) |
 | узнавать об изменениях людей (блокировка, роли, доступ) без опроса: события и подписки | [events.md](events.md) |
 | разобрать ошибку API (коды, формат ответа) | [api-errors.md](api-errors.md) |
 | личный кабинет и оформление под проект | [account-and-branding.md](account-and-branding.md) |

@@ -24,6 +24,7 @@
 | События о действиях попадают в очередь? | `auth_events_not_queued_total`, `auth_audit_write_failed_total` | не растут |
 | Приглашения принимают? | `auth_invitations_total{result}` | `accepted` идёт за `created`; много `expired` — ссылки не доходят до людей или не открываются вовремя |
 | Очистка по срокам идёт? | `auth_retention_deleted_total{kind}`, страница «Хранение данных» | растёт по мере устаревания данных (на малом проекте может быть 0); «последняя очистка» на странице — не старше интервала (час). Оповещения нет |
+| Действия поддержки доходят до конца? | `auth_support_actions_total{action,result}`, `auth_support_notices_total{result}` | `ok` почти всегда; `partial` (сессии не завершились — повторить «Выйти везде») и `failed`/`no_email` (человек не уведомлён — сообщить самим) разбирать по каждому случаю, `error` — единицы. Оповещения нет ([support-actions.md](support-actions.md)) |
 | Удаления аккаунтов доходят до конца? | `auth_account_deletions_total{result}` | `completed` идёт за `requested` через 14 дней; `error` — единицы, `blocked` разобрать. Оповещения нет |
 | Выгрузки данных собираются? | `auth_data_exports_total{result}` | `error` — единицы (Keycloak или база недоступны). Оповещения нет |
 
@@ -288,6 +289,7 @@ scripts/keycloak/check-stand.sh                                       # осно
 | кэш каталога приложений | `check-catalog-cache.sh` | [ADR 0021](tech/adr/0021-app-catalog-cache.md) |
 | события: подписки, подпись, повторы, события Keycloak | `check-events.sh` | [events.md](events.md) |
 | приглашения сотрудников | `check-invitations.sh` | [access-and-roles.md](access-and-roles.md#приглашения-сотрудников) |
+| смена номера и отвязка внешнего входа за человека, ключи доступа в карточке | `check-support-actions.sh`, `check-admin.sh` | [support-actions.md](support-actions.md) |
 | согласие на обработку: настройки, экран, запись, новая версия, отказ | `check-consent.sh` | [personal-data.md](personal-data.md#согласие-на-обработку) |
 | удаление аккаунта: запрос, отмена, срок, `user.deleted`, последний админ | `check-account-deletion.sh` | [personal-data.md](personal-data.md#удаление-аккаунта) |
 | сроки хранения и очистка | `check-retention.sh` | [personal-data.md](personal-data.md#сколько-хранится) |
@@ -297,4 +299,4 @@ scripts/keycloak/check-stand.sh                                       # осно
 | развёртывание из образов | `check-deploy.sh` | [release.md](release.md) |
 
 В CI это тяжёлые проверки: ночью, на тег, вручную и на PR по метке `run-heavy` (три параллельных стенда, развёртывание, kind, копии); лёгкий CI идёт на каждый PR
-([README](../README.md#живые-проверки-стенда)). Решения этапа — [ADR 0016–0023](tech/adr/README.md); события, формат ошибок и приглашения — [ADR 0024–0026](tech/adr/README.md); согласие, права человека на свои данные и сроки хранения — [ADR 0027–0029](tech/adr/README.md).
+([README](../README.md#живые-проверки-стенда)). Решения этапа — [ADR 0016–0023](tech/adr/README.md); события, формат ошибок и приглашения — [ADR 0024–0026](tech/adr/README.md); согласие, права человека на свои данные и сроки хранения — [ADR 0027–0029](tech/adr/README.md); действия поддержки за человека — [ADR 0030](tech/adr/0030-support-actions.md).
