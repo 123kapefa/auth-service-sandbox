@@ -6,7 +6,7 @@ namespace AuthService.Core;
 /// Метрики сервиса входа (встроенные <see cref="Meter"/> .NET; в Prometheus их отдаёт порт метрик сервиса). Имена в Prometheus:
 /// <c>auth_logins_started_total</c>, <c>auth_logins_total{result}</c>, <c>auth_refreshes_total{result}</c>,
 /// <c>auth_logouts_total{result}</c>, <c>auth_backchannel_logouts_total{result}</c>, <c>auth_keycloak_requests_total{target,outcome}</c>,
-/// <c>auth_keycloak_request_duration_seconds{target}</c>, <c>auth_rate_limited_total{policy}</c>, <c>auth_catalog_cache_total{result}</c>, <c>auth_outbox_messages_total{result}</c>, <c>auth_invitations_total{result}</c>, <c>auth_audit_write_failed_total</c>, <c>auth_webhook_deliveries_total{result}</c>, <c>auth_events_not_queued_total</c>, <c>auth_keycloak_events_polled_total{result}</c>, <c>auth_data_exports_total{result}</c>. В метках — только короткие перечисления
+/// <c>auth_keycloak_request_duration_seconds{target}</c>, <c>auth_rate_limited_total{policy}</c>, <c>auth_catalog_cache_total{result}</c>, <c>auth_outbox_messages_total{result}</c>, <c>auth_invitations_total{result}</c>, <c>auth_audit_write_failed_total</c>, <c>auth_webhook_deliveries_total{result}</c>, <c>auth_events_not_queued_total</c>, <c>auth_keycloak_events_polled_total{result}</c>, <c>auth_data_exports_total{result}</c>, <c>auth_support_actions_total{action,result}</c>, <c>auth_support_notices_total{result}</c>. В метках — только короткие перечисления
 /// исхода: ни адресов, ни кодов, ни идентификаторов людей и сессий. Проверка токенов и отзыв — <c>PlatformAuthMetrics</c>
 /// (пакет Platform.Authentication), ответы Keycloak — здесь же (<see cref="KeycloakRequested"/>).
 /// </summary>
@@ -90,6 +90,17 @@ public static class AuthMetrics
         "data_exports",
         description: "Выгрузки данных человека из кабинета (15.2): ok — файл отдан; error — собрать не удалось (сервер входа или база недоступны). Без идентификаторов людей.");
 
+    private static readonly Counter<long> _supportActions = _meter.CreateCounter<long>(
+        "support_actions",
+        description: "Действия поддержки в админке за человека (16.2, 16.3): action — phone_change (смена номера), external_unlink (отвязка внешнего входа); "
+            + "result — ok (сделано), refused (правило не позволило: нет права, свой аккаунт, номер занят, последний способ входа…), error (сервер входа или база не ответили). "
+            + "Ни номеров, ни идентификаторов людей в метках нет.");
+
+    private static readonly Counter<long> _supportNotices = _meter.CreateCounter<long>(
+        "support_notices",
+        description: "Письма человеку о действии поддержки (16.2, 16.3): email — письмо ушло; sms — почты нет, ушла SMS (только при отвязке входа); no_email — нет подтверждённой почты (при отвязке — и номера), письма нет (запись в журнале есть); "
+            + "failed — письмо не ушло (сервер входа или почта недоступны). Действие при этом выполнено.");
+
     private static readonly Histogram<double> _keycloakDuration = _meter.CreateHistogram<double>(
         "keycloak_request_duration_seconds", unit: "s", description: "Время ответа Keycloak на запросы сервиса.");
 
@@ -155,6 +166,19 @@ public static class AuthMetrics
             _dataExports.Add(0, Result(result));
         }
 
+        foreach (string action in new[] { "phone_change", "external_unlink" })
+        {
+            foreach (string result in new[] { "ok", "refused", "error" })
+            {
+                _supportActions.Add(0, new KeyValuePair<string, object?>("action", action), Result(result));
+            }
+        }
+
+        foreach (string result in new[] { "email", "sms", "no_email", "failed" })
+        {
+            _supportNotices.Add(0, Result(result));
+        }
+
         foreach (string result in new[] { "created", "accepted", "expired", "revoked" })
         {
             _invitations.Add(0, Result(result));
@@ -185,6 +209,13 @@ public static class AuthMetrics
     }
 
     public static void RetentionDeleted(string kind, int count) => _retentionDeleted.Add(count, new KeyValuePair<string, object?>("kind", kind));
+
+    /// <summary>Действие поддержки закончилось: action — phone_change или external_unlink; result — ok, refused или error.</summary>
+    public static void SupportAction(string action, string result) =>
+        _supportActions.Add(1, new KeyValuePair<string, object?>("action", action), Result(result));
+
+    /// <summary>Письмо человеку о действии поддержки: email, sms, no_email или failed.</summary>
+    public static void SupportNotice(string result) => _supportNotices.Add(1, Result(result));
 
     public static void DataExported(bool success) => _dataExports.Add(1, Result(success ? "ok" : "error"));
 

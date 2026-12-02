@@ -17,8 +17,10 @@ namespace AuthService.Core.Features.Admin.UseCases.UserSignInMethods;
 /// <summary>
 /// GET /auth/admin/users/{userId}/sign-in-methods — способы входа пользователя (право users.view; менеджеру — только
 /// покупатели); POST /auth/admin/users/{userId}/sign-in-methods/reset — вернуть способы по умолчанию (право
-/// users.credentials.manage — уровень аккаунта, только админ проекта; после недавнего входа). Выключать способы за
-/// человека админ не может.
+/// users.credentials.manage — уровень аккаунта, только админ проекта; после недавнего входа); DELETE
+/// /auth/admin/users/{userId}/external-logins/{provider} — отвязать внешний вход (Яндекс ID, Госуслуги; 16.3) по тому же правилу «последний способ»,
+/// что и в кабинете (право users.credentials.manage, после недавнего входа; письмо человеку, запись в журнал, все его сессии завершаются).
+/// Выключать способы за человека админ не может.
 /// </summary>
 public sealed class UserSignInMethodsEndpoints : IEndpoint
 {
@@ -27,6 +29,8 @@ public sealed class UserSignInMethodsEndpoints : IEndpoint
         app.MapGet("/auth/admin/users/{userId:guid}/sign-in-methods", GetAsync)
             .RequirePermissions(AuthServicePermissions.Users.VIEW);
         app.MapPost("/auth/admin/users/{userId:guid}/sign-in-methods/reset", ResetAsync)
+            .RequirePermissions(AuthServicePermissions.Users.MANAGE_CREDENTIALS);
+        app.MapDelete("/auth/admin/users/{userId:guid}/external-logins/{provider}", UnlinkAsync)
             .RequirePermissions(AuthServicePermissions.Users.MANAGE_CREDENTIALS);
     }
 
@@ -51,6 +55,18 @@ public sealed class UserSignInMethodsEndpoints : IEndpoint
     {
         Result<SignInMethodsResponse, Error> result =
             await handler.ResetAsync(new RoleChangeActor(caller.Id, caller.AuthenticatedAt), userId, cancellationToken);
+        return result;
+    }
+
+    private static async Task<EndpointResult<SignInMethodsResponse>> UnlinkAsync(
+        Guid userId,
+        string provider,
+        [FromServices] CurrentUser caller,
+        [FromServices] SignInMethodsHandler handler,
+        CancellationToken cancellationToken)
+    {
+        Result<SignInMethodsResponse, Error> result =
+            await handler.UnlinkByAdminAsync(new RoleChangeActor(caller.Id, caller.AuthenticatedAt), userId, provider, cancellationToken);
         return result;
     }
 }

@@ -152,7 +152,13 @@ public interface IIdentityAdmin
     /// <summary>Задан ли пароль (пользователь мог войти только по коду).</summary>
     Task<Result<bool, Error>> HasPasswordAsync(Guid userId, CancellationToken cancellationToken);
 
-    /// <summary>Изменить пользователя: включён ли он и атрибуты (null — удалить). Остальное не меняется.</summary>
+    /// <summary>
+    /// Кто уже занимает номер (цифрами, как логин): логин-номер или атрибут phone с этим номером. Для проверки «номер занят» при смене номера за человека (16.2);
+    /// пусто — свободен.
+    /// </summary>
+    Task<Result<IReadOnlyList<IdentityUser>, Error>> FindUsersByPhoneAsync(string login, CancellationToken cancellationToken);
+
+    /// <summary>Изменить пользователя: включён ли он, логин и атрибуты (null — удалить). Остальное не меняется.</summary>
     Task<UnitResult<Error>> UpdateUserAsync(Guid userId, UserChanges changes, CancellationToken cancellationToken);
 
     /// <summary>Привязанные внешние входы пользователя (Яндекс ID, Госуслуги): алиасы провайдеров.</summary>
@@ -180,7 +186,8 @@ public interface IIdentityAdmin
 /// <summary>Что поменять у пользователя.</summary>
 /// <param name="Enabled">Включить или выключить (null — не трогать).</param>
 /// <param name="Attributes">Атрибуты: значение — записать, null — удалить.</param>
-public sealed record UserChanges(bool? Enabled, IReadOnlyDictionary<string, string?> Attributes);
+/// <param name="Username">Новый логин (null — не трогать): у входа по номеру логин — сам номер цифрами, он меняется вместе с номером (16.2).</param>
+public sealed record UserChanges(bool? Enabled, IReadOnlyDictionary<string, string?> Attributes, string? Username = null);
 
 /// <summary>Пользователь сервера входа.</summary>
 /// <param name="Id">Id пользователя (sub в токене).</param>

@@ -32,6 +32,7 @@ public static class RealmPermissions
                 AuthServicePermissions.Users.MANAGE_ROLES,
                 AuthServicePermissions.Users.MANAGE_SESSIONS,
                 AuthServicePermissions.Users.MANAGE_CREDENTIALS,
+                AuthServicePermissions.Users.CHANGE_PHONE,
                 AuthServicePermissions.Audit.VIEW,
                 AuthServicePermissions.Roles.MANAGE,
                 AuthServicePermissions.ProjectServices.MANAGE,

@@ -84,6 +84,45 @@ public sealed class KeycloakAdminClientTests : IDisposable
     }
 
     [Fact]
+    public async Task FindUsersByPhone_LoginAndPhoneAttribute_Merged()
+    {
+        IReadOnlyList<IdentityUser> owners = (await CreateClient().FindUsersByPhoneAsync("79990000001", default)).Value;
+
+        Assert.Equal(
+            [$"{ADMIN}/users?username=79990000001&exact=true&briefRepresentation=false", $"{ADMIN}/users?q=phone%3A%2B79990000001&briefRepresentation=false"],
+            _keycloak.AdminRequests.Select(request => request.Url));
+        Assert.Equal(_userId, Assert.Single(owners).Id); // тот же пользователь по логину и по атрибуту — один раз
+    }
+
+    [Fact]
+    public async Task UpdateUser_ChangesUsernameAndAttributes_KeepsTheRest()
+    {
+        UnitResult<Error> result = await CreateClient().UpdateUserAsync(
+            _userId,
+            new UserChanges(null, new Dictionary<string, string?> { ["phone"] = "+79990000042", ["phone_previous"] = null }, "79990000042"),
+            default);
+
+        Assert.True(result.IsSuccess);
+        using System.Text.Json.JsonDocument sent = System.Text.Json.JsonDocument.Parse(Assert.Single(_keycloak.Bodies));
+        Assert.Equal("79990000042", sent.RootElement.GetProperty("username").GetString());
+        Assert.Equal("customer@sandbox.test", sent.RootElement.GetProperty("email").GetString());
+        System.Text.Json.JsonElement attributes = sent.RootElement.GetProperty("attributes");
+        Assert.Equal("+79990000042", attributes.GetProperty("phone")[0].GetString());
+        Assert.False(attributes.TryGetProperty("phone_previous", out _));
+        Assert.Equal("customer", attributes.GetProperty("active_mode")[0].GetString());
+    }
+
+    [Fact]
+    public async Task UpdateUser_NoUsername_LoginNotSent()
+    {
+        await CreateClient().UpdateUserAsync(_userId, new UserChanges(false, new Dictionary<string, string?>()), default);
+
+        using System.Text.Json.JsonDocument sent = System.Text.Json.JsonDocument.Parse(Assert.Single(_keycloak.Bodies));
+        Assert.Equal("79990000001", sent.RootElement.GetProperty("username").GetString()); // как прочитали
+        Assert.False(sent.RootElement.GetProperty("enabled").GetBoolean());
+    }
+
+    [Fact]
     public async Task ServiceAccountToken_IsReusedUntilExpiry()
     {
         IIdentityAdmin client = CreateClient();
@@ -237,6 +276,8 @@ public sealed class KeycloakAdminClientTests : IDisposable
 
         public List<(string Url, string? Bearer)> AdminRequests { get; } = [];
 
+        public List<string> Bodies { get; } = [];
+
         public HttpStatusCode TokenStatus { get; set; } = HttpStatusCode.OK;
 
         public HttpStatusCode UserStatus { get; set; } = HttpStatusCode.OK;
@@ -247,6 +288,17 @@ public sealed class KeycloakAdminClientTests : IDisposable
             if (url.Contains("/admin/realms/", StringComparison.Ordinal))
             {
                 AdminRequests.Add((url, request.Headers.Authorization?.Parameter));
+                if (request.Method == HttpMethod.Put)
+                {
+                    Bodies.Add(await request.Content!.ReadAsStringAsync(cancellationToken));
+                    return new HttpResponseMessage(HttpStatusCode.NoContent);
+                }
+
+                if (url.Contains("/users?", StringComparison.Ordinal))
+                {
+                    return Json(HttpStatusCode.OK, $"[{USER}]");
+                }
+
                 if (url.EndsWith("/credentials", StringComparison.Ordinal))
                 {
                     return Json(HttpStatusCode.OK, CREDENTIALS);

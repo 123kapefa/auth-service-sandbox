@@ -63,6 +63,9 @@ public sealed class FakeIdentityAdmin : IIdentityAdmin
     /// <summary>Какие внешние входы сервис отвязал: (пользователь, провайдер).</summary>
     public Collection<(Guid UserId, string Provider)> Unlinked { get; } = [];
 
+    /// <summary>Новый логин, который записал сервис: (пользователь, логин).</summary>
+    public Collection<(Guid UserId, string Username)> UsernameChanges { get; } = [];
+
     /// <summary>Какие сессии сервис завершил по одной.</summary>
     public Collection<string> DeletedSessions { get; } = [];
 
@@ -170,6 +173,7 @@ public sealed class FakeIdentityAdmin : IIdentityAdmin
         ActionEmails.Clear();
         SeedAppRoles();
         AttributeChanges.Clear();
+        UsernameChanges.Clear();
         Logouts.Clear();
         DeletedUsers.Clear();
         DeleteUnavailable = false;
@@ -216,6 +220,16 @@ public sealed class FakeIdentityAdmin : IIdentityAdmin
                 || string.Equals(found.Email, login, StringComparison.OrdinalIgnoreCase));
         return Task.FromResult(Result.Success<IdentityUser?, Error>(user));
     }
+
+    // Как в Keycloak: логин-номер (точно) или атрибут phone с «+» и цифрами.
+    public Task<Result<IReadOnlyList<IdentityUser>, Error>> FindUsersByPhoneAsync(string login, CancellationToken cancellationToken) =>
+        Task.FromResult(Result.Success<IReadOnlyList<IdentityUser>, Error>(
+        [
+            .. _accounts.Values
+                .Select(account => account.User)
+                .Where(user => string.Equals(user.Username, login, StringComparison.Ordinal)
+                    || string.Equals(user.Phone, "+" + login, StringComparison.Ordinal)),
+        ]));
 
     public Task<Result<IReadOnlyList<IdentityUser>, Error>> GetRoleUsersAsync(
         string clientId,
@@ -353,7 +367,12 @@ public sealed class FakeIdentityAdmin : IIdentityAdmin
             return Task.FromResult(UnitResult.Failure(IdentityProviderErrors.UserNotFound()));
         }
 
-        IdentityUser user = account.User with { Enabled = changes.Enabled ?? account.User.Enabled };
+        if (changes.Username is not null)
+        {
+            UsernameChanges.Add((userId, changes.Username));
+        }
+
+        IdentityUser user = account.User with { Enabled = changes.Enabled ?? account.User.Enabled, Username = changes.Username ?? account.User.Username };
         foreach ((string name, string? value) in changes.Attributes)
         {
             AttributeChanges.Add((userId, name, value));
@@ -363,6 +382,9 @@ public sealed class FakeIdentityAdmin : IIdentityAdmin
                 UserAttributes.RESTRICTED_AT => user with { RestrictedAt = value is null ? null : DateTimeOffset.Parse(value, CultureInfo.InvariantCulture) },
                 "active_mode" => user with { ActiveMode = value },
                 UserAttributes.DISABLED_SIGN_IN_METHODS => user with { DisabledSignInMethods = value },
+                "phone" => user with { Phone = value },
+                UserAttributes.PHONE_CHANGED_AT => user with { PhoneChangedAt = value is null ? null : DateTimeOffset.Parse(value, CultureInfo.InvariantCulture) },
+                UserAttributes.PHONE_PREVIOUS => user with { PreviousPhone = value },
                 _ when name.StartsWith(UserAttributes.APP_MODE_PREFIX, StringComparison.Ordinal) => user with
                 {
                     AppModes = WithMode(user.AppModes, name[UserAttributes.APP_MODE_PREFIX.Length..], value),
@@ -399,7 +421,7 @@ public sealed class FakeIdentityAdmin : IIdentityAdmin
         _composites["sandbox-api/customer"] = ["profile.view"];
         _composites["sandbox-api/manager"] = ["profile.view", "users.view", "users.block"];
         _composites["sandbox-api/admin"] =
-            ["profile.view", "users.view", "users.block", "users.roles.manage", "users.sessions.manage", "users.credentials.manage", "audit.view", "roles.manage", "invitations.manage"];
+            ["profile.view", "users.view", "users.block", "users.roles.manage", "users.sessions.manage", "users.credentials.manage", "users.phone.change", "audit.view", "roles.manage", "invitations.manage"];
         foreach (string role in new[] { "customer", "manager", "admin" })
         {
             _appRoles["sandbox-api"][role] = new AppRole(Guid.NewGuid(), role, role, AppRoleKinds.ROLE, null, true);

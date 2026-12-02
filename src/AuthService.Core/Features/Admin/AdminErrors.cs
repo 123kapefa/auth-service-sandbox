@@ -32,6 +32,24 @@ public static class AdminErrors
     public static Error SelfCredentials() =>
         Error.Authorization("users.self_credentials", "Свой пароль и 2FA меняются в «Настройках входа».");
 
+    /// <summary>Свой номер и свои внешние входы — в личном кабинете, не через админку.</summary>
+    public static Error SelfSignIn() =>
+        Error.Authorization("users.self_sign_in", "Свой номер и внешние входы меняются в личном кабинете («Настройки входа»).");
+
+    /// <summary>Номер меняли меньше суток назад — как у человека: не чаще раза в сутки.</summary>
+    public static Error PhoneTooOften(DateTimeOffset nextAllowed) =>
+        Error.Conflict(
+            "users.phone_too_often",
+            $"Номер меняли меньше суток назад: снова можно после {nextAllowed.UtcDateTime:yyyy-MM-dd HH:mm} UTC.");
+
+    /// <summary>Новый номер совпадает с нынешним.</summary>
+    public static Error PhoneSame() =>
+        Error.Conflict("users.phone_same", "Это уже нынешний номер пользователя.");
+
+    /// <summary>Номер уже у другого аккаунта.</summary>
+    public static Error PhoneTaken() =>
+        Error.Conflict("users.phone_taken", "Этот номер уже занят другим аккаунтом.");
+
     /// <summary>У пользователя нет почты — ссылку на смену пароля отправить некуда.</summary>
     public static Error NoEmail() =>
         Error.Conflict("users.no_email", "У пользователя нет почты — ссылку на смену пароля отправить некуда.");

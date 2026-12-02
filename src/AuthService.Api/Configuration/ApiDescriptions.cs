@@ -97,6 +97,8 @@ internal static class ApiDescriptions
         ["DELETE /auth/admin/users/{userId}/two-factor"] = "Отключить второй фактор пользователя",
         ["GET /auth/admin/users/{userId}/sign-in-methods"] = "Способы входа пользователя (для администратора)",
         ["POST /auth/admin/users/{userId}/sign-in-methods/reset"] = "Сбросить способы входа пользователя",
+        ["PUT /auth/admin/users/{userId}/phone"] = "Сменить номер телефона пользователя",
+        ["DELETE /auth/admin/users/{userId}/external-logins/{provider}"] = "Отвязать внешний вход пользователя",
         ["GET /auth/admin/apps/{clientId}/roles"] = "Роли приложения",
         ["POST /auth/admin/apps/{clientId}/roles"] = "Создать роль приложения",
         ["PUT /auth/admin/apps/{clientId}/roles/{name}"] = "Изменить роль приложения",

@@ -30,6 +30,18 @@ export const userApi = {
     unwrap(
       await apiClient.get<Envelope<SignInMethods>>(`/auth/admin/users/${userId}/sign-in-methods`),
     ),
+  /** Сменить номер за человека (16.2): сервер приведёт номер к E.164; сессии человека завершатся, письмо уйдёт на подтверждённую почту. */
+  changePhone: async (userId: string, phone: string) =>
+    unwrap(
+      await apiClient.put<Envelope<UserDetail>>(`/auth/admin/users/${userId}/phone`, { phone }),
+    ),
+  /** Отвязать внешний вход за человека (16.3): по правилу «последний способ»; ответ — способы входа после отвязки. */
+  unlinkExternalLogin: async (userId: string, provider: string) =>
+    unwrap(
+      await apiClient.delete<Envelope<SignInMethods>>(
+        `/auth/admin/users/${userId}/external-logins/${encodeURIComponent(provider)}`,
+      ),
+    ),
   /** Вернуть способы по умолчанию: всё включено, человеку — письмо. */
   resetSignInMethods: async (userId: string) =>
     unwrap(
