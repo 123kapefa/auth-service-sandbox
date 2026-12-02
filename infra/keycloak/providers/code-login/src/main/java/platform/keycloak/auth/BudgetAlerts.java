@@ -66,7 +66,7 @@ final class BudgetAlerts {
                     .send(subject, List.of(percent), TEMPLATE, attributes);
                 sent++;
             } catch (EmailException | IOException | RuntimeException e) {
-                LOG.warnf(e, "[CODE BUDGET] %s: письмо о %d %% бюджета админу %s не ушло", realm.getName(), percent, user.getUsername());
+                LOG.warnf("[CODE BUDGET] %s: письмо о %d %% бюджета админу %s не ушло: %s", realm.getName(), percent, user.getId(), PersonalData.errorType(e));
             }
         }
         LOG.infof("[CODE BUDGET] %s: письмо о %d %% бюджета — админам: %d", realm.getName(), percent, sent);

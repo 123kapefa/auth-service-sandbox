@@ -105,7 +105,7 @@ public final class AccountNoticeResource implements RealmResourceProvider {
             }
             return "none";
         } catch (EmailException | IOException e) {
-            LOG.warnf(e, "Уведомление о способах входа для %s не отправлено", user.getUsername());
+            LOG.warnf("Уведомление о способах входа для %s не отправлено: %s", user.getId(), PersonalData.errorType(e));
             return "none";
         }
     }
