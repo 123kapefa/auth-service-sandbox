@@ -49,7 +49,10 @@ export default function Template(props: TemplateProps<KcContext, I18n>) {
     return null;
   }
 
-  const showUsername = auth !== undefined && auth.showUsername && !auth.showResetCredentials;
+  // При привязке внешнего входа личность ещё не подтверждена: полный логин аккаунта в шапке не показываем (адрес для кода — замаскированный, в тексте экрана).
+  const linking = "codeLink" in kcContext && kcContext.codeLink === "true";
+  const showUsername =
+    auth !== undefined && auth.showUsername && !auth.showResetCredentials && !linking;
   const logo = getBranding()?.logo;
   return (
     <div className={kcClsx("kcLoginClass")}>
