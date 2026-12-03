@@ -21,6 +21,22 @@ final class LinkConfirmRules {
     }
 
     /**
+     * Способ, запомненный в сессии входа, или пусто, если записи нет или она незнакомая (сессия от другой версии
+     * плагина, порча): тогда способ определяется заново по правилам mode — без исключения и без отказа человеку.
+     */
+    static Optional<Mode> noted(String noted) {
+        if (noted == null) {
+            return Optional.empty();
+        }
+        for (Mode mode : Mode.values()) {
+            if (mode.name().equals(noted)) {
+                return Optional.of(mode);
+            }
+        }
+        return Optional.empty();
+    }
+
+    /**
      * @param hasPassword у аккаунта задан пароль
      * @param passwordOff входить по паролю нельзя: человек выключил его у себя или проект — в проекте
      */

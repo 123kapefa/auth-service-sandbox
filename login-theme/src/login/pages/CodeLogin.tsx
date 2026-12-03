@@ -35,6 +35,9 @@ function clock(seconds: number): string {
  * код, блокировка, код истёк, рано) — сообщением Keycloak в каркасе. Тот же экран — у смены номера (UpdatePhone).
  */
 export default function CodeLogin(props: Props) {
+  if (props.kcContext.codeLink === "true" && props.kcContext.codeLinkStart === "true") {
+    return <LinkStart {...props} />;
+  }
   if (props.kcContext.captchaStep === "true" && props.kcContext.captchaSiteKey) {
     return <CaptchaStep {...props} />;
   }
@@ -129,7 +132,7 @@ function CodeStep(props: Props) {
       <div className="grid gap-4">
         {link && (
           <p id="platform-link-hint" className="text-sm leading-relaxed">
-            {msg("platformLinkHint")}
+            {msg("platformLinkHint", providerName(i18n, kcContext.codeLinkProvider))}
           </p>
         )}
         <LoginBox
@@ -341,6 +344,68 @@ function CaptchaStep(props: Props) {
           hidden
         />
       )}
+    </Template>
+  );
+}
+
+/** Имя внешнего сервиса по alias из контекста входа: только известные («Яндекс ID», «Госуслуги»), иначе общее слово. */
+function providerName(i18n: I18n, alias: string | undefined): string {
+  switch (alias) {
+    case "yandex":
+      return i18n.msgStr("platformLinkProviderYandex");
+    case "esia":
+      return i18n.msgStr("platformLinkProviderEsia");
+    default:
+      return i18n.msgStr("platformLinkProviderUnknown");
+  }
+}
+
+/**
+ * Первый экран привязки внешнего входа (17.4): код ещё не отправлен — «мы отправим код на ****», он уходит только по кнопке
+ * «Отправить код» (открытая ссылка сама не шлёт коды владельцу аккаунта). Рядом — «Отменить привязку».
+ */
+function LinkStart(props: Props) {
+  const { kcContext, i18n, doUseDefaultCss, Template, classes } = props;
+  const { kcClsx } = getKcClsx({ doUseDefaultCss, classes });
+  const { url, codeTarget, codeLinkProvider } = kcContext;
+  const { msg, msgStr } = i18n;
+  const { submitting, markSubmitting } = useSubmitting();
+
+  return (
+    <Template
+      kcContext={kcContext}
+      i18n={i18n}
+      doUseDefaultCss={doUseDefaultCss}
+      classes={classes}
+      headerNode={msg("platformLinkTitle")}
+    >
+      <div className="grid gap-4">
+        <p id="platform-link-start-text" className="text-sm leading-relaxed">
+          {msg("platformLinkStartText", providerName(i18n, codeLinkProvider), codeTarget)}
+        </p>
+        <LoginBox login={codeTarget} label={msgStr("platformLoginChange")} href={undefined} />
+        <form
+          id="platform-link-start-form"
+          className={kcClsx("kcFormClass")}
+          action={url.loginAction}
+          method="post"
+          noValidate
+          onSubmit={markSubmitting}
+        >
+          <div className={kcClsx("kcFormButtonsClass")}>
+            <button
+              id="platform-link-send"
+              name="linkSend"
+              type="submit"
+              disabled={submitting}
+              className={kcClsx("kcButtonClass", "kcButtonPrimaryClass")}
+            >
+              {msgStr("platformLinkSend")}
+            </button>
+          </div>
+        </form>
+      </div>
+      <LinkCancel href={url.loginRestartFlowUrl} i18n={i18n} />
     </Template>
   );
 }

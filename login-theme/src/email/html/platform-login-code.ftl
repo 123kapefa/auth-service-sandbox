@@ -1,9 +1,9 @@
-<#-- Код входа из плагина code-login (EmailCodeSender): атрибуты code, ttlMinutes и linkCode (код подтверждения привязки внешнего входа, 17.4). -->
+<#-- Код входа из плагина code-login (EmailCodeSender): атрибуты code, ttlMinutes и linkCode (код подтверждения привязки внешнего входа, 17.4; linkProvider — имя сервиса, который привязывают). -->
 <#import "template.ftl" as layout>
 <@layout.emailLayout>
 <#if linkCode!false>
 <@layout.title msg("platformLinkCodeEmailTitle")/>
-<@layout.paragraph msg("platformLinkCodeEmailText", realmName)/>
+<@layout.paragraph msg("platformLinkCodeEmailText", realmName, linkProvider)/>
 <#else>
 <@layout.title msg("platformCodeEmailTitle")/>
 <@layout.paragraph msg("platformCodeEmailText", realmName)/>

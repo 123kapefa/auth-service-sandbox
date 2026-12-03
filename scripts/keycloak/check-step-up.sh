@@ -101,8 +101,8 @@ new_order() { get "$(call "$1" POST "$SHOP/api/orders" "{\"item\":\"$2\"}")" 'r[
 echo "1. Подготовка: права, второй пользователь, срок «свежего» входа $STEP_UP_MINUTES мин"
 ADMIN="$WORK/admin"; : > "$ADMIN"
 login "$ADMIN" /admin/ 79995550001 > /dev/null
-# Прерванный прогон мог оставить усиление админа: начинаем с объявленного кодом.
-admin PUT "/auth/admin/apps/orders/permissions/$CANCEL/step-up" '{"level":"recent"}' > /dev/null
+# Прерванный прогон мог оставить усиление админа: «none» снимает его — начинаем с объявленного кодом.
+admin PUT "/auth/admin/apps/orders/permissions/$CANCEL/step-up" '{"level":"none"}' > /dev/null
 R=$(admin GET /auth/admin/apps/orders/permissions)
 check "«Заказы» объявили orders.cancel с уровнем recent (в коде)" "$(perm "$R")" "200 ('recent', 'recent')"
 check "остальные права «Заказов» — без подтверждения" \
@@ -156,8 +156,10 @@ check "отмена после повторного входа — проход�
 echo "5. Админ проекта усиливает уровень до второго фактора"
 R=$(admin PUT "/auth/admin/apps/orders/permissions/$CANCEL/step-up" '{"level":"second-factor"}')
 check "админ поднял orders.cancel до second-factor (объявленное — recent)" "$(perm "$R")" "200 ('second-factor', 'recent')"
-check "ниже объявленного кодом (none) опустить нельзя — 409 apps.step_up_below_declared" \
-  "$(get "$(admin PUT "/auth/admin/apps/orders/permissions/$CANCEL/step-up" '{"level":"none"}')" 'r["error"]["messages"][0]["code"]')" "409 apps.step_up_below_declared"
+check "усиление админа в ответе отдельно: stepUpAdmin = second-factor" \
+  "$(get "$R" "[p['stepUpAdmin'] for p in r['result'] if p['name'] == '$CANCEL'][0]")" "200 second-factor"
+# «Ниже объявленного нельзя» (409 apps.step_up_below_declared) здесь не проверить: объявлено recent, а «none» теперь только снимает
+# усиление админа. Отказ проверяют интеграционные тесты (StepUpPermissionsTests: объявлено second-factor, выбрано recent).
 check "неизвестный уровень — 400" "$(code "$(admin PUT "/auth/admin/apps/orders/permissions/$CANCEL/step-up" '{"level":"retina"}')")" 400
 check "уровень по-прежнему second-factor" "$(perm "$(admin GET /auth/admin/apps/orders/permissions)")" "200 ('second-factor', 'recent')"
 check "в журнале аудита — изменение уровня: было recent, стало second-factor" \
@@ -202,10 +204,16 @@ check "у покупателя с приложением-аутентифика�
 
 echo "8. Возврат: усиление снято, срок 5 минут"
 R=$(admin PUT "/auth/admin/apps/orders/permissions/$CANCEL/step-up" '{"level":"recent"}')
-check "уровень равен объявленному — усиление админа снято" "$(perm "$R")" "200 ('recent', 'recent')"
+check "уровень, равный объявленному, фиксируется за админом: итог recent, stepUpAdmin = recent" \
+  "$(perm "$R") $(get "$R" "[p['stepUpAdmin'] for p in r['result'] if p['name'] == '$CANCEL'][0]")" "200 ('recent', 'recent') 200 recent"
 check "в журнале — второе изменение: second-factor → recent" \
   "$(get "$(admin GET '/auth/admin/audit?pageSize=5')" '[(i["changes"]["stepUp"]["old"], i["changes"]["stepUp"]["new"]) for i in r["result"]["items"] if i["action"] == "PermissionStepUpChanged"][0]')" \
   "200 ('second-factor', 'recent')"
+R=$(admin PUT "/auth/admin/apps/orders/permissions/$CANCEL/step-up" '{"level":"none"}')
+check "«none» снимает только усиление админа: итог — объявленное приложением (recent), stepUpAdmin = none" \
+  "$(perm "$R") $(get "$R" "[p['stepUpAdmin'] for p in r['result'] if p['name'] == '$CANCEL'][0]")" "200 ('recent', 'recent') 200 none"
+# Изменение уровня требует недавнего входа админа (5 минут, как выдача ролей): auth_time подменить нельзя, ждать 5 минут здесь дорого —
+# отказ auth.reauthentication_required проверяют интеграционные тесты (StepUpPermissionsTests.Admin_OldLogin_ReauthenticationRequired_NothingSaved).
 restore
 trap 'rm -rf "$WORK"' EXIT
 wait_orders

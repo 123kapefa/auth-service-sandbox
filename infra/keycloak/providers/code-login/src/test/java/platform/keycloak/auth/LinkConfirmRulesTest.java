@@ -66,6 +66,28 @@ class LinkConfirmRulesTest {
     }
 
     @Test
+    void notedMode_knownIsKept_unknownIsIgnored() {
+        assertEquals(Optional.of(LinkConfirmRules.Mode.PASSWORD), LinkConfirmRules.noted("PASSWORD"));
+        assertEquals(Optional.of(LinkConfirmRules.Mode.CODE), LinkConfirmRules.noted("CODE"));
+        // Незнакомая или пустая заметка — не исключение: способ определят заново по правилам mode.
+        assertTrue(LinkConfirmRules.noted("SMS").isEmpty());
+        assertTrue(LinkConfirmRules.noted("code").isEmpty());
+        assertTrue(LinkConfirmRules.noted("").isEmpty());
+        assertTrue(LinkConfirmRules.noted(null).isEmpty());
+    }
+
+    @Test
+    void providerNames_onlyKnownServices() {
+        assertEquals("platformSignInProviderYandex", ExternalProviders.messageKey("yandex"));
+        assertEquals("platformSignInProviderEsia", ExternalProviders.messageKey("esia"));
+        assertEquals(null, ExternalProviders.messageKey("evil"));
+        assertEquals(null, ExternalProviders.messageKey(null));
+        assertEquals("esia", ExternalProviders.knownAlias("esia"));
+        // Неизвестный alias на экран не попадает: тема напишет «внешний сервис».
+        assertEquals("", ExternalProviders.knownAlias("<b>x</b>"));
+    }
+
+    @Test
     void linkedNotice_isKnownEventWithProvider() {
         AccountNoticeResource.Notice notice = new AccountNoticeResource.Notice();
         notice.event = AccountNoticeResource.LINKED;

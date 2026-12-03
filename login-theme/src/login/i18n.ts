@@ -73,7 +73,13 @@ const { useI18n, ofTypeI18n: _ofTypeI18n } = i18nBuilder
       platformLinkTitle: "Подтвердите привязку",
       platformLinkConfirm: "Привязать",
       platformLinkHint:
-        "Такой аккаунт уже есть. Чтобы привязать к нему вход через Яндекс ID или Госуслуги, подтвердите, что он ваш: код придёт на номер или почту аккаунта.",
+        "Такой аккаунт уже есть. Вы привязываете к нему вход через {0}. Подтвердите, что аккаунт ваш: введите код, который мы отправили на номер или почту аккаунта.",
+      platformLinkStartText:
+        "Такой аккаунт уже есть. Вы привязываете к нему вход через {0}. Чтобы подтвердить привязку, мы отправим код на {1}. Если это не вы, ничего не нажимайте — отмените привязку.",
+      platformLinkSend: "Отправить код",
+      platformLinkProviderYandex: "Яндекс ID",
+      platformLinkProviderEsia: "Госуслуги",
+      platformLinkProviderUnknown: "внешний сервис",
       platformLinkCancel: "Отменить привязку",
       platformLinkNoChannel:
         "Привязать вход не получится: у аккаунта нет подтверждённой почты или номера для кода. Войдите другим способом и привяжите вход в личном кабинете.",
@@ -308,7 +314,13 @@ const { useI18n, ofTypeI18n: _ofTypeI18n } = i18nBuilder
       platformLinkTitle: "Confirm linking",
       platformLinkConfirm: "Link",
       platformLinkHint:
-        "This account already exists. To link Yandex ID or Gosuslugi to it, confirm it is yours: we will send a code to the account's phone or email.",
+        "This account already exists. You are linking sign-in with {0} to it. Confirm the account is yours: enter the code we sent to the account's phone or email.",
+      platformLinkStartText:
+        "This account already exists. You are linking sign-in with {0} to it. To confirm, we will send a code to {1}. If this is not you, press nothing - cancel linking.",
+      platformLinkSend: "Send the code",
+      platformLinkProviderYandex: "Yandex ID",
+      platformLinkProviderEsia: "Gosuslugi",
+      platformLinkProviderUnknown: "an external service",
       platformLinkCancel: "Cancel linking",
       platformLinkNoChannel:
         "Linking is not possible: the account has no confirmed email or phone for a code. Sign in another way and link it in your account.",

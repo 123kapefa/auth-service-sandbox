@@ -1,5 +1,6 @@
 using AuthService.Contracts.Admin;
 using AuthService.Core.Authorization;
+using AuthService.Core.Features.Admin.UseCases.AppUserRoles;
 using CSharpFunctionalExtensions;
 using Framework.Endpoints;
 using Microsoft.AspNetCore.Builder;
@@ -46,15 +47,17 @@ public sealed class PermissionsEndpoints : IEndpoint
         return result;
     }
 
-    // Подтверждение действия (step-up, 17.5): админ проекта и админ приложения (в своём) могут только усилить, не ослабить объявленное кодом.
+    // Подтверждение действия (step-up, 17.5): админ проекта и админ приложения (в своём) могут только усилить, не ослабить объявленное кодом; после недавнего входа.
     private static async Task<EndpointResult<IReadOnlyList<PermissionResponse>>> SetStepUpAsync(
         string clientId,
         string name,
         [FromBody] SetPermissionStepUpRequest request,
+        [FromServices] CurrentUser caller,
         [FromServices] PermissionsHandler handler,
         CancellationToken cancellationToken)
     {
-        Result<IReadOnlyList<PermissionResponse>, Error> result = await handler.SetStepUpAsync(clientId, name, request, cancellationToken);
+        Result<IReadOnlyList<PermissionResponse>, Error> result =
+            await handler.SetStepUpAsync(new RoleChangeActor(caller.Id, caller.AuthenticatedAt), clientId, name, request, cancellationToken);
         return result;
     }
 

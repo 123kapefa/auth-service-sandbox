@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Проверка 17.4: привязка внешнего входа (Яндекс ID, Госуслуги) подтверждением кодом — для тех, у кого нет пароля.
-#   Внешний сервис нашёл существующий аккаунт (по номеру или подтверждённой почте) → «Привязать?» → у кого пароля нет: код (не пароль)
-#   на подтверждённую почту или номер ЭТОГО аккаунта — не на то, что вернул внешний сервис; те же паузы, лимиты по номеру и блокировка
-#   после 5 неверных кодов, что у входа по коду; код привязки одноразовый. Верный код — привязка и вход, человеку приходит
+#   Внешний сервис нашёл существующий аккаунт (по номеру или подтверждённой почте) → «Привязать?» → у кого пароля нет: экран «мы отправим
+#   код на ****» (код НЕ уходит, пока не нажата «Отправить код»), затем код (не пароль) на подтверждённую почту или номер ЭТОГО аккаунта —
+#   не на то, что вернул внешний сервис (профиль заглушки отдаёт другую почту, чем у аккаунта); те же паузы и блокировка после 5 неверных
+#   кодов, что у входа по коду, — блокировка держится и в новой сессии входа; отключённому аккаунту код не уходит; код привязки одноразовый. Верный код — привязка и вход, человеку приходит
 #   «к аккаунту привязан внешний вход» (письмо, а без почты — SMS). Подтвердить нечем (почта не подтверждена, номера нет) — привязки нет.
 #   У кого пароль есть — экран пароля, как раньше (регрессия), и тоже уведомление.
 # Запуск: стенд поднят (docker compose up -d --build --wait: сервис :8080, Keycloak :8180, Mailpit :8025, заглушка провайдеров и телефонии :8190), затем
@@ -24,7 +25,13 @@ MAIL_ONLY_EMAIL=nopass.mail@sandbox.test
 NO_CHANNEL=linkcode-nochannel   # без пароля, почта не подтверждена, номера нет (персона nochannel)
 NO_CHANNEL_EMAIL=nochannel@sandbox.test
 LOCKED=79990000122           # без пароля, только телефон: проверка блокировки (персона locked)
-PROFILE_EMAIL=nopass.yandex@sandbox.test   # почта из профиля Яндекса у персоны nopass — код на неё не должен уйти
+BOTH=79990000123             # без пароля, номер и подтверждённая почта аккаунта; в профиле Яндекса — другая почта (персона profilemail)
+BOTH_EMAIL=nopass.both@sandbox.test
+DISABLED=79990000124         # отключённый аккаунт (персона disabled)
+ESIA_BOTH=79990000125        # без пароля, номер и подтверждённая почта; Госуслуги (персона ЕСИА nopass), в профиле ЕСИА — другая почта
+ESIA_BOTH_EMAIL=nopass.esia@sandbox.test
+PROFILE_EMAIL=nopass.profile@sandbox.test   # почта из профиля Яндекса у персоны profilemail — код на неё не должен уйти
+ESIA_PROFILE_EMAIL=esia.profile@sandbox.test
 SUBJECT_CODE='Код для привязки входа'
 SUBJECT_LINKED='К аккаунту привязан внешний вход'
 
@@ -46,15 +53,16 @@ links() {
   admin GET "/users/$(user_id "$1")/federated-identity" |
     python3 -c 'import json,sys; print(" ".join(sorted(l["identityProvider"] + ":" + l["userId"] for l in json.load(sys.stdin))))'
 }
-unlink() { admin DELETE "/users/$(user_id "$1")/federated-identity/yandex" > /dev/null; }
-# create_user <логин> <почта или -> <подтверждена: true|false> <телефон или -> — аккаунт БЕЗ пароля; телефон — атрибут phone
+unlink() { admin DELETE "/users/$(user_id "$1")/federated-identity/${2:-yandex}" > /dev/null; }
+# create_user <логин> <почта или -> <подтверждена: true|false> <телефон или -> [enabled: true|false] — аккаунт БЕЗ пароля; телефон — атрибут phone
 create_user() {
   python3 -c 'import json,sys
 u, email, verified, phone = sys.argv[1:5]
-body = {"username": u, "enabled": True, "attributes": {"active_mode": ["customer"]}}
+enabled = (sys.argv[5] if len(sys.argv) > 5 else "true") == "true"
+body = {"username": u, "enabled": enabled, "attributes": {"active_mode": ["customer"]}}
 if email != "-": body.update({"email": email, "emailVerified": verified == "true"})
 if phone != "-": body["attributes"]["phone"] = ["+" + phone]
-print(json.dumps(body))' "$1" "$2" "$3" "$4" | admin POST /users @- > /dev/null
+print(json.dumps(body))' "$1" "$2" "$3" "$4" "${5:-true}" | admin POST /users @- > /dev/null
 }
 has_password() {
   admin GET "/users/$(user_id "$1")/credentials" | python3 -c 'import json,sys; print(any(c["type"] == "password" for c in json.load(sys.stdin)))'
@@ -129,14 +137,21 @@ submit() {
 }
 me() { curl -s -b "$1" "$API/me/" | python3 -c "import json,sys; r=json.load(sys.stdin)['result']; print($2)"; }
 logout() { status "$1" POST /auth/logout > /dev/null; }
-# link_screen <jar> <персона> — Яндекс → «Привязать?» → «Привязать»; печатает шаг (страница Keycloak). Экран — в $WORK/page.html.
-# Если от прошлого прогона осталась пауза перед повтором — ждём её и отправляем код заново.
-link_screen() {
-  local jar=$1 step wait
-  ext_login "$jar" yandex > /dev/null
+# link_open <jar> <персона> [провайдер] — внешний сервис → «Привязать?» → «Привязать»; печатает страницу Keycloak. Для подтверждения кодом это
+# первый экран: «мы отправим код на ****», код ещё НЕ ушёл. Страница — в $WORK/page.html.
+link_open() {
+  local jar=$1 step
+  ext_login "$jar" "${3:-yandex}" > /dev/null
   step=$(ext_pick "$jar" "$2" | cut -d: -f1)
   [ "$step" = "страница login-idp-link-confirm.ftl" ] || { echo "нет «Привязать?»: $step"; return; }
   step=$(submit "$jar" --data-urlencode submitAction=linkAccount)
+  echo "${step%%:*}"
+}
+# link_send <jar> — «Отправить код» на первом экране привязки; печатает страницу. Если от прошлого прогона осталась пауза перед повтором —
+# ждём её и отправляем код заново.
+link_send() {
+  local jar=$1 step wait
+  step=$(submit "$jar" --data-urlencode linkSend=)
   if [[ "$(feedback "$WORK/page.html")" == "Код уже отправлен"* ]]; then
     wait=$(feedback "$WORK/page.html" | grep -o 'через [0-9]* с' | head -1 | grep -o '[0-9]*')
     echo "  … пауза перед повтором от прошлого прогона: ждём ${wait} с" >&2
@@ -145,9 +160,17 @@ link_screen() {
   fi
   echo "${step%%:*}"
 }
+# link_screen <jar> <персона> [провайдер] — открыть привязку и нажать «Отправить код»; печатает страницу с вводом кода.
+link_screen() {
+  local step
+  step=$(link_open "$@")
+  [ "$step" = "страница platform-code-login.ftl" ] || { echo "$step"; return; }
+  link_send "$1"
+}
 
 cleanup() {
-  for login in $PHONE_ONLY $MAIL_ONLY $NO_CHANNEL $LOCKED yandex-1130000021 yandex-1130000022 yandex-1130000023 yandex-1130000024; do remove_user "$login"; done
+  for login in $PHONE_ONLY $MAIL_ONLY $NO_CHANNEL $LOCKED $BOTH $DISABLED $ESIA_BOTH yandex-1130000021 yandex-1130000022 yandex-1130000023 yandex-1130000024 \
+      yandex-1130000025 yandex-1130000026 esia-1000000121; do remove_user "$login"; done
   unlink 79990000001
 }
 trap 'cleanup; rm -rf "$WORK"' EXIT
@@ -158,17 +181,25 @@ create_user "$PHONE_ONLY" - false "$PHONE_ONLY"
 create_user "$MAIL_ONLY" "$MAIL_ONLY_EMAIL" true -
 create_user "$NO_CHANNEL" "$NO_CHANNEL_EMAIL" false -
 create_user "$LOCKED" - false "$LOCKED"
-for email in $MAIL_ONLY_EMAIL $PROFILE_EMAIL customer@sandbox.test; do forget_mails "$email"; done
+create_user "$BOTH" "$BOTH_EMAIL" true "$BOTH"
+create_user "$DISABLED" - false "$DISABLED" false
+create_user "$ESIA_BOTH" "$ESIA_BOTH_EMAIL" true "$ESIA_BOTH"
+for email in $MAIL_ONLY_EMAIL $BOTH_EMAIL $PROFILE_EMAIL $ESIA_BOTH_EMAIL $ESIA_PROFILE_EMAIL customer@sandbox.test; do forget_mails "$email"; done
 check "аккаунт по номеру — без пароля" "$(has_password "$PHONE_ONLY")" False
 check "аккаунт по почте — без пароля" "$(has_password "$MAIL_ONLY")" False
 check "у покупателя пароль есть" "$(has_password 79990000001)" True
 
-echo "1. Номер аккаунта без пароля: «Привязать» → код на номер аккаунта"
+echo "1. Номер аккаунта без пароля: «Привязать» → «Отправить код» → код на номер аккаунта"
 JAR="$WORK/jar1"; : > "$JAR"
-check "после «Привязать» — экран кода, а не пароля" "$(link_screen "$JAR" nopass)" "страница platform-code-login.ftl"
-check "это подтверждение привязки, канал — SMS или звонок на номер" "$(kc "$WORK/page.html" 'c["codeLink"] + " " + c["codeChannel"]')" "true SMS"
+SENT_BEFORE=$(phone_count "$PHONE_ONLY")
+check "после «Привязать» — первый экран привязки, а не пароль" "$(link_open "$JAR" nopass)" "страница platform-code-login.ftl"
+check "это первый экран («отправим код»), канал — SMS, сервис — Яндекс ID" "$(kc "$WORK/page.html" 'c["codeLink"] + " " + c["codeLinkStart"] + " " + c["codeChannel"] + " " + c["codeLinkProvider"]')" "true true SMS yandex"
 check "номер на экране скрыт частично" "$(kc "$WORK/page.html" 'c["codeTarget"]')" "+7 *** ***-**-21"
-check "код ушёл на номер аккаунта (звонок или SMS)" "$([ "$(phone_count "$PHONE_ONLY")" -ge 1 ] && echo да || echo нет)" да
+sleep 2
+check "пока кнопка не нажата — ни звонка, ни SMS" "$(( $(phone_count "$PHONE_ONLY") - SENT_BEFORE ))" 0
+check "«Отправить код» → экран ввода кода" "$(link_send "$JAR")" "страница platform-code-login.ftl"
+check "это уже ввод кода (не первый экран)" "$(kc "$WORK/page.html" 'c["codeLink"] + " " + c.get("codeLinkStart", "-")')" "true -"
+check "код ушёл на номер аккаунта (звонок или SMS)" "$([ "$(phone_count "$PHONE_ONLY")" -gt "$SENT_BEFORE" ] && echo да || echo нет)" да
 check "на почту из профиля Яндекса ничего не ушло" "$(mails "$PROFILE_EMAIL" "$SUBJECT_CODE")" 0
 check "неверный код отклонён" "$(starts "$(submit "$JAR" --data-urlencode code=0000)" "страница platform-code-login.ftl: Неверный код. Осталось попыток:")" "страница platform-code-login.ftl: Неверный код. Осталось попыток:"
 check "после неверного кода привязки нет" "$(links "$PHONE_ONLY")" ""
@@ -199,11 +230,14 @@ check "код привязки не открывает вход по коду н
 
 echo "3. Подтверждённая почта аккаунта без пароля: код письмом"
 JAR="$WORK/jar3"; : > "$JAR"
-check "после «Привязать» — экран кода" "$(link_screen "$JAR" nopassmail)" "страница platform-code-login.ftl"
+check "после «Привязать» — первый экран привязки" "$(link_open "$JAR" nopassmail)" "страница platform-code-login.ftl"
+check "канал — письмо, адрес на экране скрыт частично" "$(kc "$WORK/page.html" 'c["codeLinkStart"] + " " + c["codeChannel"] + " " + c["codeTarget"]')" "true EMAIL n***@sandbox.test"
+sleep 3
+check "пока кнопка не нажата — письма с кодом нет" "$(mails "$MAIL_ONLY_EMAIL" "$SUBJECT_CODE")" 0
+check "«Отправить код» → экран ввода кода" "$(link_send "$JAR")" "страница platform-code-login.ftl"
 check "это подтверждение привязки, канал — письмо" "$(kc "$WORK/page.html" 'c["codeLink"] + " " + c["codeChannel"] + " " + c["codeDelivery"]')" "true EMAIL EMAIL"
-check "адрес на экране скрыт частично" "$(kc "$WORK/page.html" 'c["codeTarget"]')" "n***@sandbox.test"
-check "письмо с кодом привязки пришло на почту аккаунта" "$(wait_mails "$MAIL_ONLY_EMAIL" "$SUBJECT_CODE" 1 && echo да || echo нет)" да
-check "в письме — про привязку входа, не про вход" "$(mail_text "$MAIL_ONLY_EMAIL" "$SUBJECT_CODE" | grep -c 'привязываете')" 1
+check "письмо с кодом привязки пришло на почту аккаунта — после нажатия" "$(wait_mails "$MAIL_ONLY_EMAIL" "$SUBJECT_CODE" 1 && echo да || echo нет)" да
+check "в письме — про привязку входа через Яндекс ID, не про вход" "$(mail_text "$MAIL_ONLY_EMAIL" "$SUBJECT_CODE" | grep -c 'привязываете.*через Яндекс ID')" 1
 check "верный код из письма → вход (привязка выполнена)" "$(submit "$JAR" --data-urlencode "code=$(mail_code "$MAIL_ONLY_EMAIL")")" "→ /me/"
 check "привязка yandex:<id>" "$(links "$MAIL_ONLY")" "yandex:1130000022"
 check "письмо «привязан внешний вход» пришло на почту аккаунта" "$(wait_mails "$MAIL_ONLY_EMAIL" "$SUBJECT_LINKED" 1 && echo да || echo нет)" да
@@ -230,6 +264,12 @@ done
 check "блокировка после неверных кодов" "$(starts "$RESULT" "страница platform-code-login.ftl: Слишком много неверных попыток")" "страница platform-code-login.ftl: Слишком много неверных попыток"
 check "даже верный код не привязывает" "$(starts "$(submit "$JAR" --data-urlencode "code=$(phone_code "$LOCKED")")" "страница platform-code-login.ftl: Слишком много неверных попыток")" "страница platform-code-login.ftl: Слишком много неверных попыток"
 check "привязки нет" "$(links "$LOCKED")" ""
+# Блокировка — по аккаунту, а не по сессии входа: в новой сессии привязка по-прежнему заблокирована.
+JAR5B="$WORK/jar5b"; : > "$JAR5B"
+check "новая сессия входа: первый экран привязки" "$(link_open "$JAR5B" locked)" "страница platform-code-login.ftl"
+check "«Отправить код» в новой сессии — блокировка прежняя" "$(starts "$(submit "$JAR5B" --data-urlencode linkSend=)" "страница platform-code-login.ftl: Слишком много неверных попыток")" "страница platform-code-login.ftl: Слишком много неверных попыток"
+check "верный код в новой сессии тоже не привязывает" "$(starts "$(submit "$JAR5B" --data-urlencode "code=$(phone_code "$LOCKED")")" "страница platform-code-login.ftl: Слишком много неверных попыток")" "страница platform-code-login.ftl: Слишком много неверных попыток"
+check "привязки по-прежнему нет" "$(links "$LOCKED")" ""
 
 echo "6. У кого пароль есть — экран пароля, как раньше"
 JAR="$WORK/jar6"; : > "$JAR"
@@ -241,6 +281,50 @@ check "неверный пароль — не привязали" "$(submit "$JA
 check "верный пароль → /me/" "$(submit "$JAR" --data-urlencode "password=$PASSWORD")" "→ /me/"
 check "привязка yandex на покупателе" "$(links 79990000001)" "yandex:1130000002"
 check "и здесь — письмо «привязан внешний вход»" "$(wait_mails customer@sandbox.test "$SUBJECT_LINKED" 1 && echo да || echo нет)" да
+logout "$JAR"
+
+echo "7. Профиль Яндекса отдаёт ДРУГУЮ почту, чем у аккаунта: код — на почту аккаунта, не на профильную"
+JAR="$WORK/jar7"; : > "$JAR"
+SENT_BEFORE=$(phone_count "$BOTH")
+check "после «Привязать» — первый экран привязки" "$(link_open "$JAR" profilemail)" "страница platform-code-login.ftl"
+check "почта аккаунта скрыта частично (не профильная)" "$(kc "$WORK/page.html" 'c["codeLinkStart"] + " " + c["codeChannel"] + " " + c["codeTarget"]')" "true EMAIL n***@sandbox.test"
+check "«Отправить код» → экран ввода кода" "$(link_send "$JAR")" "страница platform-code-login.ftl"
+check "контроль: письмо с кодом пришло на почту АККАУНТА (Mailpit работает и видит письма)" "$(wait_mails "$BOTH_EMAIL" "$SUBJECT_CODE" 1 && echo да || echo нет)" да
+sleep 2
+check "на почту из профиля Яндекса (другую) ничего не ушло" "$(mails "$PROFILE_EMAIL" "$SUBJECT_CODE")" 0
+check "и вообще никакого письма на профильную почту" "$(curl -s "$MAILPIT/api/v1/search?query=to:$PROFILE_EMAIL" | python3 -c 'import json,sys; print(len(json.load(sys.stdin)["messages"]))')" 0
+check "SMS и звонка на номер не было: почта подтверждена, она предпочтительнее" "$(( $(phone_count "$BOTH") - SENT_BEFORE ))" 0
+check "верный код из письма → вход (привязка выполнена)" "$(submit "$JAR" --data-urlencode "code=$(mail_code "$BOTH_EMAIL")")" "→ /me/"
+check "привязка yandex:<id> на аккаунте по номеру" "$(links "$BOTH")" "yandex:1130000025"
+check "уведомление «привязан внешний вход» — на почту аккаунта, не на профильную" "$(wait_mails "$BOTH_EMAIL" "$SUBJECT_LINKED" 1 && echo да || echo нет) $(mails "$PROFILE_EMAIL" "$SUBJECT_LINKED")" "да 0"
+logout "$JAR"
+
+echo "8. Отключённый аккаунт: код не уходит"
+JAR="$WORK/jar8"; : > "$JAR"
+SENT_BEFORE=$(phone_count "$DISABLED")
+ext_login "$JAR" yandex > /dev/null
+check "«Привязать?»" "$(ext_pick "$JAR" disabled | cut -d: -f1)" "страница login-idp-link-confirm.ftl"
+RESULT=$(submit "$JAR" --data-urlencode submitAction=linkAccount)
+check "«Привязать» → отказ (страница ошибки), без экрана кода" "$(echo "$RESULT" | cut -d: -f1)" "страница error.ftl"
+# Выключенный аккаунт Keycloak отклоняет и сам («Учетная запись заблокирована»), раньше шага привязки; если дошло до шага — тот же отказ, что «подтвердить нечем».
+MESSAGE=$(feedback "$WORK/page.html")
+check "отказ без подробностей: «заблокирована» (Keycloak) или «привязать нельзя» (шаг привязки)" \
+  "$([[ "$MESSAGE" == "Учетная запись заблокирована"* || "$MESSAGE" == "Привязать вход не получится"* ]] && echo да || echo "$MESSAGE")" да
+sleep 2
+check "ни звонка, ни SMS на номер отключённого аккаунта" "$(( $(phone_count "$DISABLED") - SENT_BEFORE ))" 0
+check "привязки нет" "$(links "$DISABLED")" ""
+
+echo "9. Госуслуги: тот же сценарий (код — на почту аккаунта, не на почту из профиля ЕСИА; в письме — «Госуслуги»)"
+JAR="$WORK/jar9"; : > "$JAR"
+check "после «Привязать» — первый экран привязки" "$(link_open "$JAR" nopass esia)" "страница platform-code-login.ftl"
+check "сервис — Госуслуги" "$(kc "$WORK/page.html" 'c["codeLinkStart"] + " " + c["codeLinkProvider"]')" "true esia"
+sleep 2
+check "пока кнопка не нажата — письма нет" "$(mails "$ESIA_BOTH_EMAIL" "$SUBJECT_CODE")" 0
+check "«Отправить код» → экран ввода кода" "$(link_send "$JAR")" "страница platform-code-login.ftl"
+check "письмо с кодом — на почту аккаунта, и в нём «Госуслуги»" "$(wait_mails "$ESIA_BOTH_EMAIL" "$SUBJECT_CODE" 1 && mail_text "$ESIA_BOTH_EMAIL" "$SUBJECT_CODE" | grep -c 'привязываете.*через Госуслуги')" 1
+check "на почту из профиля ЕСИА ничего не ушло" "$(mails "$ESIA_PROFILE_EMAIL" "$SUBJECT_CODE")" 0
+check "верный код → вход (привязка выполнена)" "$(submit "$JAR" --data-urlencode "code=$(mail_code "$ESIA_BOTH_EMAIL")")" "→ /me/"
+check "привязка esia:<oid>" "$(links "$ESIA_BOTH")" "esia:1000000121"
 logout "$JAR"
 
 summary

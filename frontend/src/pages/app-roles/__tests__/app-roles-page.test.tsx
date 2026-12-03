@@ -20,6 +20,7 @@ describe("AppRolesPage", () => {
         source: "code",
         stepUp: "none",
         stepUpDeclared: "none",
+        stepUpAdmin: "none",
       },
       {
         name: "orders.export",
@@ -27,6 +28,7 @@ describe("AppRolesPage", () => {
         source: "admin",
         stepUp: "recent",
         stepUpDeclared: "none",
+        stepUpAdmin: "none",
       },
     ]);
 
@@ -64,6 +66,7 @@ describe("AppRolesPage", () => {
         source: "code",
         stepUp: "none",
         stepUpDeclared: "none",
+        stepUpAdmin: "none",
       },
       {
         name: "orders.cancel",
@@ -71,6 +74,7 @@ describe("AppRolesPage", () => {
         source: "code",
         stepUp: "second-factor",
         stepUpDeclared: "recent",
+        stepUpAdmin: "second-factor",
       },
     ]);
 
@@ -84,6 +88,9 @@ describe("AppRolesPage", () => {
     const cancel = screen.getAllByText("orders.cancel")[0]?.closest("li") as HTMLElement;
     expect(within(cancel).getByText("второй фактор")).toBeInTheDocument();
     expect(within(cancel).getByLabelText("Подтверждение")).toHaveValue("second-factor");
-    expect(within(cancel).getByRole("option", { name: "Нет" })).toBeDisabled();
+    // «Не усиливать» снимает только усиление админа — объявленное приложением остаётся, поэтому пункт доступен.
+    expect(within(cancel).getByRole("option", { name: "Не усиливать" })).toBeEnabled();
+    expect(within(cancel).getByText(/Задано приложением: свежий вход/)).toBeInTheDocument();
+    expect(within(cancel).getByText(/Усилено админом: второй фактор/)).toBeInTheDocument();
   });
 });

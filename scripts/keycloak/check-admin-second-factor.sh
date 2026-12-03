@@ -131,6 +131,10 @@ post() {
   curl -s -o "$PAGE" -D "$WORK/h" -b "$jar" -c "$jar" "${args[@]}" "$(form_action "$PAGE")"
   header "$WORK/h" location > "$WORK/location"
 }
+# has_mfa_at <jar> — есть ли в access-токене из cookie время второго фактора (mfa_at, step-up 17.5): True/False
+has_mfa_at() {
+  python3 -c 'import json,sys,base64; p=sys.argv[1].split(".")[1]; p+="="*(-len(p)%4); print("mfa_at" in json.loads(base64.urlsafe_b64decode(p)))' "$(cookie "$1" accessToken)"
+}
 # finish <jar> — пройти редирект в сервис; печатает, куда вернул
 finish() {
   local url; url=$(cat "$WORK/location")
@@ -201,6 +205,7 @@ NEW_SECRET=$(kc "$PAGE" 'c["totp"]["totpSecret"]')
 post "$JAR" "totp=$(totp "$NEW_SECRET")" "totpSecret=$NEW_SECRET" "userLabel=Проверка"
 check "код из приложения верный — вход завершён" "$(finish "$JAR")" /me/
 check "у человека появилось приложение-аутентификатор" "$(credential_types "$NO_FACTOR")" "otp,password"
+check "настройка фактора — не подтверждение для step-up: в токене этого входа нет mfa_at" "$(has_mfa_at "$JAR")" False
 check "следующий вход: теперь спрашивают код из приложения" "$(enter "$JAR" "$NO_FACTOR")" login-otp.ftl
 post "$JAR" "otp=$(fresh_totp "$NEW_SECRET")"
 check "верный код — вход" "$(finish "$JAR")" /me/
@@ -209,6 +214,7 @@ echo "4. Админ с приложением, ключ доступа, вход
 check "с приложением: после пароля спрашивают код (настройка включена)" "$(enter "$JAR" "$WITH_TOTP")" login-otp.ftl
 post "$JAR" "otp=$(fresh_totp "$TOTP_SECRET")"
 check "верный код — вход, экрана настройки нет" "$(finish "$JAR")" /me/
+check "контроль: предъявленный (не настроенный) фактор ставит mfa_at — claim в токене есть" "$(has_mfa_at "$JAR")" True
 check "только ключ доступа, вошли паролем — экран «войдите ключом» (ключ не предъявлен)" "$(enter "$JAR" "$KEY_ONLY")" platform-admin-second-factor.ftl
 check "это экран key-only: настройки нового фактора нет, есть выход" "$(kc "$PAGE" 'c["adminFactorMode"] + " " + ("restart" if "restart" in c["url"]["loginRestartFlowUrl"] else "нет")')" "key-only restart"
 post "$JAR" choice=totp

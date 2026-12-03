@@ -20,6 +20,7 @@ const permissions: AppPermission[] = [
     source: "code",
     stepUp: "none",
     stepUpDeclared: "none",
+    stepUpAdmin: "none",
   },
   {
     name: "orders.export",
@@ -27,6 +28,7 @@ const permissions: AppPermission[] = [
     source: "admin",
     stepUp: "none",
     stepUpDeclared: "none",
+    stepUpAdmin: "none",
   },
 ];
 const role: AppRole = {

@@ -68,8 +68,19 @@ public sealed class StepUpTests
     }
 
     [Fact]
-    public void ZeroMinutes_AlwaysDemands() =>
-        Assert.NotNull(StepUp.DemandFor(User(level: "recent", authAgo: 0), CANCEL, _now, new StepUpOptions { RecentMinutes = 0 }));
+    public void SecondFactor_AfterPasswordRelogin_ZeroMfaAtIsNoFactor()
+    {
+        // Сначала вошли с фактором (mfa_at — недавно), затем повторно паролем: сервер входа пишет 0 — прошлый фактор новому входу не засчитывается.
+        Assert.Equal(new StepUpDemand("second-factor", 300), Demand(User(level: "second-factor", authAgo: 5, extra: new Claim(AuthClaims.MFA_AT, "0"))));
+        Assert.Equal(new StepUpDemand("second-factor", 300), Demand(User(level: "second-factor", authAgo: 5, mfaAgo: 86400)));
+    }
+
+    [Theory]
+    [InlineData(299, true)]
+    [InlineData(300, false)]
+    public void SecondFactor_FreshnessIsFromTheLatestOfLoginAndFactor(int factorAgo, bool fresh) =>
+        // Вход давно (400 с), фактор повторно предъявлен позже, внутри допуска: свежесть считается от фактора.
+        Assert.Equal(fresh, Demand(User(level: "second-factor", authAgo: 400, mfaAgo: factorAgo)) is null);
 
     [Fact]
     public void UnknownLevel_IsTreatedAsStrictest() =>
@@ -158,12 +169,14 @@ public sealed class StepUpTests
     }
 
     [Fact]
-    public void Options_RejectNegativeAndHuge()
+    public void Options_RejectZeroNegativeAndHuge()
     {
         var validator = new StepUpOptionsValidator();
 
         Assert.True(validator.Validate(null, new StepUpOptions()).Succeeded);
-        Assert.True(validator.Validate(null, new StepUpOptions { RecentMinutes = 0 }).Succeeded);
+        Assert.True(validator.Validate(null, new StepUpOptions { RecentMinutes = 1 }).Succeeded);
+        // 0 — бесконечный цикл подтверждения (любой вход уже «не свежий»): запрещён при старте.
+        Assert.False(validator.Validate(null, new StepUpOptions { RecentMinutes = 0 }).Succeeded);
         Assert.False(validator.Validate(null, new StepUpOptions { RecentMinutes = -1 }).Succeeded);
         Assert.False(validator.Validate(null, new StepUpOptions { RecentMinutes = 24 * 60 + 1 }).Succeeded);
     }

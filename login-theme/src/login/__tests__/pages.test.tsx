@@ -385,6 +385,7 @@ describe("подтверждение привязки внешнего вход�
           pageId: "platform-code-login.ftl",
           overrides: {
             codeLink: "true",
+            codeLinkProvider: "yandex",
             codeChannel: "EMAIL",
             codeDelivery: "EMAIL",
             codeTarget: "a***@sandbox.test",
@@ -397,6 +398,8 @@ describe("подтверждение привязки внешнего вход�
       await screen.findByRole("heading", { name: "Подтвердите привязку" }),
     ).toBeInTheDocument();
     expect(screen.getByText(/Такой аккаунт уже есть/)).toBeInTheDocument();
+    // К чему привязывают — из контекста входа (alias), а не из профиля.
+    expect(screen.getByText(/Вы привязываете к нему вход через Яндекс ID/)).toBeInTheDocument();
     expect(
       screen.getByText("a***@sandbox.test", { selector: "#platform-login-display" }),
     ).toBeInTheDocument();
@@ -404,6 +407,60 @@ describe("подтверждение привязки внешнего вход�
     expect(screen.getByRole("button", { name: "Привязать" })).toBeDisabled();
     expect(screen.getByRole("link", { name: "Отменить привязку" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Выбрать другой способ" })).toBeNull();
+  });
+
+  it("первый экран привязки: «мы отправим код на ****», кнопка «Отправить код» и «Отменить привязку»; поля кода нет", async () => {
+    const { container } = render(
+      <KcPage
+        kcContext={getKcContextMock({
+          pageId: "platform-code-login.ftl",
+          overrides: {
+            codeLink: "true",
+            codeLinkStart: "true",
+            codeLinkProvider: "esia",
+            codeChannel: "EMAIL",
+            codeDelivery: "EMAIL",
+            codeTarget: "a***@sandbox.test",
+          },
+        })}
+      />,
+    );
+
+    expect(
+      await screen.findByRole("heading", { name: "Подтвердите привязку" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /Вы привязываете к нему вход через Госуслуги.*отправим код на a\*\*\*@sandbox\.test/,
+      ),
+    ).toBeInTheDocument();
+    const send = screen.getByRole("button", { name: "Отправить код" });
+    expect(send).toBeEnabled();
+    expect(send).toHaveAttribute("name", "linkSend");
+    expect(container.querySelector('input[name="code"]')).toBeNull();
+    expect(screen.getByRole("link", { name: "Отменить привязку" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Изменить" })).toBeNull();
+  });
+
+  it("неизвестный сервис в контексте — общее слово, а не подставленный текст", async () => {
+    render(
+      <KcPage
+        kcContext={getKcContextMock({
+          pageId: "platform-code-login.ftl",
+          overrides: {
+            codeLink: "true",
+            codeLinkStart: "true",
+            codeLinkProvider: "<b>evil</b>",
+            codeChannel: "SMS",
+            codeDelivery: "SMS",
+            codeTarget: "+7 999 *** ** 01",
+          },
+        })}
+      />,
+    );
+
+    expect(await screen.findByText(/через внешний сервис/)).toBeInTheDocument();
+    expect(screen.queryByText(/evil/)).toBeNull();
   });
 
   it("обычный вход по коду — без привязки: «Изменить» и «Выбрать другой способ» на месте", async () => {

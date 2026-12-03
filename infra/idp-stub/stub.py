@@ -63,6 +63,15 @@ YANDEX_PEOPLE = {
     "locked": {"id": "1130000024", "login": "locked.yandex", "first_name": "Не", "last_name": "Подобрал",
                "default_email": "locked.yandex@sandbox.test", "emails": ["locked.yandex@sandbox.test"],
                "default_phone": {"id": 22, "number": "+79990000122"}},
+    # Аккаунт 79990000123: и номер, и подтверждённая почта nopass.both@sandbox.test; в профиле Яндекса — тот же номер, но ДРУГАЯ почта.
+    # Код привязки обязан уйти на почту аккаунта, а не на почту из профиля (её контролирует тот, кто управляет внешним аккаунтом).
+    "profilemail": {"id": "1130000025", "login": "profilemail.yandex", "first_name": "Чужая", "last_name": "Почта",
+                    "default_email": "nopass.profile@sandbox.test", "emails": ["nopass.profile@sandbox.test"],
+                    "default_phone": {"id": 23, "number": "+79990000123"}},
+    # Аккаунт 79990000124 отключён: код привязки не должен уходить.
+    "disabled": {"id": "1130000026", "login": "disabled.yandex", "first_name": "Отключён", "last_name": "Аккаунт",
+                 "default_email": "disabled.yandex@sandbox.test", "emails": ["disabled.yandex@sandbox.test"],
+                 "default_phone": {"id": 24, "number": "+79990000124"}},
     "nophone": {"id": "1130000003", "login": "nophone.yandex", "first_name": "Без", "last_name": "Телефона",
                 "default_email": "nophone.yandex@sandbox.test", "emails": ["nophone.yandex@sandbox.test"]},
 }
@@ -70,6 +79,10 @@ ESIA_PEOPLE = {
     "new": {"oid": "1000000101", "person": {"firstName": "Мария", "lastName": "Госуслугова", "middleName": "Ивановна", "trusted": True},
             "contacts": [{"type": "MBT", "value": "+7(999)0000102", "vrfStu": "VERIFIED"},
                          {"type": "EML", "value": "maria.esia@sandbox.test", "vrfStu": "VERIFIED"}]},
+    # Госуслуги, 17.4: номер аккаунта без пароля 79990000125 (check-link-by-code.sh); почта в профиле ЕСИА не совпадает с почтой аккаунта.
+    "nopass": {"oid": "1000000121", "person": {"firstName": "Без", "lastName": "ПароляГу", "trusted": True},
+               "contacts": [{"type": "MBT", "value": "+7(999)0000125", "vrfStu": "VERIFIED"},
+                            {"type": "EML", "value": "esia.profile@sandbox.test", "vrfStu": "VERIFIED"}]},
     # Номер существующего покупателя, но не подтверждён в ЕСИА: привязки по нему быть не должно.
     "unverified": {"oid": "1000000102", "person": {"firstName": "Пётр", "lastName": "Неподтверждённый", "trusted": False},
                    "contacts": [{"type": "MBT", "value": "+7(999)0000001", "vrfStu": "NOT_VERIFIED"}]},

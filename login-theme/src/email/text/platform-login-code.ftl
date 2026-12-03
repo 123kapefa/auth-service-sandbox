@@ -1,5 +1,5 @@
 <#ftl output_format="plainText">
-<#if linkCode!false>${msg("platformLinkCodeEmailText", realmName)}<#else>${msg("platformCodeEmailText", realmName)}</#if>
+<#if linkCode!false>${msg("platformLinkCodeEmailText", realmName, linkProvider)}<#else>${msg("platformCodeEmailText", realmName)}</#if>
 
 ${code}
 

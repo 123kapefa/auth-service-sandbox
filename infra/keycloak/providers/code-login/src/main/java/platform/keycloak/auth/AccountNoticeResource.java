@@ -279,9 +279,10 @@ public final class AccountNoticeResource implements RealmResourceProvider {
             case SignInMethods.PASSWORD -> "platformSignInMethodPassword";
             case SignInMethods.PHONE_CODE -> "platformSignInMethodPhoneCode";
             case SignInMethods.EMAIL_CODE -> "platformSignInMethodEmailCode";
-            case "yandex" -> "platformSignInProviderYandex";
-            case "esia" -> "platformSignInProviderEsia";
-            default -> method;
+            default -> {
+                String provider = ExternalProviders.messageKey(method);
+                yield provider == null ? method : provider;
+            }
         };
     }
 

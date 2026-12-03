@@ -22,6 +22,7 @@ const permission = (overrides: Partial<AppPermission> = {}): AppPermission => ({
   source: "code",
   stepUp: "none",
   stepUpDeclared: "none",
+  stepUpAdmin: "none",
   ...overrides,
 });
 
@@ -36,7 +37,7 @@ describe("StepUpSelect", () => {
 
     const options = screen.getAllByRole("option");
     expect(options.map((option) => option.textContent)).toEqual([
-      "Нет",
+      "Не усиливать",
       "Свежий вход",
       "Второй фактор",
     ]);
@@ -44,18 +45,87 @@ describe("StepUpSelect", () => {
     expect(screen.getByLabelText("Подтверждение")).toHaveValue("none");
   });
 
-  it("приложение объявило «свежий вход» — ниже опустить нельзя, пояснение про «только усилить»", () => {
+  it("приложение объявило «второй фактор» — «Свежий вход» ниже объявленного недоступен, «Не усиливать» снимает только усиление", () => {
     renderWithProviders(
       <StepUpSelect
         clientId="orders"
-        permission={permission({ stepUp: "recent", stepUpDeclared: "recent" })}
+        permission={permission({ stepUp: "second-factor", stepUpDeclared: "second-factor" })}
       />,
     );
 
-    expect(screen.getByRole("option", { name: "Нет" })).toBeDisabled();
-    expect(screen.getByRole("option", { name: "Свежий вход" })).toBeEnabled();
+    expect(screen.getByRole("option", { name: "Свежий вход" })).toBeDisabled();
     expect(screen.getByRole("option", { name: "Второй фактор" })).toBeEnabled();
-    expect(screen.getByText(/Приложение требует не ниже «свежий вход»/)).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Не усиливать" })).toBeEnabled();
+  });
+
+  it("задано приложением и усилено админом — раздельно; список показывает усиление админа, а не итог", () => {
+    renderWithProviders(
+      <StepUpSelect
+        clientId="orders"
+        permission={permission({
+          stepUp: "second-factor",
+          stepUpDeclared: "recent",
+          stepUpAdmin: "second-factor",
+        })}
+      />,
+    );
+
+    expect(screen.getByLabelText("Подтверждение")).toHaveValue("second-factor");
+    expect(screen.getByText("Задано приложением: свежий вход")).toBeInTheDocument();
+    expect(
+      screen.getByText(/Усилено админом: второй фактор · итог: второй фактор/),
+    ).toBeInTheDocument();
+  });
+
+  it("приложение ничего не требует, админ зафиксировал «свежий вход» — виден как усиление админа", () => {
+    renderWithProviders(
+      <StepUpSelect
+        clientId="orders"
+        permission={permission({ stepUp: "recent", stepUpDeclared: "none", stepUpAdmin: "recent" })}
+      />,
+    );
+
+    expect(screen.getByText("Задано приложением: ничего")).toBeInTheDocument();
+    expect(screen.getByText(/Усилено админом: свежий вход/)).toBeInTheDocument();
+  });
+
+  it("«Не усиливать» отправляет none", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(
+      <StepUpSelect
+        clientId="orders"
+        permission={permission({
+          stepUp: "recent",
+          stepUpDeclared: "recent",
+          stepUpAdmin: "recent",
+        })}
+      />,
+    );
+
+    await user.selectOptions(screen.getByLabelText("Подтверждение"), "none");
+
+    await waitFor(() =>
+      expect(setPermissionStepUp).toHaveBeenCalledWith("orders", "orders.cancel", "none"),
+    );
+  });
+
+  it("вход админа устарел — уведомление «Войти заново» с текстом ошибки", async () => {
+    setPermissionStepUp.mockRejectedValue(
+      new EnvelopeError(
+        {
+          type: "AUTHORIZATION",
+          messages: [{ code: "auth.reauthentication_required", message: "Войдите заново" }],
+        },
+        403,
+      ),
+    );
+    const user = userEvent.setup();
+    renderWithProviders(<StepUpSelect clientId="orders" permission={permission()} />);
+
+    await user.selectOptions(screen.getByLabelText("Подтверждение"), "recent");
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    expect(JSON.stringify(vi.mocked(toast.error).mock.calls)).toContain("Войти заново");
   });
 
   it("выбор уровня отправляет его в сервис", async () => {

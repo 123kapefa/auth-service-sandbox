@@ -14,22 +14,25 @@ public sealed class StepUpOptions
     /// <summary>Срок по умолчанию, минут: так же сервис входа проверяет «вход не старше 5 минут» в своих чувствительных действиях.</summary>
     public const int DEFAULT_RECENT_MINUTES = 5;
 
-    /// <summary>Повторный вход не старше стольких минут (по умолчанию 5). 0 — подтверждение требуется всегда (для проверок).</summary>
+    /// <summary>
+    /// Повторный вход не старше стольких минут (по умолчанию 5), минимум 1. 0 и меньше запрещены: срок «ноль» делал любой вход
+    /// уже не свежим — человек возвращался с входа и снова получал 401, бесконечный цикл подтверждения.
+    /// </summary>
     public int RecentMinutes { get; init; } = DEFAULT_RECENT_MINUTES;
 
     /// <summary>Срок в секундах.</summary>
     public int MaxAgeSeconds => RecentMinutes * 60;
 }
 
-/// <summary>Проверка секции StepUp при старте: срок — от 0 до суток.</summary>
+/// <summary>Проверка секции StepUp при старте: срок — от 1 минуты до суток.</summary>
 public sealed class StepUpOptionsValidator : IValidateOptions<StepUpOptions>
 {
     public ValidateOptionsResult Validate(string? name, StepUpOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
-        return options.RecentMinutes is >= 0 and <= 24 * 60
+        return options.RecentMinutes is >= 1 and <= 24 * 60
             ? ValidateOptionsResult.Success
-            : ValidateOptionsResult.Fail($"{StepUpOptions.SECTION_NAME}:RecentMinutes must be between 0 and 1440 minutes.");
+            : ValidateOptionsResult.Fail($"{StepUpOptions.SECTION_NAME}:RecentMinutes must be between 1 and 1440 minutes.");
     }
 }
 

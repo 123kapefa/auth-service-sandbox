@@ -19,18 +19,26 @@ def executions(admin):
 
 
 def apply(admin):
-    # Сценарий вложенный (не верхнего уровня): в списке /authentication/flows его нет — спрашиваем шаги напрямую.
-    items = admin.call("GET", f"/authentication/flows/{quote(FLOW)}/executions", ok=(404,))
-    if items is None:
-        # Сценарий внешнего входа не настроен в этом проекте — привязки нет, менять нечего.
-        return f"сценария «{FLOW}» нет — пропущено"
+    # Сценарий вложенный (не верхнего уровня): в списке /authentication/flows его нет — спрашиваем шаги напрямую. Любой
+    # неуспех (в том числе 404) — ошибка с понятным текстом: сценария нет — привязка внешнего входа в этом проекте не настроена,
+    # тихо пропускать нельзя (проект остался бы на версии без шага, а мигратор показал бы успех).
+    try:
+        items = executions(admin)
+    except SystemExit as error:
+        raise SystemExit(f"Сценарий «{FLOW}» не прочитан ({error}): миграция 0011 не может заменить шаг привязки внешнего входа. "
+                         f"Проверьте, что сценарий есть в проекте (шаблон realm), и запустите мигратор снова.")
+
+    # Порядок важен для безопасности: привязка не должна ни на миг остаться без подтверждения. Сначала новый шаг, СРАЗУ
+    # REQUIRED (POST создаёт его выключенным), и только потом удаляется старый — короткое время в сценарии два шага
+    # (и пароль, и подтверждение), но не ноль.
     if not any(e.get("providerId") == NEW for e in items):
         admin.call("POST", f"/authentication/flows/{quote(FLOW)}/executions/execution", {"provider": NEW})
-    for old in [e for e in executions(admin) if e.get("providerId") == OLD]:
-        admin.call("DELETE", f"/authentication/executions/{old['id']}")
-
-    new = next(e for e in executions(admin) if e.get("providerId") == NEW)
+    new = next((e for e in executions(admin) if e.get("providerId") == NEW), None)
+    if new is None:
+        raise SystemExit(f"Шаг {NEW} не появился в сценарии «{FLOW}» после создания: образ Keycloak без плагина этапа 17?")
     if new.get("requirement") != "REQUIRED":
         new["requirement"] = "REQUIRED"
         admin.call("PUT", f"/authentication/flows/{quote(FLOW)}/executions", new)
+    for old in [e for e in executions(admin) if e.get("providerId") == OLD]:
+        admin.call("DELETE", f"/authentication/executions/{old['id']}")
     return f"в сценарии «{FLOW}» шаг {OLD} заменён на {NEW}"

@@ -2,8 +2,6 @@ package platform.keycloak.auth;
 
 import org.jboss.logging.Logger;
 import org.keycloak.authentication.AuthenticationFlowContext;
-import org.keycloak.authentication.authenticators.broker.AbstractIdpAuthenticator;
-import org.keycloak.authentication.authenticators.broker.util.SerializedBrokeredIdentityContext;
 import org.keycloak.models.UserModel;
 
 /**
@@ -20,12 +18,11 @@ final class LinkNotice {
 
     static void send(AuthenticationFlowContext context, UserModel user) {
         try {
-            SerializedBrokeredIdentityContext broker = SerializedBrokeredIdentityContext.readFromAuthenticationSession(
-                context.getAuthenticationSession(), AbstractIdpAuthenticator.BROKERED_CONTEXT_NOTE);
-            if (broker == null || broker.getIdentityProviderId() == null) {
+            String provider = ExternalProviders.alias(context);
+            if (provider == null) {
                 return;
             }
-            new AccountNoticeResource(context.getSession()).sendLinked(context.getRealm(), user, broker.getIdentityProviderId());
+            new AccountNoticeResource(context.getSession()).sendLinked(context.getRealm(), user, provider);
         } catch (RuntimeException e) {
             LOG.warnf("Уведомление о привязке внешнего входа для %s не отправлено: %s", user.getId(), PersonalData.errorType(e));
         }

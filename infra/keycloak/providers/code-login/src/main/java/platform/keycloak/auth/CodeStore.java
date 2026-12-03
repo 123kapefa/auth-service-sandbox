@@ -71,6 +71,11 @@ final class CodeStore {
         slots.release(key(target) + ":send:" + version, 1);
     }
 
+    /** Пространство лимитов отправки для этих кодов: у привязки — своё (CodeLimitStore.LINK), у остальных — общее. */
+    String limitScope() {
+        return LINK.equals(prefix) ? CodeLimitStore.LINK : CodeLimitStore.SHARED;
+    }
+
     private String key(CodeTarget target) {
         return prefix + realmId + ":" + target.channel() + ":" + target.value();
     }

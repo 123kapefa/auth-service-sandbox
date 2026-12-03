@@ -13211,6 +13211,10 @@
           "stepUpDeclared": {
             "type": "string",
             "default": "none"
+          },
+          "stepUpAdmin": {
+            "type": "string",
+            "default": "none"
           }
         }
       },

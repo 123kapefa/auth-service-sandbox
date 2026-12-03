@@ -78,13 +78,123 @@ public sealed class StepUpPermissionsTests : IClassFixture<AuthServiceWebFactory
     [Fact]
     public async Task Admin_CannotLowerBelowDeclared()
     {
+        await DeclareAsync(new DeclareCatalogRequest([new("orders.cancel", null, StepUpLevels.SECOND_FACTOR)], []));
+        _factory.AuditLog.Reset();
+
+        await AssertErrorAsync(await SetAsync("orders.cancel", StepUpLevels.RECENT), HttpStatusCode.Conflict, "apps.step_up_below_declared");
+
+        Assert.Equal(StepUpLevels.SECOND_FACTOR, Single("orders.cancel").EffectiveStepUp);
+        Assert.Empty(_factory.AuditLog.Entries);
+    }
+
+    [Fact]
+    public async Task Admin_None_RemovesOnlyOwnRaise_DeclaredStays()
+    {
+        await DeclareAsync(new DeclareCatalogRequest([new("orders.cancel", null, StepUpLevels.RECENT)], []));
+        await ResultAsync(await SetAsync("orders.cancel", StepUpLevels.SECOND_FACTOR));
+
+        JsonElement cancel = Permission(await ResultAsync(await SetAsync("orders.cancel", StepUpLevels.NONE)), "orders.cancel");
+
+        Assert.Null(Single("orders.cancel").StepUpAdmin);
+        Assert.Equal(StepUpLevels.RECENT, cancel.GetProperty("stepUp").GetString());
+        Assert.Equal(StepUpLevels.RECENT, cancel.GetProperty("stepUpDeclared").GetString());
+        Assert.Equal(StepUpLevels.NONE, cancel.GetProperty("stepUpAdmin").GetString());
+    }
+
+    [Fact]
+    public async Task Admin_FixesLevelEqualToDeclared_StaysWhenAppDropsItsOwn()
+    {
+        await DeclareAsync(new DeclareCatalogRequest([new("orders.cancel", null, StepUpLevels.RECENT)], []));
+
+        // Равно объявленному — не «снять», а зафиксировать за админом.
+        JsonElement fixedLevel = Permission(await ResultAsync(await SetAsync("orders.cancel", StepUpLevels.RECENT)), "orders.cancel");
+        Assert.Equal(StepUpLevels.RECENT, Single("orders.cancel").StepUpAdmin);
+        Assert.Equal(StepUpLevels.RECENT, fixedLevel.GetProperty("stepUpAdmin").GetString());
+
+        // Следующий старт: приложение больше не требует подтверждения — усиление админа остаётся, итог — максимум.
+        await DeclareAsync(new DeclareCatalogRequest([new("orders.cancel", null)], []));
+        Assert.Null(Single("orders.cancel").StepUp);
+        Assert.Equal(StepUpLevels.RECENT, Single("orders.cancel").StepUpAdmin);
+        Assert.Equal(StepUpLevels.RECENT, Single("orders.cancel").EffectiveStepUp);
+    }
+
+    [Fact]
+    public async Task Declare_LoweringByServiceKey_KeepsAdminRaise_AndIsAudited()
+    {
+        await DeclareAsync(new DeclareCatalogRequest([new("orders.cancel", null, StepUpLevels.SECOND_FACTOR)], []));
+        await ResultAsync(await SetAsync("orders.cancel", StepUpLevels.SECOND_FACTOR));
+        _factory.AuditLog.Reset();
+
+        await DeclareAsync(new DeclareCatalogRequest([new("orders.cancel", null, StepUpLevels.RECENT)], []));
+
+        Assert.Equal(StepUpLevels.SECOND_FACTOR, Single("orders.cancel").EffectiveStepUp);
+        AuditEntry entry = Assert.Single(_factory.AuditLog.Entries);
+        Assert.Equal(AuditActions.PERMISSION_STEP_UP_CHANGED, entry.Action);
+        using JsonDocument changes = JsonDocument.Parse(entry.Changes);
+        Assert.Equal(StepUpLevels.SECOND_FACTOR, changes.RootElement.GetProperty("stepUp").GetProperty("old").GetString());
+        Assert.Equal(StepUpLevels.SECOND_FACTOR, changes.RootElement.GetProperty("stepUp").GetProperty("new").GetString());
+        Assert.Equal(AppRoleKinds.SOURCE_CODE, changes.RootElement.GetProperty("source").GetString());
+    }
+
+    [Fact]
+    public async Task Declare_NewPermissionWithStepUp_IsAudited()
+    {
+        _factory.AuditLog.Reset();
+
+        await DeclareAsync(new DeclareCatalogRequest([new("orders.cancel", null, StepUpLevels.RECENT), new("orders.view", null)], []));
+
+        Assert.Equal(
+            [AuditActions.PERMISSION_CREATED, AuditActions.PERMISSION_STEP_UP_CHANGED, AuditActions.PERMISSION_CREATED],
+            _factory.AuditLog.Entries.Select(entry => entry.Action));
+        AuditEntry entry = _factory.AuditLog.Entries.Single(entry => entry.Action == AuditActions.PERMISSION_STEP_UP_CHANGED);
+        Assert.Equal("orders.cancel", entry.ObjectName);
+        using JsonDocument changes = JsonDocument.Parse(entry.Changes);
+        Assert.Equal(StepUpLevels.NONE, changes.RootElement.GetProperty("stepUp").GetProperty("old").GetString());
+        Assert.Equal(StepUpLevels.RECENT, changes.RootElement.GetProperty("stepUp").GetProperty("new").GetString());
+    }
+
+    [Fact]
+    public async Task Declare_ChangedCodeLevel_IsAuditedOldToNew()
+    {
         await DeclareAsync(new DeclareCatalogRequest([new("orders.cancel", null, StepUpLevels.RECENT)], []));
         _factory.AuditLog.Reset();
 
-        await AssertErrorAsync(await SetAsync("orders.cancel", StepUpLevels.NONE), HttpStatusCode.Conflict, "apps.step_up_below_declared");
+        await DeclareAsync(new DeclareCatalogRequest([new("orders.cancel", null, StepUpLevels.SECOND_FACTOR)], []));
 
-        Assert.Equal(StepUpLevels.RECENT, Single("orders.cancel").EffectiveStepUp);
+        AuditEntry entry = Assert.Single(_factory.AuditLog.Entries, entry => entry.Action == AuditActions.PERMISSION_STEP_UP_CHANGED);
+        using JsonDocument changes = JsonDocument.Parse(entry.Changes);
+        Assert.Equal(StepUpLevels.RECENT, changes.RootElement.GetProperty("stepUp").GetProperty("old").GetString());
+        Assert.Equal(StepUpLevels.SECOND_FACTOR, changes.RootElement.GetProperty("stepUp").GetProperty("new").GetString());
+    }
+
+    [Fact]
+    public async Task Admin_OldLogin_ReauthenticationRequired_NothingSaved()
+    {
+        await DeclareAsync(new DeclareCatalogRequest([new("orders.view", null)], []));
+        _factory.AuditLog.Reset();
+        using HttpClient client = _factory.CreateClientFor(TestUser.AdminInAdminMode, DateTimeOffset.UtcNow.AddMinutes(-10));
+
+        HttpResponseMessage response = await client.PutAsJsonAsync(
+            new Uri($"{PERMISSIONS}/orders.view/step-up", UriKind.Relative), new { level = StepUpLevels.RECENT });
+
+        await AssertErrorAsync(response, HttpStatusCode.Forbidden, "auth.reauthentication_required");
+        Assert.Null(Single("orders.view").StepUpAdmin);
         Assert.Empty(_factory.AuditLog.Entries);
+    }
+
+    [Fact]
+    public async Task Admin_TokenReissueFails_StillSavedAndAudited_ResponseOk()
+    {
+        await DeclareAsync(new DeclareCatalogRequest([new("orders.cancel", null)], [new("manager", "Сотрудник", ["orders.cancel"])]));
+        _factory.AuditLog.Reset();
+        _keycloak.RoleVersionBumpFails = true;
+
+        JsonElement list = await ResultAsync(await SetAsync("orders.cancel", StepUpLevels.RECENT));
+
+        // Переиздание токенов — по возможности: уровень сохранён и записан в журнал, ответ не сломан.
+        Assert.Equal(StepUpLevels.RECENT, Single("orders.cancel").StepUpAdmin);
+        Assert.Equal(StepUpLevels.RECENT, Permission(list, "orders.cancel").GetProperty("stepUp").GetString());
+        Assert.Equal(AuditActions.PERMISSION_STEP_UP_CHANGED, Assert.Single(_factory.AuditLog.Entries).Action);
     }
 
     [Fact]

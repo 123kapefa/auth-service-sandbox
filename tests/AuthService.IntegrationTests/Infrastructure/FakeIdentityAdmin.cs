@@ -183,8 +183,12 @@ public sealed class FakeIdentityAdmin : IIdentityAdmin
     /// <summary>Что вернёт запись пользователя с новым логином (UpdateUserAsync) вместо успеха — например, 409 от Keycloak.</summary>
     public Error? UsernameUpdateFailure { get; set; }
 
+    /// <summary>Запись роли с новой версией токенов (AccessChanges.RoleChangedAsync) отвечает ошибкой; обычная запись роли проходит.</summary>
+    public bool RoleVersionBumpFails { get; set; }
+
     public void Reset()
     {
+        RoleVersionBumpFails = false;
         LogoutFailure = null;
         UsernameUpdateFailure = null;
         _accounts.Clear();
@@ -528,6 +532,11 @@ public sealed class FakeIdentityAdmin : IIdentityAdmin
     {
         ArgumentNullException.ThrowIfNull(role);
         ConcurrentDictionary<string, AppRole> roles = _appRoles[clientId];
+        if (RoleVersionBumpFails && roles.TryGetValue(role.Name, out AppRole? current) && current.Version != role.Version)
+        {
+            return Task.FromResult(UnitResult.Failure(IdentityProviderErrors.Unavailable()));
+        }
+
         roles[role.Name] = role with { Id = roles.TryGetValue(role.Name, out AppRole? old) ? old.Id : Guid.NewGuid() };
         return Task.FromResult(UnitResult.Success<Error>());
     }

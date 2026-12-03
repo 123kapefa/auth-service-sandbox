@@ -93,7 +93,7 @@ final class CodeDispatcher {
         CodeTarget target = request.target();
         CodeState current = request.store().load(target);
         CodeLimits limits = this.limits.apply(realm);
-        CodeLimitStore limitStore = new CodeLimitStore(request.session(), realm);
+        CodeLimitStore limitStore = new CodeLimitStore(request.session(), realm, request.store().limitScope());
         Instant now = clock.instant();
         LocalDate today = LocalDate.ofInstant(now, limits.policy().zone());
         String range = limits.range(target);
@@ -215,6 +215,12 @@ final class CodeDispatcher {
     /** Атрибуты экрана кода: канал, куда, пауза, длина кода, «Прислать SMS», капча. */
     Map<String, String> screen(KeycloakSession session, RealmModel realm, String ip, CodeTarget target, CodeState state,
                                String shownTarget) {
+        return screen(session, realm, ip, target, state, shownTarget, CodeLimitStore.SHARED);
+    }
+
+    /** @param limitScope пространство лимитов, по которым экран решает про капчу (CodeStore.limitScope) */
+    Map<String, String> screen(KeycloakSession session, RealmModel realm, String ip, CodeTarget target, CodeState state,
+                               String shownTarget, String limitScope) {
         Instant now = clock.instant();
         long resendAfter = state.resendAllowedAt() == null || !now.isBefore(state.resendAllowedAt())
             ? 0
@@ -224,7 +230,7 @@ final class CodeDispatcher {
         CodeLimits limits = this.limits.apply(realm);
         // Кода ещё не было (капча до первой отправки) — как он уйдёт: на телефон обычно звонком.
         CodeDelivery delivery = state.delivery() != null ? state.delivery() : choose(target, limits, false);
-        CodeLimitStore limitStore = new CodeLimitStore(session, realm);
+        CodeLimitStore limitStore = new CodeLimitStore(session, realm, limitScope);
         CodeLimits.Usage usage = limitStore.usage(target, ip, limits.range(target),
             LocalDate.ofInstant(now, limits.policy().zone()));
 

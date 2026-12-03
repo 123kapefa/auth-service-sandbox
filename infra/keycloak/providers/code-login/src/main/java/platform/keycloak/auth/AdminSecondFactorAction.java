@@ -73,7 +73,7 @@ public final class AdminSecondFactorAction implements RequiredActionProvider {
         if (state.requirement() != AdminSecondFactorRules.Requirement.NONE) {
             auth.addRequiredAction(AdminSecondFactorActionFactory.PROVIDER_ID);
         } else if (state.applies() && AdminSecondFactorRules.factorPresented(state.hasTotp(), state.channel())) {
-            markPassed(context, auth); // фактор предъявлен (ключ или код из приложения): запомнить в сессии для входов по SSO
+            markPassed(context, auth, true); // фактор предъявлен (ключ или код из приложения): запомнить в сессии для входов по SSO
         }
     }
 
@@ -198,14 +198,23 @@ public final class AdminSecondFactorAction implements RequiredActionProvider {
         return session != null && AdminSecondFactorRules.SESSION_NOTE_VALUE.equals(session.getNote(AdminSecondFactorRules.SESSION_NOTE));
     }
 
-    // Второй фактор предъявлен: отметка в этом входе (перейдёт в сессию при её создании) и в уже открытой сессии.
-    private static void markPassed(RequiredActionContext context, AuthenticationSessionModel auth) {
+    // Второй фактор предъявлен или настроен: отметка в этом входе (перейдёт в сессию при её создании) и в уже открытой сессии.
+    // stepUp — ещё и время для step-up (mfa_at): только когда фактор ПРЕДЪЯВЛЕН, не когда его только что завели.
+    private static void markPassed(RequiredActionContext context, AuthenticationSessionModel auth, boolean stepUp) {
+        markPassed(auth, ssoSession(context), stepUp);
+    }
+
+    // Отдельно от контекста Keycloak — чтобы проверить тестом, что настройка фактора время step-up не ставит.
+    static void markPassed(AuthenticationSessionModel auth, UserSessionModel session, boolean stepUp) {
         auth.setUserSessionNote(AdminSecondFactorRules.SESSION_NOTE, AdminSecondFactorRules.SESSION_NOTE_VALUE);
-        SecondFactorAt.mark(auth); // и время для step-up (mfa_at): настроили или предъявили фактор — подтверждение сейчас
-        UserSessionModel session = ssoSession(context);
+        if (stepUp) {
+            SecondFactorAt.mark(auth);
+        }
         if (session != null) {
             session.setNote(AdminSecondFactorRules.SESSION_NOTE, AdminSecondFactorRules.SESSION_NOTE_VALUE);
-            SecondFactorAt.mark(session);
+            if (stepUp) {
+                SecondFactorAt.mark(session);
+            }
         }
     }
 
@@ -275,7 +284,9 @@ public final class AdminSecondFactorAction implements RequiredActionProvider {
             String step = auth.getAuthNote(NOTE_STEP);
             auth.setAuthNote(NOTE_DONE, "true");
             auth.removeAuthNote(NOTE_STEP);
-            markPassed(context, auth); // настроили фактор — сессия считается подтверждённой
+            // Настроили фактор — сессия считается подтверждённой для требования 17.1, но НЕ для step-up (mfa_at): иначе украденная
+            // сессия админа без фактора завела бы свой TOTP и сразу получила бы подтверждение «вторым фактором».
+            markPassed(context, auth, false);
             context.getEvent().detail("admin_second_factor", step == null ? "" : step);
             LOG.infof("Второй фактор для роли с правами управления настроен: %s, способ %s", context.getUser().getId(), step);
             context.success();

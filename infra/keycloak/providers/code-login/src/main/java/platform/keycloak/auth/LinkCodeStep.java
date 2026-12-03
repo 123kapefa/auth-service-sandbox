@@ -12,7 +12,6 @@ import org.keycloak.forms.login.LoginFormsProvider;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.RealmModel;
 import org.keycloak.models.UserModel;
-import org.keycloak.services.messages.Messages;
 
 /**
  * Подтверждение привязки внешнего входа кодом (17.4) — для тех, у кого нет пароля, которым можно войти (LinkConfirmRules).
@@ -21,6 +20,9 @@ import org.keycloak.services.messages.Messages;
  * кода — те же, что у входа по коду (CodeDispatcher), но коды свои (CodeStore.LINK): код входа привязку не подтверждает.
  * Экран — platform-code-login.ftl с признаком codeLink: тема пишет «Подтвердите привязку». Адрес на экране скрыт частично:
  * человек ещё не доказал, что аккаунт его. Ошибки кода — те же, что у входа.
+ * Код не уходит сам при показе страницы: сначала экран «Подтвердите привязку: отправим код на ****» (codeLinkStart), код —
+ * по кнопке «Отправить код» (иначе открытая ссылка привязки слала бы коды владельцу без его ведома). Выключенный аккаунт
+ * проверяется до отправки. Лимиты отправки — свои (CodeLimitStore.LINK), не общие с обычным входом по коду.
  */
 final class LinkCodeStep {
 
@@ -32,24 +34,29 @@ final class LinkCodeStep {
         this.email = email;
     }
 
+    /** Кнопка «Отправить код» на первом экране привязки. */
+    static final String BUTTON_LINK_SEND = "linkSend";
+
     void authenticate(AuthenticationFlowContext context, UserModel user) {
-        Optional<CodeTarget> target = target(context, user);
+        Optional<CodeTarget> target = available(context, user);
         if (target.isEmpty()) {
-            noChannel(context, user);
             return;
         }
-        send(context, target.get(), false);
+        // Только экран: код уйдёт по кнопке.
+        LoginFormsProvider form = form(context, target.get(), new CodeStore(context.getSession(), context.getRealm(), CodeStore.LINK).load(target.get()));
+        form.setAttribute("codeLinkStart", "true");
+        context.challenge(form.createForm(CodeLoginAuthenticator.FORM));
     }
 
     void action(AuthenticationFlowContext context, UserModel user) {
-        Optional<CodeTarget> found = target(context, user);
+        Optional<CodeTarget> found = available(context, user);
         if (found.isEmpty()) {
-            noChannel(context, user);
             return;
         }
         CodeTarget target = found.get();
         MultivaluedMap<String, String> formData = context.getHttpRequest().getDecodedFormParameters();
-        if (formData.containsKey(CodeLoginAuthenticator.BUTTON_RESEND) || formData.containsKey(CodeLoginAuthenticator.BUTTON_SEND_SMS)) {
+        if (formData.containsKey(BUTTON_LINK_SEND) || formData.containsKey(CodeLoginAuthenticator.BUTTON_RESEND)
+            || formData.containsKey(CodeLoginAuthenticator.BUTTON_SEND_SMS)) {
             send(context, target, formData.containsKey(CodeLoginAuthenticator.BUTTON_SEND_SMS));
             return;
         }
@@ -59,12 +66,6 @@ final class LinkCodeStep {
         switch (codes.verify(store, target, formData.getFirst(CodeLoginAuthenticator.FIELD_CODE))) {
             case CodeRules.VerifyResult.Success ignored -> {
                 codes.verified(context.getSession(), context.getRealm(), CodeDispatcher.delivery(target, current));
-                if (!user.isEnabled()) {
-                    context.getEvent().error(Errors.USER_DISABLED);
-                    Response challenge = form(context, target, current).setError(Messages.ACCOUNT_DISABLED).createForm(CodeLoginAuthenticator.FORM);
-                    context.failureChallenge(AuthenticationFlowError.USER_DISABLED, challenge);
-                    return;
-                }
                 LinkNotice.send(context, user);
                 context.success();
             }
@@ -76,6 +77,22 @@ final class LinkCodeStep {
                 fail(context, target, current, "platformCodeLocked", locked.retryAfterSeconds());
             case CodeRules.VerifyResult.NoActiveCode ignored -> fail(context, target, current, "platformCodeExpired");
         }
+    }
+
+    // Аккаунт выключен — отказ ДО отправки кода (и до проверки введённого): та же страница, что «подтвердить нечем»,
+    // — по ответу не понять, что именно не так. Иначе пусто (ответ уже дан) или куда слать.
+    private static Optional<CodeTarget> available(AuthenticationFlowContext context, UserModel user) {
+        if (!user.isEnabled()) {
+            context.getEvent().user(user).detail(SignInMethods.EVENT_REASON, "link_user_disabled");
+            context.getEvent().error(Errors.USER_DISABLED);
+            refuse(context);
+            return Optional.empty();
+        }
+        Optional<CodeTarget> target = target(context, user);
+        if (target.isEmpty()) {
+            noChannel(context, user);
+        }
+        return target;
     }
 
     /** Куда слать код: из аккаунта (LinkConfirmRules.target), с учётом выключенных способов человека и проекта. */
@@ -108,15 +125,21 @@ final class LinkCodeStep {
     private static void noChannel(AuthenticationFlowContext context, UserModel user) {
         context.getEvent().user(user).detail(SignInMethods.EVENT_REASON, "link_no_code_channel");
         context.getEvent().error(Errors.NOT_ALLOWED);
+        refuse(context);
+    }
+
+    private static void refuse(AuthenticationFlowContext context) {
         Response page = context.form().setError("platformLinkNoChannel").createErrorPage(Response.Status.FORBIDDEN);
         context.failureChallenge(AuthenticationFlowError.INVALID_USER, page);
     }
 
     private LoginFormsProvider form(AuthenticationFlowContext context, CodeTarget target, CodeState state) {
         LoginFormsProvider form = context.form().setExecution(context.getExecution().getId());
-        codes.screen(context.getSession(), context.getRealm(), context.getConnection().getRemoteAddr(), target, state, target.masked())
-            .forEach(form::setAttribute);
+        codes.screen(context.getSession(), context.getRealm(), context.getConnection().getRemoteAddr(), target, state, target.masked(),
+            CodeLimitStore.LINK).forEach(form::setAttribute);
         form.setAttribute("codeLink", "true");
+        // К чему привязывают — для экрана («Вы привязываете вход через …»): известный сервис по alias из контекста входа.
+        form.setAttribute("codeLinkProvider", ExternalProviders.knownAlias(ExternalProviders.alias(context)));
         return form;
     }
 }

@@ -62,6 +62,12 @@ final class EmailCodeSender implements CodeSender {
             attributes.put("code", code);
             attributes.put("ttlMinutes", ttlMinutes);
             attributes.put("linkCode", link);
+            if (link) {
+                // К чему привязывают: имя сервиса из контекста входа («Яндекс ID», «Госуслуги»), не из профиля человека.
+                String key = ExternalProviders.messageKey(ExternalProviders.alias(context));
+                attributes.put("linkProvider", messages.getProperty(key == null ? "platformLinkProviderUnknown" : key,
+                    key == null ? "platformLinkProviderUnknown" : key));
+            }
 
             FreeMarkerProvider freeMarker = session.getProvider(FreeMarkerProvider.class);
             String html = freeMarker.processTemplate(attributes, "html/" + TEMPLATE, theme);

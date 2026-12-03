@@ -38,7 +38,7 @@ profile_locked() {
 # Кабинет Keycloak (миграция 0004): включены ли клиенты account и account-console.
 account_clients() { echo "$(kc_get "/clients?clientId=account" 'r[0]["enabled"]')/$(kc_get "/clients?clientId=account-console" 'r[0]["enabled"]')"; }
 # Шаг «подтвердите, что аккаунт ваш» при привязке внешнего входа (миграция 0011): последний в сценарии «platform link existing».
-link_step() { kc_get "/authentication/flows/platform%20link%20existing/executions" '[e["providerId"] for e in r][-1]'; }
+link_step() { kc_get "/authentication/flows/platform%20link%20existing/executions" '[e["providerId"] + "/" + e["requirement"] for e in r if e["providerId"] != "idp-confirm-link"]'; }
 # Всё, что дают миграции 0001 (6б), 0002 (10), 0003 (сброс пароля), 0004 (кабинет Keycloak) 0006 (согласие), 0009 (второй фактор для ролей с правами управления), 0007 (слушатель событий без логина в логе) 0008 (право смены номера за человека, разрешение менять логин-номер и закрытый для пользователей профиль) 0010 (проверка паролей по базам утечек) и 0011 (привязка внешнего входа кодом), — одной строкой.
 migrated() {
   echo "почта: $(kc_get /authentication/required-actions/UPDATE_EMAIL 'r["enabled"], r["config"].get("verifyEmail")')" \
@@ -68,7 +68,7 @@ snapshot() {
 # deploy — развёртывание: контейнер мигратора, как при docker compose up. Печатает его вывод.
 deploy() { COMPOSE_IGNORE_ORPHANS=1 docker compose --project-directory "$ROOT" --progress quiet run --rm --no-deps realm-migrator 2>&1; }
 
-TEMPLATE="почта: True true · возврат: True · учётка: ['manage-branding', 'manage-sign-in'] · admin: ['branding.manage', 'invitations.manage', 'sign-in.manage', 'users.phone.change'] · номер: True · ключ: True · согласие: True False · второй фактор: True False · слушатели: ['platform-event-log'] · логин: True · профиль: True · капча: True · сброс: platform reset credentials: platform-reset-choose-user · кабинет Keycloak: False/False · пароли: True · привязка: platform-link-confirm"
+TEMPLATE="почта: True true · возврат: True · учётка: ['manage-branding', 'manage-sign-in'] · admin: ['branding.manage', 'invitations.manage', 'sign-in.manage', 'users.phone.change'] · номер: True · ключ: True · согласие: True False · второй фактор: True False · слушатели: ['platform-event-log'] · логин: True · профиль: True · капча: True · сброс: platform reset credentials: platform-reset-choose-user · кабинет Keycloak: False/False · пароли: True · привязка: ['platform-link-confirm/REQUIRED']"
 
 echo "1. Стенд из шаблона"
 check "realm — как из шаблона, версия — последняя" "$(migrated) / $(kc_get "" 'r["attributes"].get("platform.realmVersion")')" "$TEMPLATE / $LATEST"
@@ -97,9 +97,12 @@ kc_put PUT /users/profile "$(kc_get /users/profile 'json.dumps({**r, "unmanagedA
 kc_put PUT "" '{"eventsListeners": ["jboss-logging"], "editUsernameAllowed": false}' > /dev/null
 # Политика паролей без проверки по утечкам (миграция 0010) — как до неё.
 kc_put PUT "" '{"passwordPolicy": "length(8) and maxLength(128) and notUsername"}' > /dev/null
-# Привязка внешнего входа — шаг «пароль» вместо «пароль или код» (миграция 0011) — как до неё.
+# Привязка внешнего входа — шаг «пароль» вместо «пароль или код» (миграция 0011) — как до неё: старый шаг REQUIRED, нового нет.
 kc_put DELETE "/authentication/executions/$(kc_get "/authentication/flows/platform%20link%20existing/executions" '[e["id"] for e in r if e["providerId"] == "platform-link-confirm"][0]')" "" > /dev/null
 kc_put POST /authentication/flows/platform%20link%20existing/executions/execution '{"provider": "platform-link-password"}' > /dev/null
+# POST создаёт шаг выключенным — как в настоящем старом realm, он должен быть обязательным.
+kc_put PUT /authentication/flows/platform%20link%20existing/executions \
+  "$(kc_get "/authentication/flows/platform%20link%20existing/executions" 'json.dumps({**[e for e in r if e["providerId"] == "platform-link-password"][0], "requirement": "REQUIRED"})')" > /dev/null
 # Сброс пароля — встроенный сценарий, копию (миграция 0003) удаляем.
 kc_put PUT "" '{"resetCredentialsFlow": "reset credentials"}' > /dev/null
 kc_put DELETE "/authentication/flows/$(kc_get "/authentication/flows" '[f["id"] for f in r if f["alias"] == "platform reset credentials"][0]')" "" > /dev/null
@@ -108,7 +111,7 @@ for client in account account-console; do
 done
 OTHERS=$(others)
 check "до развёртывания: ничего из 6б и 10" "$(migrated)" \
-  "почта: False None · возврат: False · учётка: [] · admin: [] · номер: False · ключ: False · согласие: False False · второй фактор: False False · слушатели: ['jboss-logging'] · логин: False · профиль: False · капча: False · сброс: reset credentials: reset-credentials-choose-user · кабинет Keycloak: True/True · пароли: False · привязка: platform-link-password"
+  "почта: False None · возврат: False · учётка: [] · admin: [] · номер: False · ключ: False · согласие: False False · второй фактор: False False · слушатели: ['jboss-logging'] · логин: False · профиль: False · капча: False · сброс: reset credentials: reset-credentials-choose-user · кабинет Keycloak: True/True · пароли: False · привязка: ['platform-link-password/REQUIRED']"
 check "до развёртывания: версии нет" "$(kc_get "" 'r["attributes"].get("platform.realmVersion")') / $("$ROOT/scripts/project/migrate-realms.py" --status "$REALM")" \
   "None / $REALM: версия 0 из $LATEST"
 
@@ -228,5 +231,61 @@ check "в политику без проверки добавляется platfo
   "старая политика: ['length(8) and maxLength(128) and notUsername and platformPwned(on)']"
 check "пустая политика — только проверка по утечкам" "$(echo "$OUT" | grep '^пустая')" "пустая политика: ['platformPwned(on)']"
 check "проверка уже есть — запись не нужна" "$(echo "$OUT" | grep '^уже есть')" "уже есть: []"
+
+echo "8. Миграция 0011: привязка ни на миг не остаётся без подтверждения, чужие 404 не маскируются"
+OUT=$(PYTHONDONTWRITEBYTECODE=1 python3 - "$ROOT/scripts/project" <<'PY'
+import sys
+sys.path.insert(0, sys.argv[1])
+from keycloak_admin import load_script
+
+class Admin:
+    realm = "fake"
+    def __init__(self, items, missing=False):
+        self.items, self.missing, self.log = items, missing, []
+    def call(self, method, path, body=None, ok=(200, 201, 204)):
+        if method == "GET":
+            if self.missing:
+                raise SystemExit(f"GET {path}: 404 flow not found")
+            return [dict(e) for e in self.items]
+        self.log.append(method + (":" + body["requirement"] if method == "PUT" else ":" + body["provider"] if method == "POST" else ""))
+        if method == "POST":
+            self.items.append({"id": "n", "providerId": body["provider"], "requirement": "DISABLED"})
+        elif method == "PUT":
+            for e in self.items:
+                if e["providerId"] == body["providerId"]:
+                    e["requirement"] = body["requirement"]
+        elif method == "DELETE":
+            self.items = [e for e in self.items if e["id"] != path.rsplit("/", 1)[1]]
+
+migration = load_script("realm-migrations/0011-link-by-code.py")
+
+# Настоящий старый realm: старый шаг REQUIRED, нового нет. Порядок: новый создан → сразу REQUIRED → только потом старый удалён.
+admin = Admin([{"id": "c", "providerId": "idp-confirm-link", "requirement": "REQUIRED"},
+               {"id": "o", "providerId": "platform-link-password", "requirement": "REQUIRED"}])
+migration.apply(admin)
+print("порядок:", admin.log)
+print("итог:", [(e["providerId"], e["requirement"]) for e in admin.items if e["providerId"].startswith("platform")])
+# Оборванный прогон: новый создан, но выключен, старый ещё есть — достраивается.
+admin = Admin([{"id": "o", "providerId": "platform-link-password", "requirement": "REQUIRED"},
+               {"id": "n", "providerId": "platform-link-confirm", "requirement": "DISABLED"}])
+migration.apply(admin)
+print("оборванный:", admin.log, [(e["providerId"], e["requirement"]) for e in admin.items])
+# Уже сделано — ничего не пишет.
+admin = Admin([{"id": "n", "providerId": "platform-link-confirm", "requirement": "REQUIRED"}])
+migration.apply(admin)
+print("повтор:", admin.log)
+# Сценария нет (404) — понятная ошибка, а не тихий пропуск.
+try:
+    migration.apply(Admin([], missing=True))
+    print("нет сценария: прошло")
+except SystemExit as error:
+    print("нет сценария: ошибка", "не прочитан" in str(error) and "404" in str(error))
+PY
+)
+check "новый шаг создан, сразу REQUIRED, и только потом удалён старый" "$(echo "$OUT" | grep '^порядок')" "порядок: ['POST:platform-link-confirm', 'PUT:REQUIRED', 'DELETE']"
+check "в итоге один шаг — обязательное подтверждение" "$(echo "$OUT" | grep '^итог')" "итог: [('platform-link-confirm', 'REQUIRED')]"
+check "оборванный прогон достраивается" "$(echo "$OUT" | grep '^оборванный')" "оборванный: ['PUT:REQUIRED', 'DELETE'] [('platform-link-confirm', 'REQUIRED')]"
+check "повторный прогон ничего не пишет" "$(echo "$OUT" | grep '^повтор')" "повтор: []"
+check "сценария нет — понятная ошибка, а не пропуск" "$(echo "$OUT" | grep '^нет сценария')" "нет сценария: ошибка True"
 
 summary

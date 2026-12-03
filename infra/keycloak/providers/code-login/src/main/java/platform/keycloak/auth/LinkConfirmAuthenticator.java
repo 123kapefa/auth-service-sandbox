@@ -40,8 +40,8 @@ final class LinkConfirmAuthenticator implements Authenticator {
     public void action(AuthenticationFlowContext context) {
         UserModel user = existing(context);
         String noted = context.getAuthenticationSession().getAuthNote(NOTE_MODE);
-        LinkConfirmRules.Mode mode = noted == null ? mode(context.getSession(), context.getRealm(), user)
-            : LinkConfirmRules.Mode.valueOf(noted);
+        // Незнакомая заметка — не ошибка: способ определяется заново по правилам.
+        LinkConfirmRules.Mode mode = LinkConfirmRules.noted(noted).orElseGet(() -> mode(context.getSession(), context.getRealm(), user));
         run(context, user, mode, false);
     }
 

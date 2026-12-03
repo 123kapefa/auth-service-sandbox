@@ -8,6 +8,8 @@ export interface AppPermission {
   stepUp: StepUpLevel;
   /** Минимум, объявленный кодом приложения: ниже него итог опустить нельзя. */
   stepUpDeclared: StepUpLevel;
+  /** Усиление админа проекта (none — нет): хранится отдельно и остаётся, если приложение снимет свой уровень. */
+  stepUpAdmin: StepUpLevel;
 }
 
 /** Подтверждение действия: none — не нужно, recent — недавний вход, second-factor — и второй фактор. */

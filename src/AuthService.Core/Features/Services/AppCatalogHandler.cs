@@ -194,6 +194,12 @@ public sealed partial class AppCatalogHandler(
                     created.Add(wanted.Name);
                     await audit.RecordAsync(AuditActions.PERMISSION_CREATED, AuditActions.PERMISSION_OBJECT, Guid.Empty, wanted.Name,
                         new { app, description, source = AppRoleKinds.SOURCE_CODE }, cancellationToken, app);
+                    if (stepUp is not null)
+                    {
+                        // Право родилось сразу с подтверждением из кода — это тоже изменение защиты действия (none → уровень).
+                        await audit.RecordAsync(AuditActions.PERMISSION_STEP_UP_CHANGED, AuditActions.PERMISSION_OBJECT, Guid.Empty, wanted.Name,
+                            new { app, stepUp = new { old = StepUpLevels.NONE, @new = stepUp }, declared = stepUp, source = AppRoleKinds.SOURCE_CODE }, cancellationToken, app);
+                    }
                 }
             }
             else if (!string.Equals(found.Description, description, StringComparison.Ordinal)

@@ -31,6 +31,10 @@ type CodeScreen = {
   captchaSiteKey?: string;
   /** "true" — подтверждение привязки внешнего входа (Яндекс ID, Госуслуги) кодом, а не вход (17.4). */
   codeLink?: string;
+  /** "true" — первый экран привязки: «мы отправим код на ****» с кнопкой «Отправить код»; код ещё не отправлен. */
+  codeLinkStart?: string;
+  /** Alias внешнего сервиса из контекста входа (yandex, esia); пусто — сервис неизвестен. Имя берёт тема. */
+  codeLinkProvider?: string;
 };
 
 export type KcContextExtensionPerPage = {
