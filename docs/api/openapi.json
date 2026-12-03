@@ -1372,6 +1372,132 @@
         ]
       }
     },
+    "/auth/admin/apps/{clientId}/permissions/{name}/step-up": {
+      "put": {
+        "tags": [
+          "Роли и права"
+        ],
+        "summary": "Подтверждение действия по праву (step-up): none, recent или second-factor; ниже объявленного приложением нельзя",
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetPermissionStepUpRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Успех: данные в result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeOfIReadOnlyListOfPermissionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Запрос не разобран или данные не прошли проверку.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Нужен вход: токен не передан или не принят.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Недостаточно прав (причина — в коде ошибки).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Объект или адрес не найден.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Конфликт с текущим состоянием.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Слишком много запросов: повторите через время из заголовка Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Внутренняя ошибка сервера: назовите поддержке traceId.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": [ ]
+          },
+          {
+            "cookie": [ ]
+          }
+        ]
+      }
+    },
     "/auth/admin/apps/{clientId}/roles": {
       "get": {
         "tags": [
@@ -7234,6 +7360,13 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "level",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -11246,6 +11379,10 @@
           "description": {
             "type": "string",
             "nullable": true
+          },
+          "stepUp": {
+            "type": "string",
+            "nullable": true
           }
         }
       },
@@ -13066,6 +13203,14 @@
           "source": {
             "type": "string",
             "nullable": true
+          },
+          "stepUp": {
+            "type": "string",
+            "default": "none"
+          },
+          "stepUpDeclared": {
+            "type": "string",
+            "default": "none"
           }
         }
       },
@@ -13638,6 +13783,18 @@
         "properties": {
           "newDevice": {
             "type": "boolean",
+            "nullable": true
+          }
+        }
+      },
+      "SetPermissionStepUpRequest": {
+        "required": [
+          "level"
+        ],
+        "type": "object",
+        "properties": {
+          "level": {
+            "type": "string",
             "nullable": true
           }
         }

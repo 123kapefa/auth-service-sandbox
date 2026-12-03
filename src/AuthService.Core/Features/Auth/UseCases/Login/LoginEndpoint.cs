@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
+using PlatformAuth;
 using SharedKernel;
 using IResult = Microsoft.AspNetCore.Http.IResult;
 
@@ -15,6 +16,8 @@ namespace AuthService.Core.Features.Auth.UseCases.Login;
 /// reauth=true — войти заново даже при живой сессии: перед действием, которому нужен недавний вход (выдача admin).
 /// action=update-password|update-email|configure-totp|register-passkey|configure-recovery-codes|delete-credential
 /// (с credential=Id) — после входа страница действия на сервере входа (итог — action_status в return_to).
+/// level=recent|second-factor — подтверждение действия (step-up, ADR 0031): вход заново; second-factor без настроенного второго
+/// фактора — 409 auth.second_factor_not_configured вместо бесконечного круга.
 /// app=clientId — вход в приложение: страницы входа и письма — в его оформлении (неверное значение не учитывается).
 /// </summary>
 public sealed class LoginEndpoint : IEndpoint
@@ -27,12 +30,14 @@ public sealed class LoginEndpoint : IEndpoint
         [FromQuery] string? action,
         [FromQuery] string? credential,
         [FromQuery] string? app,
+        [FromQuery] string? level,
         HttpContext httpContext,
+        CurrentUser currentUser,
         [FromServices] LoginHandler handler,
         [FromServices] LoginStateStore loginState,
         CancellationToken cancellationToken)
     {
-        Result<LoginStart, Error> start = await handler.Handle(returnTo, reauth == true, action, credential, app, CallbackUrl.For(httpContext.Request), cancellationToken);
+        Result<LoginStart, Error> start = await handler.Handle(returnTo, reauth == true, action, credential, app, CallbackUrl.For(httpContext.Request), cancellationToken, level, currentUser.Id);
         if (start.IsFailure)
         {
             return new EndpointResult<LoginStart>(start);

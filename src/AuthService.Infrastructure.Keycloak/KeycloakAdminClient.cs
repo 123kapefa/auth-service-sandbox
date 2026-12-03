@@ -5,6 +5,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
+using AuthService.Contracts.Services;
 using AuthService.Core.Abstractions;
 using CSharpFunctionalExtensions;
 using Microsoft.AspNetCore.WebUtilities;
@@ -603,7 +604,13 @@ internal sealed partial class KeycloakAdminClient(
             string.Equals(First(role.Attributes, AppRoleKinds.ATTRIBUTE_BUILTIN), "true", StringComparison.Ordinal),
             long.TryParse(First(role.Attributes, AppRoleKinds.ATTRIBUTE_VERSION), NumberStyles.Integer, CultureInfo.InvariantCulture, out long version)
                 ? version
-                : null);
+                : null,
+            StepUpOf(First(role.Attributes, AppRoleKinds.ATTRIBUTE_STEP_UP)),
+            StepUpOf(First(role.Attributes, AppRoleKinds.ATTRIBUTE_STEP_UP_ADMIN)));
+
+    // Уровень подтверждения из атрибута: none и чужие значения — как «не задан».
+    private static string? StepUpOf(string? value) =>
+        value is not null && StepUpLevels.IsValid(value) && !string.Equals(value, StepUpLevels.NONE, StringComparison.Ordinal) ? value : null;
 
     private static Dictionary<string, object?> ToRepresentation(AppRole role)
     {
@@ -621,6 +628,17 @@ internal sealed partial class KeycloakAdminClient(
         if (role.Version is { } version)
         {
             attributes[AppRoleKinds.ATTRIBUTE_VERSION] = [version.ToString(CultureInfo.InvariantCulture)];
+        }
+
+        // none — атрибута нет: так админ «снимает» своё усиление, а код — свой минимум.
+        if (role.StepUp is { } stepUp && !string.Equals(stepUp, StepUpLevels.NONE, StringComparison.Ordinal))
+        {
+            attributes[AppRoleKinds.ATTRIBUTE_STEP_UP] = [stepUp];
+        }
+
+        if (role.StepUpAdmin is { } stepUpAdmin && !string.Equals(stepUpAdmin, StepUpLevels.NONE, StringComparison.Ordinal))
+        {
+            attributes[AppRoleKinds.ATTRIBUTE_STEP_UP_ADMIN] = [stepUpAdmin];
         }
 
         return new Dictionary<string, object?>(StringComparer.Ordinal)

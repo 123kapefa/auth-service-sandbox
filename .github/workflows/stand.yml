@@ -167,6 +167,10 @@ jobs:
       - name: check-shop
         if: ${{ !cancelled() && steps.up.outcome == 'success' }}
         run: scripts/keycloak/check-shop.sh 2>&1 | tee -a stand-logs/check-shop.log
+      # Подтверждение действия (step-up) на магазине check-shop: срок «свежего» входа на время проверки — минута, «Заказы» пересоздаются и возвращаются.
+      - name: check-step-up
+        if: ${{ !cancelled() && steps.up.outcome == 'success' }}
+        run: SKIP_SETUP=1 scripts/keycloak/check-step-up.sh 2>&1 | tee -a stand-logs/check-step-up.log
       - name: check-migration
         if: ${{ !cancelled() && steps.up.outcome == 'success' }}
         run: scripts/keycloak/check-migration.sh 2>&1 | tee -a stand-logs/check-migration.log

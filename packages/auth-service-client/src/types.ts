@@ -30,6 +30,18 @@ export interface ApiErrorBody {
   messages: ApiErrorMessage[];
   type: ApiErrorType;
   behavior: ApiErrorBehavior;
+  /** Данные для клиента у некоторых ошибок: у `auth.step_up_required` — `level` и `maxAgeSeconds`. */
+  details?: Record<string, unknown> | null;
+}
+
+/** Подтверждение действия (step-up): `recent` — повторный вход не старше срока, `second-factor` — то же и второй фактор. */
+export type StepUpLevel = "recent" | "second-factor";
+
+/** Что требует сервис, ответив 401 `auth.step_up_required` (тело: `error.details`). */
+export interface StepUpRequired {
+  level: StepUpLevel;
+  /** Вход (и фактор) должны быть не старше стольких секунд. */
+  maxAgeSeconds: number;
 }
 
 /** Единый ответ сервиса: либо `result`, либо `error`. */
@@ -84,4 +96,9 @@ export interface LoginOptions {
   reauth?: boolean;
   /** Код приложения (clientId): страницы входа в его оформлении. */
   app?: string;
+  /**
+   * Подтверждение действия (step-up), вместе с `reauth`: `second-factor` — сервис входа заново спросит и второй фактор
+   * (если он не настроен, человек увидит, что его нужно настроить в кабинете, а не бесконечный цикл).
+   */
+  level?: StepUpLevel;
 }

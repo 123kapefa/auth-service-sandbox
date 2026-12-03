@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AuthServiceError, type AuthClient, type Me } from "../index.js";
-import { AuthProvider, useAuth } from "../react.js";
+import { AuthServiceError, createAuthClient, type AuthClient, type Me } from "../index.js";
+import { AuthProvider, useAuth, useStepUp } from "../react.js";
 
 afterEach(cleanup);
 
@@ -25,6 +25,7 @@ function fakeClient(overrides: Partial<AuthClient> = {}): AuthClient {
     modes: vi.fn(),
     switchMode: vi.fn(),
     request: vi.fn(),
+    subscribeStepUp: vi.fn(() => () => undefined),
     ...overrides,
   };
 }
@@ -99,5 +100,60 @@ describe("AuthProvider / useAuth", () => {
     const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
     expect(() => render(<Probe />)).toThrow(/AuthProvider/);
     spy.mockRestore();
+  });
+
+  it("useStepUp: 401 auth.step_up_required из запроса — запрос подтверждения; confirm уводит на повторный вход и возвращает сюда", async () => {
+    const navigate = vi.fn();
+    const stepUpReply = new Response(
+      JSON.stringify({
+        result: null,
+        error: {
+          messages: [{ code: "auth.step_up_required", message: "Подтвердите вход", invalidField: null }],
+          type: "AUTHENTICATION",
+          behavior: "Permanent",
+          details: { level: "second-factor", maxAgeSeconds: 300 },
+        },
+        isError: true,
+      }),
+      { status: 401, headers: { "Content-Type": "application/json" } },
+    );
+    const fetchMock = vi.fn<typeof fetch>(async (input) =>
+      String(input).endsWith("/me/")
+        ? new Response(JSON.stringify({ result: me, error: null, isError: false }), { status: 200 })
+        : stepUpReply,
+    );
+    const client = createAuthClient({ baseUrl: "https://auth.example.com", fetch: fetchMock });
+
+    function Prompt() {
+      const { required, confirm, dismiss } = useStepUp();
+      return (
+        <div>
+          <span data-testid="level">{required?.level ?? "нет"}</span>
+          <button onClick={() => confirm({ returnTo: "https://shop.example.com/orders" })}>confirm</button>
+          <button onClick={dismiss}>dismiss</button>
+        </div>
+      );
+    }
+
+    render(
+      <AuthProvider client={client} navigate={navigate}>
+        <Prompt />
+      </AuthProvider>,
+    );
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(screen.getByTestId("level").textContent).toBe("нет");
+
+    await act(async () => {
+      await client.request("/api/orders/1/cancel", { method: "POST" }).catch(() => undefined);
+    });
+    expect(screen.getByTestId("level").textContent).toBe("second-factor");
+
+    act(() => screen.getByText("confirm").click());
+    expect(navigate).toHaveBeenCalledWith(
+      "https://auth.example.com/auth/login?return_to=https%3A%2F%2Fshop.example.com%2Forders&reauth=true&level=second-factor",
+    );
+
+    act(() => screen.getByText("dismiss").click());
+    expect(screen.getByTestId("level").textContent).toBe("нет");
   });
 });

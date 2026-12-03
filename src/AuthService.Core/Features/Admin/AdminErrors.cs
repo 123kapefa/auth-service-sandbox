@@ -84,6 +84,10 @@ public static class AdminErrors
     public static Error SystemPermission(string name) =>
         Error.Conflict("permissions.system", $"Право «{name}» объявлено кодом сервиса — удалить нельзя.");
 
+    /// <summary>Усиление подтверждения ниже того, что объявило приложение: админ может только усилить (17.5).</summary>
+    public static Error StepUpBelowDeclared(string name, string declared) =>
+        Error.Conflict("apps.step_up_below_declared", $"Для права «{name}» приложение требует подтверждение «{declared}» — ниже опустить нельзя, можно только усилить.", "level");
+
     /// <summary>Это роль, а не право.</summary>
     public static Error NotPermission(string name) =>
         Error.Validation("permissions.not_permission", $"«{name}» — роль, а не право.", "name");

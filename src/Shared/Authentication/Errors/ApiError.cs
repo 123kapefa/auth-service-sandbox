@@ -17,6 +17,9 @@ public static class ApiErrorCodes
     public const string FORBIDDEN = "auth.forbidden";
     public const string PERMISSION_MISSING = "auth.permission_missing";
     public const string MODE_REQUIRED = "auth.mode_required";
+
+    /// <summary>401: действие требует свежего подтверждения (step-up, ADR 0031) — в теле error.details: level, maxAgeSeconds.</summary>
+    public const string STEP_UP_REQUIRED = "auth.step_up_required";
     public const string USER_ONLY = "auth.user_only";
     public const string SERVICE_ONLY = "auth.service_only";
     public const string CSRF_HEADER_REQUIRED = "auth.csrf_header_required";
@@ -59,20 +62,27 @@ public static class ApiError
         string message,
         string? type = null,
         bool transient = false,
-        string? invalidField = null)
+        string? invalidField = null,
+        IReadOnlyDictionary<string, object?>? details = null)
     {
         ArgumentNullException.ThrowIfNull(context);
         context.Response.StatusCode = statusCode;
+        Dictionary<string, object?> error = new(StringComparer.Ordinal)
+        {
+            ["messages"] = new[] { new { code, message, invalidField } },
+            ["type"] = type ?? TypeOf(statusCode),
+            ["behavior"] = transient ? "Transient" : "Permanent",
+        };
+        if (details is not null)
+        {
+            error["details"] = details; // только у ошибок, которым нужны данные для клиента (auth.step_up_required)
+        }
+
         return context.Response.WriteAsJsonAsync(
             new
             {
                 result = (object?)null,
-                error = new
-                {
-                    messages = new[] { new { code, message, invalidField } },
-                    type = type ?? TypeOf(statusCode),
-                    behavior = transient ? "Transient" : "Permanent",
-                },
+                error,
                 isError = true,
                 timeGenerated = DateTime.UtcNow,
                 traceId = TraceContext.CurrentId(context),

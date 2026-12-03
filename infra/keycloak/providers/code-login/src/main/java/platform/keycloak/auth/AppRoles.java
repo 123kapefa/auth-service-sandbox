@@ -95,6 +95,25 @@ final class AppRoles {
             .orElse(null);
     }
 
+    /**
+     * Права с защитой подтверждением (17.5): право → уровень (recent, second-factor) для прав из списка, у которых итоговый
+     * уровень — максимум из объявленного кодом (stepUp) и выставленного админом (stepUpAdmin) — выше none. Порядок — по имени.
+     */
+    static Map<String, String> stepUpOf(ClientModel client, List<String> permissions) {
+        Map<String, String> levels = new TreeMap<>();
+        for (String name : permissions) {
+            RoleModel role = client.getRole(name);
+            if (role == null) {
+                continue;
+            }
+            String level = StepUpRules.effective(role.getFirstAttribute(StepUpRules.ATTRIBUTE_CODE), role.getFirstAttribute(StepUpRules.ATTRIBUTE_ADMIN));
+            if (!StepUpRules.NONE.equals(level)) {
+                levels.put(name, level);
+            }
+        }
+        return levels;
+    }
+
     /** Версия роли активного режима (атрибут version), если режим — роль пользователя; иначе null. */
     static String versionOf(ClientModel client, UserModel user, String activeMode) {
         RoleModel mode = activeMode == null ? null : client.getRole(activeMode);

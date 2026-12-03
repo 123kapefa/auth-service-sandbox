@@ -65,11 +65,14 @@
 // (orders-web). Токены — в sessionStorage вкладки, в API «Заказов» — заголовком Authorization.
 const $ = (id) => document.getElementById(id);
 let config, auth;
+class StepUpError extends Error { constructor() { super('Для этого действия нужно подтвердить вход'); } }
 
 // Запрос к «Заказам»: 401 (токен истёк, роли или режим изменились) модуль лечит сам — обновляет токен и повторяет.
 async function api(path, options = {}) {
   if (!auth.isLoggedIn()) return null;
   const response = await auth.fetch(path, { ...options, headers: { 'Content-Type': 'application/json' } });
+  // Действие требует подтверждения входа (step-up): показываем «Подтвердите вход», остальное на странице не затрагиваем.
+  if (response.status === 401 && auth.stepUpOf(await response.clone().json().catch(() => null))) throw new StepUpError();
   if (response.status === 401) return null;
   if (response.status === 403) return { forbidden: true };
   if (!response.ok) throw new Error(`«Заказы» ответили ${response.status}`);
@@ -87,6 +90,15 @@ function renderOrders(tbody, orders, staff) {
     tr.append(cell(order.number));
     if (staff) tr.append(cell(order.customerPhone));
     tr.append(cell(order.item), cell(order.status));
+    if (!staff && order.status !== 'отменён') {
+      // Отмена — с подтверждением (orders.cancel, step-up): без свежего входа «Заказы» ответят 401 auth.step_up_required.
+      const cancel = Object.assign(document.createElement('button'), { className: 'secondary', textContent: 'Отменить' });
+      cancel.onclick = () => run(() => api(`/api/orders/${order.number}/cancel`, { method: 'POST' }));
+      const td = cell(order.notification);
+      td.append(' ', cancel);
+      tr.append(td);
+      return tr;
+    }
     if (staff) {
       const td = document.createElement('td');
       for (const status of ['собран', 'отправлен']) {
@@ -124,7 +136,14 @@ async function render() {
 
 async function run(action) {
   $('error').hidden = true;
-  try { await action(); await render(); } catch (error) { $('error').textContent = error.message; $('error').hidden = false; }
+  try { await action(); await render(); } catch (error) {
+    $('error').textContent = error.message; $('error').hidden = false;
+    if (error instanceof StepUpError) {
+      const confirm = Object.assign(document.createElement('button'), { textContent: 'Подтвердить вход' });
+      confirm.onclick = () => auth.confirmStepUp();
+      $('error').append(' ', confirm);
+    }
+  }
 }
 
 $('login').onclick = () => run(() => auth.login());

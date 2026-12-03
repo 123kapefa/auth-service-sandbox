@@ -15,6 +15,7 @@ import java.util.Set;
 import org.keycloak.WebAuthnConstants;
 import org.keycloak.authentication.AuthenticationFlowContext;
 import org.keycloak.authentication.AuthenticationFlowError;
+import org.keycloak.authentication.FlowStatus;
 import org.keycloak.authentication.authenticators.browser.UsernamePasswordForm;
 import org.keycloak.forms.login.LoginFormsProvider;
 import org.keycloak.models.KeycloakSession;
@@ -112,6 +113,10 @@ public final class PasswordLoginForm extends UsernamePasswordForm {
             context.getAuthenticationSession().setAuthNote(ConsentChannel.NOTE, ConsentChannel.PASSWORD);
         }
         super.action(context);
+        // Второй фактор для step-up (17.5, mfa_at): ключ доступа — фактор, пароль — нет (стирает отметку прошлого входа). Только при успехе шага.
+        if (context.getStatus() == FlowStatus.SUCCESS) {
+            SecondFactorAt.signedIn(context.getAuthenticationSession(), formData.containsKey(WebAuthnConstants.AUTHENTICATOR_DATA));
+        }
     }
 
     // Шаг 1 → 2: логин запомнили, дальше — экран способов (или сразу единственный способ).

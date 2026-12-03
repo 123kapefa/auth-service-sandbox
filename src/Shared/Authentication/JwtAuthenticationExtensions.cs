@@ -38,6 +38,12 @@ public static class JwtAuthenticationExtensions
             .ValidateOnStart();
         services.AddSingleton<IValidateOptions<JwtAuthenticationOptions>, JwtAuthenticationOptionsValidator>();
 
+        // Срок «свежего» входа для действий с подтверждением (step-up): StepUp:RecentMinutes, по умолчанию 5.
+        services.AddOptions<StepUpOptions>()
+            .Bind(configuration.GetSection(StepUpOptions.SECTION_NAME))
+            .ValidateOnStart();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<StepUpOptions>, StepUpOptionsValidator>());
+
         // Меняющие запросы с cookie токена требуют заголовок X-Requested-With (защита от CSRF); подключается сама, без вызова в сервисе.
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IStartupFilter, CsrfHeaderStartupFilter>());
 

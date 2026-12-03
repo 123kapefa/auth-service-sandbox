@@ -3,7 +3,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import type { AuthClient } from "./client.js";
 import { AuthServiceError } from "./errors.js";
-import type { LoginOptions, Me } from "./types.js";
+import type { LoginOptions, Me, StepUpRequired } from "./types.js";
 
 export type AuthStatus = "loading" | "authenticated" | "unauthenticated" | "error";
 
@@ -21,6 +21,12 @@ export interface AuthContextValue {
   logout(): Promise<void>;
   /** Перечитать «кто я» (после смены режима, обновления доступа). */
   reload(): Promise<void>;
+  /** Сервис потребовал подтвердить вход для действия (401 `auth.step_up_required`); null — не требовал или уже подтвердили/отклонили. */
+  stepUp: StepUpRequired | null;
+  /** Отправить человека подтвердить вход (`/auth/login?reauth=true&level=…`); вернётся на `returnTo` (по умолчанию — эта страница). */
+  confirmStepUp(options?: Pick<LoginOptions, "returnTo" | "app">): void;
+  /** Человек отказался подтверждать: убрать запрос. */
+  dismissStepUp(): void;
   client: AuthClient;
 }
 
@@ -44,6 +50,7 @@ export function AuthProvider({ client, navigate = defaultNavigate, loginOptions,
   const [status, setStatus] = useState<AuthStatus>("loading");
   const [user, setUser] = useState<Me | null>(null);
   const [error, setError] = useState<AuthServiceError | null>(null);
+  const [stepUp, setStepUp] = useState<StepUpRequired | null>(null);
   const generation = useRef(0);
 
   async function load(): Promise<void> {
@@ -81,6 +88,9 @@ export function AuthProvider({ client, navigate = defaultNavigate, loginOptions,
     // load зависит только от client
   }, [client]);
 
+  // 401 auth.step_up_required из любого запроса клиента: запрос подтверждения доступен через useStepUp().
+  useEffect(() => client.subscribeStepUp((required) => setStepUp(required)), [client]);
+
   const value: AuthContextValue = {
     status,
     user,
@@ -95,6 +105,23 @@ export function AuthProvider({ client, navigate = defaultNavigate, loginOptions,
       setStatus("unauthenticated");
     },
     reload: load,
+    stepUp,
+    confirmStepUp: (options) => {
+      if (!stepUp) {
+        return;
+      }
+
+      navigate(
+        client.loginUrl({
+          ...loginOptions,
+          returnTo: options?.returnTo ?? (typeof window === "undefined" ? undefined : window.location.href),
+          ...(options?.app ? { app: options.app } : {}),
+          reauth: true,
+          level: stepUp.level,
+        }),
+      );
+    },
+    dismissStepUp: () => setStepUp(null),
     client,
   };
 
@@ -109,4 +136,19 @@ export function useAuth(): AuthContextValue {
   }
 
   return value;
+}
+
+/**
+ * Подтверждение действия (step-up): когда запрос вернул 401 `auth.step_up_required`, `required` — что нужно (`level`,
+ * `maxAgeSeconds`). Покажите человеку «Подтвердите вход» и вызовите `confirm()`: он уйдёт на повторный вход
+ * (`/auth/login?reauth=true&level=…`) и вернётся на эту страницу; после возврата повторите действие. `dismiss()` убирает запрос.
+ * Работает только внутри `AuthProvider`.
+ */
+export function useStepUp(): {
+  required: StepUpRequired | null;
+  confirm: AuthContextValue["confirmStepUp"];
+  dismiss: () => void;
+} {
+  const { stepUp, confirmStepUp, dismissStepUp } = useAuth();
+  return { required: stepUp, confirm: confirmStepUp, dismiss: dismissStepUp };
 }

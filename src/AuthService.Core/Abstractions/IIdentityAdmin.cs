@@ -298,7 +298,14 @@ public static class LoginEventTypes
 /// <param name="Source">Откуда право: code (константа в коде сервиса) или admin (создано в админке).</param>
 /// <param name="Builtin">Встроенная роль — защищена от удаления.</param>
 /// <param name="Version">Версия состава роли (меняется с составом) — в токене mode_version; null — не менялась.</param>
-public sealed record AppRole(Guid? Id, string Name, string? Description, string Kind, string? Source, bool Builtin, long? Version = null);
+/// <param name="StepUp">Право: подтверждение, объявленное кодом приложения (StepUpLevels); null — не объявлено.</param>
+/// <param name="StepUpAdmin">Право: подтверждение, выставленное админом проекта (усиление); null — не выставлено.</param>
+public sealed record AppRole(
+    Guid? Id, string Name, string? Description, string Kind, string? Source, bool Builtin, long? Version = null, string? StepUp = null, string? StepUpAdmin = null)
+{
+    /// <summary>Итоговый уровень права: максимум из объявленного кодом и выставленного админом.</summary>
+    public string EffectiveStepUp => AuthService.Contracts.Services.StepUpLevels.Max(StepUp, StepUpAdmin);
+}
 
 /// <summary>Атрибуты ролей клиента приложения в Keycloak.</summary>
 public static class AppRoleKinds
@@ -307,6 +314,12 @@ public static class AppRoleKinds
     public const string ATTRIBUTE_SOURCE = "source";
     public const string ATTRIBUTE_BUILTIN = "builtin";
     public const string ATTRIBUTE_VERSION = "version";
+
+    /// <summary>Право: подтверждение, объявленное кодом приложения (none, recent, second-factor).</summary>
+    public const string ATTRIBUTE_STEP_UP = "stepUp";
+
+    /// <summary>Право: подтверждение, выставленное админом проекта; итог — максимум из двух (читает плагин входа).</summary>
+    public const string ATTRIBUTE_STEP_UP_ADMIN = "stepUpAdmin";
 
     public const string ROLE = "role";
     public const string PERMISSION = "permission";

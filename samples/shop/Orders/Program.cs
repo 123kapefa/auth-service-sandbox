@@ -1,4 +1,5 @@
 using AuthService.Client.AppCatalog;
+using AuthService.Contracts.Services;
 using Orders;
 using PlatformAuth;
 using PlatformAuth.Redis;
@@ -32,7 +33,11 @@ builder.Services.AddAppCatalog(builder.Configuration, catalog => catalog
     .Permission(OrderPermissions.VIEW, "Свои заказы")
     .Permission(OrderPermissions.CREATE, "Оформить заказ")
     .Permission(OrderPermissions.MANAGE, "Все заказы и смена статуса")
-    .Role("customer", "Покупатель", OrderPermissions.VIEW, OrderPermissions.CREATE)
+    // Отмена заказа — с подтверждением (step-up): вход не старше StepUp:RecentMinutes (по умолчанию 5 минут). Это минимум
+    // приложения; админ проекта может поднять уровень до «второй фактор», но не снять. RequirePermissions сам ответит
+    // 401 auth.step_up_required, если вход не свежий.
+    .Permission(OrderPermissions.CANCEL, "Отменить свой заказ", StepUpLevels.RECENT)
+    .Role("customer", "Покупатель", OrderPermissions.VIEW, OrderPermissions.CREATE, OrderPermissions.CANCEL)
     .Role("manager", "Сотрудник магазина", OrderPermissions.VIEW, OrderPermissions.MANAGE));
 
 WebApplication app = builder.Build();
@@ -79,6 +84,19 @@ app.MapPost("/api/orders", async (NewOrder request, CurrentUser user, OrderStore
     order.Notification = await notifications.SendAsync(order.CustomerId, $"Заказ №{order.Number} принят: {order.Item}", cancellationToken);
     return Results.Created($"/api/orders/{order.Number}", order);
 }).RequirePermissions(OrderPermissions.CREATE);
+
+// Отмена своего заказа — по праву с подтверждением (orders.cancel, recent): без свежего входа пакет проверки токенов
+// сам отвечает 401 auth.step_up_required (уровень и срок — в теле), клиент отправляет человека подтвердить вход.
+app.MapPost("/api/orders/{number:int}/cancel", (int number, CurrentUser user, OrderStore orders) =>
+{
+    if (orders.Find(number) is not { } order || order.CustomerId != user.Id)
+    {
+        return Results.NotFound();
+    }
+
+    order.Status = "отменён";
+    return Results.Ok(order);
+}).RequirePermissions(OrderPermissions.CANCEL);
 
 // Сотрудник магазина (режим manager в «Заказах»): все заказы и смена статуса.
 app.MapGet("/api/orders/all", (OrderStore orders) => orders.All())

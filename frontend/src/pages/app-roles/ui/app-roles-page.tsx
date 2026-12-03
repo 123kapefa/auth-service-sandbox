@@ -4,6 +4,7 @@ import { useParams } from "react-router";
 import { appCatalogQueries, type AppRole } from "@/entities/app-catalog";
 import { CreatePermissionButton } from "@/features/permission-create";
 import { DeletePermissionButton } from "@/features/permission-delete";
+import { StepUpSelect } from "@/features/permission-step-up";
 import { DeleteRoleButton } from "@/features/role-delete";
 import { RoleDialog } from "@/features/role-editor";
 import { getErrorMessage } from "@/shared/api";
@@ -82,17 +83,28 @@ export function AppRolesPage() {
         </div>
         <ul className="grid gap-2 text-sm">
           {permissions.data.map((permission) => (
-            <li key={permission.name} className="flex items-start justify-between gap-2">
-              <span>
-                <span className="font-medium">{permission.name}</span>{" "}
-                <Badge>{permission.source === "admin" ? "своё" : "из кода"}</Badge>
-                {permission.description && (
-                  <span className="block text-muted-foreground">{permission.description}</span>
+            <li key={permission.name} className="border-b border-border pb-2 last:border-b-0">
+              <div className="flex items-start justify-between gap-2">
+                <span>
+                  <span className="font-medium">{permission.name}</span>{" "}
+                  <Badge>{permission.source === "admin" ? "своё" : "из кода"}</Badge>
+                  {permission.stepUp !== "none" && (
+                    <>
+                      {" "}
+                      <Badge variant="solid">
+                        {permission.stepUp === "second-factor" ? "второй фактор" : "свежий вход"}
+                      </Badge>
+                    </>
+                  )}
+                  {permission.description && (
+                    <span className="block text-muted-foreground">{permission.description}</span>
+                  )}
+                </span>
+                {permission.source === "admin" && (
+                  <DeletePermissionButton clientId={clientId} name={permission.name} />
                 )}
-              </span>
-              {permission.source === "admin" && (
-                <DeletePermissionButton clientId={clientId} name={permission.name} />
-              )}
+              </div>
+              <StepUpSelect clientId={clientId} permission={permission} />
             </li>
           ))}
         </ul>

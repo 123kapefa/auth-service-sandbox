@@ -201,9 +201,11 @@ public final class AdminSecondFactorAction implements RequiredActionProvider {
     // Второй фактор предъявлен: отметка в этом входе (перейдёт в сессию при её создании) и в уже открытой сессии.
     private static void markPassed(RequiredActionContext context, AuthenticationSessionModel auth) {
         auth.setUserSessionNote(AdminSecondFactorRules.SESSION_NOTE, AdminSecondFactorRules.SESSION_NOTE_VALUE);
+        SecondFactorAt.mark(auth); // и время для step-up (mfa_at): настроили или предъявили фактор — подтверждение сейчас
         UserSessionModel session = ssoSession(context);
         if (session != null) {
             session.setNote(AdminSecondFactorRules.SESSION_NOTE, AdminSecondFactorRules.SESSION_NOTE_VALUE);
+            SecondFactorAt.mark(session);
         }
     }
 
