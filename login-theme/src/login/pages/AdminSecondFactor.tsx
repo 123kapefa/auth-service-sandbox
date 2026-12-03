@@ -11,14 +11,43 @@ type Props = PageProps<Extract<KcContext, { pageId: "platform-admin-second-facto
  * «Для вашей роли нужен второй фактор» и выбор — приложение-аутентификатор или ключ доступа (если ключи включены в
  * проекте). «Не сейчас» нет: пока фактора нет, вход не завершается. Дальше работают стандартные страницы Keycloak
  * (настройка приложения; добавление ключа — PasskeyRegister с «Выбрать другой способ»).
+ * Если фактор у человека уже есть, а в этом входе не предъявлен, новый фактор заводить нельзя: режим key-only («войдите
+ * ключом») или sign-in-again («войдите заново») — без кнопок настройки, только «Выйти» (перезапуск входа).
  */
 export default function AdminSecondFactor(props: Props) {
   const { kcContext, i18n, doUseDefaultCss, Template, classes } = props;
   const { kcClsx } = getKcClsx({ doUseDefaultCss, classes });
-  const { url, adminFactorPasskeyAvailable, adminFactorHasPasskey } = kcContext;
+  const { url, adminFactorMode, adminFactorPasskeyAvailable, adminFactorHasPasskey } = kcContext;
   const { msg, msgStr } = i18n;
   const { submitting, markSubmitting } = useSubmitting();
   const passkey = adminFactorPasskeyAvailable === "true";
+
+  if (adminFactorMode === "key-only" || adminFactorMode === "sign-in-again") {
+    const keyOnly = adminFactorMode === "key-only";
+    return (
+      <Template
+        kcContext={kcContext}
+        i18n={i18n}
+        doUseDefaultCss={doUseDefaultCss}
+        classes={classes}
+        displayMessage={false}
+        headerNode={msg(
+          keyOnly ? "platformAdminFactorKeyOnlyTitle" : "platformAdminFactorAgainTitle",
+        )}
+      >
+        <p id="platform-admin-factor-blocked" className="mb-4 text-sm leading-relaxed">
+          {msg(keyOnly ? "platformAdminFactorKeyOnlyText" : "platformAdminFactorAgainText")}
+        </p>
+        <a
+          id="platform-admin-factor-exit"
+          href={url.loginRestartFlowUrl}
+          className={kcClsx("kcButtonClass", "kcButtonPrimaryClass", "kcButtonBlockClass")}
+        >
+          {msg(keyOnly ? "platformAdminFactorKeyOnlyExit" : "platformAdminFactorAgainAction")}
+        </a>
+      </Template>
+    );
+  }
 
   return (
     <Template
@@ -69,6 +98,15 @@ export default function AdminSecondFactor(props: Props) {
       </form>
       <p className="mt-4 text-center text-sm text-muted-foreground">
         {msg("platformAdminFactorNoSkip")}
+      </p>
+      <p className="mt-2 text-center text-sm">
+        <a
+          id="platform-admin-factor-exit"
+          href={url.loginRestartFlowUrl}
+          className="underline underline-offset-4 hover:text-muted-foreground"
+        >
+          {msg("platformAdminFactorExit")}
+        </a>
       </p>
     </Template>
   );

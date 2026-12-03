@@ -6,7 +6,9 @@
 #   уведомление в кабинете (PUT /me/notifications; выключить — после недавнего входа) — писем нет. Не больше 5 писем в сутки человеку
 #   (Notifications:NewDeviceMaxPerDay). SMS — только когда подтверждённой почты нет совсем, номер есть и дневной бюджет SMS проекта не исчерпан; бюджет исчерпан или
 #   нет ни почты, ни номера — только запись в «Устройствах». Уведомление идёт в фоне: вход не ждёт и от сбоя не зависит. Метрика auth_new_device_notices_total{result},
-#   в метриках и журнале сервиса нет почты, номеров и IP.
+#   в метриках и журнале сервиса нет почты, номеров и IP. Ссылка на «Устройства» строится от настроенного адреса сервиса (Notifications:PublicBaseUrl), а не от
+#   заголовка Host (подмену Host проверяют тесты сервиса: на стенде чужой Host ломает сам вход — адрес возврата строится от него же). «Первый вход» — по возрасту аккаунта, а не по пустому окну устройств: «дремлющий» аккаунт
+#   (создан давно, входов в окне нет) получает письмо при любом входе. Выключение уведомлений человеку подтверждается письмом (или SMS).
 # Запуск: стенд поднят (docker compose up -d --build --wait: сервис :8080, Keycloak :8180, Mailpit :8025, заглушка телефонии :8190), затем
 #   scripts/keycloak/check-new-device.sh
 # Люди — свои пользователи песочницы (PERSON_A — номер и подтверждённая почта, PERSON_B — только номер, PERSON_C — только логин, без почты и номера; пароль $PASSWORD):
@@ -26,6 +28,9 @@ PERSON_B="${PERSON_B:-79990009182}"
 PERSON_C=newdevice-check-c
 EMAIL_A=new-device-check-a@sandbox.test
 SUBJECT='Вход с нового устройства'
+SUBJECT_OFF='Уведомления о входах выключены'
+PERSON_D=newdevice-check-d    # «дремлющий» аккаунт: создан давно, входов в окне устройств нет
+EMAIL_D=new-device-check-d@sandbox.test
 FORWARDED_IP=203.0.113.57
 dc() { docker compose --project-directory "$ROOT" "$@"; }
 
@@ -72,7 +77,7 @@ set_budget() {
 }
 cleanup() {
   set_budget "$BUDGET_DEFAULT" > /dev/null 2>&1
-  remove_user "$PERSON_A"; remove_user "$PERSON_B"; remove_user "$PERSON_C"
+  remove_user "$PERSON_A"; remove_user "$PERSON_B"; remove_user "$PERSON_C"; remove_user "$PERSON_D"
   rm -rf "$WORK"
 }
 trap cleanup EXIT
@@ -90,7 +95,7 @@ login_as() {
 mails() {
   curl -s "$MAILPIT/api/v1/search?query=to:$1" | python3 -c '
 import json,sys
-print(sum(1 for m in json.load(sys.stdin)["messages"] if m["Subject"] == sys.argv[1]))' "$SUBJECT"
+print(sum(1 for m in json.load(sys.stdin)["messages"] if m["Subject"] == sys.argv[1]))' "${2:-$SUBJECT}"
 }
 # wait_mails <почта> <сколько> — ждём (до 15 с), пока писем не станет столько
 wait_mails() {
@@ -100,6 +105,23 @@ wait_mails() {
     sleep 1
   done
   return 1
+}
+# wait_mails_subject <почта> <тема> <сколько> — ждём (до 15 с) письма с темой
+wait_mails_subject() {
+  local i
+  for i in $(seq 1 15); do
+    [ "$(mails "$1" "$2")" -ge "$3" ] && return 0
+    sleep 1
+  done
+  return 1
+}
+# mail_text_of <почта> <тема> — текст (в одну строку) последнего письма с темой
+mail_text_of() {
+  curl -s "$MAILPIT/api/v1/search?query=to:$1" | python3 -c '
+import json,sys,urllib.request
+found = [m for m in json.load(sys.stdin)["messages"] if m["Subject"] == sys.argv[3]]
+if found:
+    print(" ".join(json.load(urllib.request.urlopen(sys.argv[2] + "/api/v1/message/" + found[0]["ID"]))["Text"].split()))' "$1" "$MAILPIT" "$2"
 }
 # mail_text <почта> — текст (в одну строку) последнего письма «Вход с нового устройства»
 mail_text() {
@@ -133,7 +155,7 @@ print(d["error"]["messages"][0]["code"] if d.get("error") else "ok")' "$WORK/r.j
 quiet() { sleep 4; }
 
 echo "0. Подготовка"
-remove_user "$PERSON_A"; remove_user "$PERSON_B"; remove_user "$PERSON_C"
+remove_user "$PERSON_A"; remove_user "$PERSON_B"; remove_user "$PERSON_C"; remove_user "$PERSON_D"
 set_budget "$BUDGET_DEFAULT" > /dev/null
 check "A (номер и подтверждённая почта) заведён" "$(create_user "$PERSON_A" "$EMAIL_A" "$PERSON_A")" 201
 check "B (только номер) заведён" "$(create_user "$PERSON_B" - "$PERSON_B")" 201
@@ -174,6 +196,9 @@ login_as "$WORK/a-cab" "$PERSON_A" "$MAC_CHROME" > /dev/null
 check "PUT без значения — 400 value.is.required" "$(put_notices "$WORK/a-cab" "$NOTICES_EMPTY")" "400 value.is.required"
 check "выключили — 200" "$(put_notices "$WORK/a-cab" "$NOTICES_OFF")" "200 ok"
 check "настройка сохранилась" "$(newdev "$WORK/a-cab")" False
+check "выключение подтверждено письмом человеку (на почту A)" "$(wait_mails_subject "$EMAIL_A" "$SUBJECT_OFF" 1 && echo да)" да
+check "в нём: уведомления выключены, смените пароль и включите обратно" \
+  "$(mail_text_of "$EMAIL_A" "$SUBJECT_OFF" | grep -c -F 'смените пароль и включите уведомления обратно')" 1
 login_as "$WORK/a-win" "$PERSON_A" "$WINDOWS_EDGE" > /dev/null
 quiet
 check "вход с нового устройства (Edge · Windows) — письма нет" "$(mails "$EMAIL_A")" 1
@@ -182,6 +207,20 @@ check "включили обратно — 200" "$(put_notices "$WORK/a-cab" "$N
 check "настройка включена" "$(newdev "$WORK/a-cab")" True
 login_as "$WORK/a-linux" "$PERSON_A" "$LINUX_FIREFOX" > /dev/null
 check "вход с ещё одного нового устройства (Firefox · Linux) — письмо снова приходит" "$(wait_mails "$EMAIL_A" 2 && echo да)" да
+
+echo "4а. «Дремлющий» аккаунт: создан давно, входов в окне устройств нет — первый же вход с письмом"
+OLD_MS=$(python3 -c 'import time; print(int((time.time() - 400 * 86400) * 1000))')
+python3 -c 'import json,sys
+print(json.dumps({"username": sys.argv[1], "email": sys.argv[2], "emailVerified": True, "enabled": True, "createdTimestamp": int(sys.argv[3]),
+  "attributes": {"active_mode": ["customer"]}, "credentials": [{"type": "password", "value": sys.argv[4], "temporary": False}]}))' \
+  "$PERSON_D" "$EMAIL_D" "$OLD_MS" "$PASSWORD" | admin_api -o /dev/null -d @- "$KC/admin/realms/$REALM/users"
+AGE_DAYS=$(admin_api "$KC/admin/realms/$REALM/users?username=$PERSON_D&exact=true" | python3 -c 'import json,sys,time; u=json.load(sys.stdin)[0]; print(int((time.time() - u["createdTimestamp"] / 1000) / 86400))')
+if [ "$AGE_DAYS" -ge 300 ]; then
+  check "D: первый вход на аккаунте возрастом больше года — письмо приходит" "$(login_as "$WORK/d-mac" "$PERSON_D" "$MAC_CHROME")" /account/
+  check "письмо дремлющему аккаунту пришло" "$(wait_mails "$EMAIL_D" 1 && echo да)" да
+else
+  echo "  (пропущено: Keycloak не принял createdTimestamp при создании пользователя; случай покрыт интеграционным тестом сервиса)"
+fi
 
 echo "5. Не больше 5 писем в сутки человеку"
 login_as "$WORK/a-android" "$PERSON_A" "$ANDROID_CHROME" > /dev/null
@@ -196,14 +235,15 @@ check "метрика throttled выросла" "$([ "$(metric throttled)" -ge 1
 
 echo "6. Нет подтверждённой почты: SMS — только в крайнем случае"
 set_budget "$BUDGET_TINY" > /dev/null
+SMS_BASE=$(notice_sms "$PERSON_B")   # заглушка телефонии помнит SMS прошлых прогонов
 check "B входит с Mac (первый вход)" "$(login_as "$WORK/b-mac" "$PERSON_B" "$MAC_CHROME")" /account/
 check "B входит с iPhone при исчерпанном бюджете SMS" "$(login_as "$WORK/b-iphone" "$PERSON_B" "$IPHONE_SAFARI")" /account/
 quiet
-check "бюджет SMS исчерпан — SMS-уведомления нет" "$(notice_sms "$PERSON_B")" 0
+check "бюджет SMS исчерпан — SMS-уведомления нет" "$(( $(notice_sms "$PERSON_B") - SMS_BASE ))" 0
 check "писем нет (почты нет)" "$(curl -s "$MAILPIT/api/v1/search?query=to:$PERSON_B" | python3 -c 'import json,sys; print(len(json.load(sys.stdin)["messages"]))')" 0
 set_budget "$BUDGET_DEFAULT" > /dev/null
 check "B входит с Firefox, бюджет есть" "$(login_as "$WORK/b-linux" "$PERSON_B" "$LINUX_FIREFOX")" /account/
-check "SMS-уведомление ушло (до ~15 с)" "$(for _ in $(seq 1 15); do [ "$(notice_sms "$PERSON_B")" -ge 1 ] && { echo да; break; }; sleep 1; done)" да
+check "SMS-уведомление ушло (до ~15 с)" "$(for _ in $(seq 1 15); do [ "$(( $(notice_sms "$PERSON_B") - SMS_BASE ))" -ge 1 ] && { echo да; break; }; sleep 1; done)" да
 SMS=$(sms_text "$PERSON_B")
 check "в SMS — устройство и ссылка на «Устройства»" "$(echo "$SMS" | grep -c -F -e 'Firefox · Linux' | tr -d ' ')$(echo "$SMS" | grep -c -F "$API/account/devices")" 11
 check "в SMS нет точного IP и номера" "$(echo "$SMS" | grep -c -E -e "$FORWARDED_IP" -e "$PERSON_B" -e '[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}')" 0

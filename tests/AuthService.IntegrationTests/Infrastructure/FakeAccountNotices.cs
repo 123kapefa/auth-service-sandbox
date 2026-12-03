@@ -26,6 +26,9 @@ public sealed class FakeAccountNotices : IAccountNotices
     /// <summary>Пауза перед ответом на уведомление о новом устройстве (проверка, что вход не ждёт письма).</summary>
     public TimeSpan NewDeviceDelay { get; set; }
 
+    /// <summary>Кому сообщили, что уведомления о новых устройствах выключены.</summary>
+    public Collection<Guid> NoticesOff { get; } = [];
+
     public Error? Failure { get; set; }
 
     public void Reset()
@@ -34,6 +37,7 @@ public sealed class FakeAccountNotices : IAccountNotices
         PhoneChanges.Clear();
         PhoneChangeOutcome = "email";
         NewDevices.Clear();
+        NoticesOff.Clear();
         NewDeviceOutcome = "email";
         NewDeviceDelay = TimeSpan.Zero;
         Failure = null;
@@ -75,5 +79,16 @@ public sealed class FakeAccountNotices : IAccountNotices
 
         NewDevices.Add((userId, notice));
         return Result.Success<string, Error>(NewDeviceOutcome);
+    }
+
+    public Task<Result<string, Error>> NewDeviceNoticesOffAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        if (Failure is not null)
+        {
+            return Task.FromResult(Result.Failure<string, Error>(Failure));
+        }
+
+        NoticesOff.Add(userId);
+        return Task.FromResult(Result.Success<string, Error>(NewDeviceOutcome));
     }
 }

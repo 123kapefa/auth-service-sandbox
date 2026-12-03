@@ -1,12 +1,11 @@
 using System.Text.RegularExpressions;
-using AuthService.Core.Features.Admin.UseCases.AppUserRoles;
+using AuthService.Core.Features.Admin.UseCases.SecondFactorSettings;
 using Xunit;
 
 namespace AuthService.UnitTests;
 
 /// <summary>
-/// Привилегированные права, при которых нужен второй фактор (17.1), заданы дважды: в сервисе (<see cref="UserRolesHandler.PrivilegedPermissions"/> — те же,
-/// на которые требуется недавний вход при выдаче ролей) и в плагине Keycloak (AdminSecondFactorRules.PRIVILEGED_PERMISSIONS). Списки обязаны совпадать.
+/// Привилегированные права, при которых нужен второй фактор (17.1), заданы дважды: в сервисе (<see cref="AdminSecondFactorRequirement.PrivilegedPermissions"/>) и в плагине Keycloak (AdminSecondFactorRules.PRIVILEGED_PERMISSIONS). Списки обязаны совпадать.
 /// </summary>
 public sealed partial class AdminSecondFactorPermissionsTests
 {
@@ -21,7 +20,7 @@ public sealed partial class AdminSecondFactorPermissionsTests
 
         Assert.True(list.Success, "В AdminSecondFactorRules.java не найден список PRIVILEGED_PERMISSIONS.");
         string[] plugin = [.. Quoted().Matches(list.Groups["items"].Value).Select(match => match.Groups["value"].Value)];
-        Assert.Equal(UserRolesHandler.PrivilegedPermissions.Order(StringComparer.Ordinal), plugin.Order(StringComparer.Ordinal));
+        Assert.Equal(AdminSecondFactorRequirement.PrivilegedPermissions.Order(StringComparer.Ordinal), plugin.Order(StringComparer.Ordinal));
     }
 
     private static string RepositoryRoot()

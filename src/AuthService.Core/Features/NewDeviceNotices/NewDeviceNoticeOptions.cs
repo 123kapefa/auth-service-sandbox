@@ -16,5 +16,21 @@ public sealed class NewDeviceNoticeOptions
     /// </summary>
     public int NewDeviceMaxPerDay { get; init; } = 5;
 
+    /// <summary>
+    /// Через сколько часов после создания аккаунта человек без входов в окне хранения устройств считается «дремлющим»: его вход — с нового устройства (письмо), потому что
+    /// окно очищается (Retention:LoginDeviceDays), и забытый аккаунт после очистки иначе молча принял бы вход злоумышленника как «первый». Аккаунт моложе — это регистрация или
+    /// первый вход, письма нет. От 0 до <see cref="MAX_FIRST_LOGIN_GRACE_HOURS"/>.
+    /// </summary>
+    public int FirstLoginGraceHours { get; init; } = 1;
+
+    /// <summary>Самое большое значение FirstLoginGraceHours — год.</summary>
+    public const int MAX_FIRST_LOGIN_GRACE_HOURS = 24 * 365;
+
+    /// <summary>
+    /// Публичный адрес сервиса (origin, https://id.example.com): от него строится ссылка на «Устройства» в письме. Пусто — берётся адрес текущего запроса, но только если он есть
+    /// в ReturnUrls:AllowedOrigins (подменённый заголовок Host не попадёт в письмо); иначе письмо уходит без ссылки. http допустим только для localhost.
+    /// </summary>
+    public string? PublicBaseUrl { get; init; }
+
     public bool Enabled => NewDeviceMaxPerDay > 0;
 }

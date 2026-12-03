@@ -68,6 +68,11 @@ export type KcContextExtensionPerPage = {
   };
   /** Второй фактор для ролей с правами управления (действие platform-admin-second-factor, 17.1): выбор способа. */
   "platform-admin-second-factor.ftl": {
+    /**
+     * Что показать: setup — выбор способа (фактора у человека нет); key-only — «войдите ключом» (ключ есть, вошли без него);
+     * sign-in-again — «войдите заново» (открытая сессия без отметки второго фактора). В последних двух настройки нет.
+     */
+    adminFactorMode: "setup" | "key-only" | "sign-in-again";
     /** "true" — ключи доступа включены в проекте (иначе — только приложение-аутентификатор). */
     adminFactorPasskeyAvailable: string;
     /** "true" — у человека уже есть ключ доступа, но в этом входе он не предъявлен. */

@@ -10,13 +10,14 @@ namespace AuthService.Core.Features.NewDeviceNotices;
 
 /// <summary>Вход, о котором решаем, слать ли уведомление: кто, какая сессия, с какого браузера, откуда (подсеть) и куда вести ссылку из письма.</summary>
 /// <param name="Place">Подсеть IP со скрытыми частями (<see cref="MaskedAddress"/>); null — адрес неизвестен.</param>
-/// <param name="Link">Ссылка на страницу «Устройства» кабинета.</param>
-public sealed record NewDeviceLogin(Guid UserId, string SessionId, string? UserAgent, string? Place, DateTimeOffset At, string Link);
+/// <param name="Link">Ссылка на страницу «Устройства» кабинета; null — надёжного адреса нет, письмо без ссылки.</param>
+public sealed record NewDeviceLogin(Guid UserId, string SessionId, string? UserAgent, string? Place, DateTimeOffset At, string? Link);
 
 /// <summary>
 /// Уведомление о входе с нового устройства (17.2). Устройство <b>новое</b>, если у человека есть более ранние входы в окне хранения устройств
 /// (Retention:LoginDeviceDays; 0 — без границы), а входа с таким же отпечатком (<see cref="NewDeviceFingerprint"/>: браузер и система) среди них не было.
-/// Самый первый вход (устройств ещё нет — регистрация) новым не считается. Каждый вход записывает устройство до уведомления
+/// Нет входов в окне — смотрим возраст аккаунта: создан только что (Notifications:FirstLoginGraceHours, 1 час) — регистрация или первый вход, не новое; старше —
+/// «дремлющий» аккаунт (окно очищено), любой вход с него новый: пустое окно само по себе первым входом не считается. Каждый вход записывает устройство до уведомления
 /// (<see cref="LoginDeviceRecorder"/>), поэтому следующий вход с него уже не новый — повторно на одно устройство не пишем.
 /// Дальше по порядку: выключил человек → пропуск (disabled_by_user); за сутки уже отправлено лимит → throttled; нет подтверждённой почты и номера → no_channel;
 /// иначе отправка плагином сервера входа (письмо; SMS — только когда почты нет, номер есть и бюджет SMS не исчерпан). Всё — «по возможности»: любой сбой
@@ -77,7 +78,7 @@ public sealed partial class NewDeviceNotifier(
         int windowDays = retention.Value.LoginDeviceDays;
         DateTimeOffset since = windowDays > 0 ? login.At - TimeSpan.FromDays(windowDays) : DateTimeOffset.MinValue;
         IReadOnlyList<string?> known = await devices.GetKnownUserAgentsAsync(login.UserId, since, login.SessionId, cancellationToken);
-        if (!IsNew(known, login.UserAgent))
+        if (known.Count > 0 && !IsNew(known, login.UserAgent))
         {
             return null;
         }
@@ -90,6 +91,11 @@ public sealed partial class NewDeviceNotifier(
         }
 
         IdentityUser user = found.Value;
+        if (known.Count == 0 && !IsDormant(user.CreatedAt, login.At, TimeSpan.FromHours(options.Value.FirstLoginGraceHours)))
+        {
+            return null; // аккаунт создан только что: регистрация или первый вход
+        }
+
         if (user.NewDeviceNoticesOff)
         {
             return Outcomes.DISABLED_BY_USER;
@@ -128,6 +134,9 @@ public sealed partial class NewDeviceNotifier(
                 return Outcomes.FAILED;
         }
     }
+
+    /// <summary>Аккаунт «дремлющий»: создан раньше, чем за льготный срок до входа (в окне хранения устройств входов нет).</summary>
+    public static bool IsDormant(DateTimeOffset createdAt, DateTimeOffset loginAt, TimeSpan grace) => loginAt - createdAt > grace;
 
     /// <summary>Новое ли устройство: прежние входы есть, а с таким отпечатком среди них нет.</summary>
     public static bool IsNew(IReadOnlyCollection<string?> knownUserAgents, string? userAgent)

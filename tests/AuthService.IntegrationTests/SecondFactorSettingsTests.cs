@@ -24,6 +24,8 @@ public sealed class SecondFactorSettingsTests : IClassFixture<AuthServiceWebFact
         factory.IdentityAdmin.Reset();
         factory.IdentityAdmin.Add(TestUser.Customer, []);
         factory.IdentityAdmin.Add(TestUser.AdminInAdminMode, [AuthModes.ADMIN]);
+        factory.IdentityAdmin.AddCredential(
+            TestUser.AdminInAdminMode, new UserCredential("totp-1", Credentials.OTP, "Приложение", DateTimeOffset.UnixEpoch)); // у вызывающего свой фактор
     }
 
     [Fact]
@@ -71,6 +73,75 @@ public sealed class SecondFactorSettingsTests : IClassFixture<AuthServiceWebFact
 
         Assert.False(_factory.SecondFactor.Current.Enabled);
         Assert.Single(_factory.AuditLog.Entries);
+    }
+
+    [Fact]
+    public async Task Set_OldLogin_ReauthenticationRequired_BothWays_NothingSaved()
+    {
+        DateTimeOffset longAgo = DateTimeOffset.UtcNow.AddMinutes(-10);
+
+        foreach (bool enabled in new[] { true, false })
+        {
+            _factory.SecondFactor.Current = new AdminSecondFactorSettings(!enabled);
+            using HttpClient client = _factory.CreateClientFor(TestUser.AdminInAdminMode, longAgo);
+
+            HttpResponseMessage response = await client.PutAsJsonAsync(new Uri(SETTINGS, UriKind.Relative), new { enabled });
+
+            Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+            Assert.Contains("auth.reauthentication_required", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        }
+
+        Assert.Equal(0, _factory.SecondFactor.Saves);
+        Assert.Empty(_factory.AuditLog.Entries);
+    }
+
+    [Fact]
+    public async Task Enable_CallerWithoutSecondFactor_CallerUnprotected_NothingSaved()
+    {
+        _factory.IdentityAdmin.Reset();
+        _factory.IdentityAdmin.Add(TestUser.AdminInAdminMode, [AuthModes.ADMIN]); // ни приложения, ни ключа
+
+        HttpResponseMessage response = await SendAsync(HttpMethod.Put, SETTINGS, new { enabled = true });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("second_factor.caller_unprotected", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        Assert.Equal(0, _factory.SecondFactor.Saves);
+        Assert.False(_factory.SecondFactor.Current.Enabled);
+    }
+
+    [Fact]
+    public async Task Enable_CallerWithOnlyRecoveryCodes_CallerUnprotected()
+    {
+        _factory.IdentityAdmin.Reset();
+        _factory.IdentityAdmin.Add(TestUser.AdminInAdminMode, [AuthModes.ADMIN]);
+        _factory.IdentityAdmin.AddCredential(
+            TestUser.AdminInAdminMode, new UserCredential("rc-1", Credentials.RECOVERY_CODES, null, DateTimeOffset.UnixEpoch));
+
+        HttpResponseMessage response = await SendAsync(HttpMethod.Put, SETTINGS, new { enabled = true });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("second_factor.caller_unprotected", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Enable_CallerWithPasskey_Saved()
+    {
+        _factory.IdentityAdmin.Reset();
+        _factory.IdentityAdmin.Add(TestUser.AdminInAdminMode, [AuthModes.ADMIN]);
+        _factory.IdentityAdmin.AddCredential(
+            TestUser.AdminInAdminMode, new UserCredential("key-1", Credentials.PASSKEY, "Ключ", DateTimeOffset.UnixEpoch));
+
+        Assert.True((await ResultAsync(await SendAsync(HttpMethod.Put, SETTINGS, new { enabled = true }))).GetProperty("enabled").GetBoolean());
+    }
+
+    [Fact]
+    public async Task Disable_CallerWithoutSecondFactor_Allowed()
+    {
+        _factory.IdentityAdmin.Reset();
+        _factory.IdentityAdmin.Add(TestUser.AdminInAdminMode, [AuthModes.ADMIN]);
+        _factory.SecondFactor.Current = new AdminSecondFactorSettings(true);
+
+        Assert.False((await ResultAsync(await SendAsync(HttpMethod.Put, SETTINGS, new { enabled = false }))).GetProperty("enabled").GetBoolean());
     }
 
     [Fact]

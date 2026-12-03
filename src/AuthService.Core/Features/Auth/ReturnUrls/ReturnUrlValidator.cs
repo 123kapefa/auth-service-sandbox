@@ -34,6 +34,13 @@ public sealed class ReturnUrlValidator(IOptions<ReturnUrlOptions> options)
             && _options.AllowedOrigins.Any(origin => IsSameOrigin(uri, origin));
     }
 
+    /// <summary>Origin (схема, хост, порт) есть в белом списке приложений проекта.</summary>
+    public bool IsAllowedOrigin(Uri origin)
+    {
+        ArgumentNullException.ThrowIfNull(origin);
+        return string.IsNullOrEmpty(origin.UserInfo) && _options.AllowedOrigins.Any(allowed => IsSameOrigin(origin, allowed));
+    }
+
     /// <summary>
     /// Адрес для заголовка Location. В заголовке допустим только ASCII (Kestrel иначе отвечает 500 уже после успешного входа),
     /// поэтому буквы не из ASCII ("/заказы/1") записываются процентами в UTF-8; остальное остаётся как есть. Хост из белого

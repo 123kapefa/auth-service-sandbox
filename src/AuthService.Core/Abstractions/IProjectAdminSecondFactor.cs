@@ -31,6 +31,10 @@ public static class AdminSecondFactorErrors
     public static Error NotInstalled() =>
         Error.Failure("second_factor_settings.not_installed", "Настройка второго фактора недоступна: в Keycloak нет плагина platform-admin-mfa.");
 
+    /// <summary>Включить требование хочет человек без собственного второго фактора: он сам не смог бы войти после включения.</summary>
+    public static Error CallerUnprotected() =>
+        Error.Validation("second_factor.caller_unprotected", "Сначала настройте второй фактор себе: приложение-аутентификатор или ключ доступа (раздел «Настройки входа»).");
+
     /// <summary>Плагин не принял настройку.</summary>
     public static Error Rejected(string message) =>
         Error.Validation("second_factor_settings.invalid", message);

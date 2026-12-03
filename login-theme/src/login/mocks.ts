@@ -16,9 +16,14 @@ export const { getKcContextMock } = createGetKcContextMock({
       consentVersion: "2026-12-01",
     } as { consentUrl: string; consentText?: string; consentVersion: string },
     "platform-admin-second-factor.ftl": {
+      adminFactorMode: "setup",
       adminFactorPasskeyAvailable: "true",
       adminFactorHasPasskey: "false",
-    } as { adminFactorPasskeyAvailable: string; adminFactorHasPasskey: string },
+    } as {
+      adminFactorMode: "setup" | "key-only" | "sign-in-again";
+      adminFactorPasskeyAvailable: string;
+      adminFactorHasPasskey: string;
+    },
     "webauthn-register.ftl": {} as {
       platformPasskeyOffer?: string;
       platformAdminSecondFactor?: string;

@@ -74,4 +74,20 @@ class PwnedPasswordPolicyProviderTest {
         assertEquals("on", provider(null).parseConfig(" "));
         assertEquals("on", provider(null).parseConfig("on"));
     }
+
+    @Test
+    void serviceFailure_ThenPause_NextPasswordsAcceptedWithoutCallingService_AllCountedAsError() {
+        int[] calls = {0};
+        PwnedPasswordPolicyProvider provider = provider(prefix -> {
+            calls[0]++;
+            throw new PwnedPasswords.Failure("timeout");
+        });
+
+        for (int i = 0; i < 5; i++) {
+            assertNull(provider.validate(null, null, "password" + i));
+        }
+
+        assertEquals(1, calls[0]);
+        assertEquals(5, count("error"));
+    }
 }

@@ -42,6 +42,9 @@ internal sealed partial class KeycloakAccountNotices(
             cancellationToken);
     }
 
+    public Task<Result<string, Error>> NewDeviceNoticesOffAsync(Guid userId, CancellationToken cancellationToken) =>
+        SendAsync(userId, new NoticeRepresentation("new-device-notices-off", null), cancellationToken);
+
     private async Task<Result<string, Error>> SendAsync(Guid userId, NoticeRepresentation notice, CancellationToken cancellationToken)
     {
         Result<Uri, Error> realm = await serviceAccount.GetRealmBaseAsync(cancellationToken);

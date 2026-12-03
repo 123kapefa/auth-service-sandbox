@@ -13,7 +13,7 @@ namespace AuthService.Core.Features.Admin.UseCases.SecondFactorSettings;
 
 /// <summary>
 /// Второй фактор для ролей с правами управления — право sign-in.manage (админ проекта): GET/PUT /auth/admin/second-factor-settings —
-/// включено ли требование.
+/// включено ли требование. PUT — после недавнего входа, а включить — только тому, у кого есть свой второй фактор.
 /// </summary>
 public sealed class SecondFactorSettingsEndpoints : IEndpoint
 {
@@ -34,9 +34,11 @@ public sealed class SecondFactorSettingsEndpoints : IEndpoint
     }
 
     private static async Task<EndpointResult<SecondFactorSettingsResponse>> SetAsync(
-        [FromBody] SetSecondFactorSettingsRequest request, [FromServices] SecondFactorSettingsHandler handler, CancellationToken cancellationToken)
+        [FromBody] SetSecondFactorSettingsRequest request, [FromServices] CurrentUser caller, [FromServices] SecondFactorSettingsHandler handler,
+        CancellationToken cancellationToken)
     {
-        Result<SecondFactorSettingsResponse, Error> result = await handler.SetAsync(request, cancellationToken);
+        Result<SecondFactorSettingsResponse, Error> result =
+            await handler.SetAsync(new SecondFactorActor(caller.Id, caller.AuthenticatedAt), request, cancellationToken);
         return result;
     }
 }

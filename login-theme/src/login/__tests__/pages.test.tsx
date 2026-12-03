@@ -670,6 +670,36 @@ describe("второй фактор для ролей с правами упра
     expect(document.getElementById("platform-admin-factor-has-passkey")).toBeInTheDocument();
   });
 
+  it("выбор: есть ссылка «Выйти» — перезапуск входа", async () => {
+    render(page());
+
+    // href — url.loginRestartFlowUrl из kcContext (в макете «#»)
+    const exit = await screen.findByRole("link", { name: "Выйти" });
+    expect(exit).toHaveAttribute("href");
+  });
+
+  it("есть только ключ, вошли без него: «войдите ключом», кнопок настройки нет, есть «Выйти / войти иначе»", async () => {
+    render(page({ adminFactorMode: "key-only", adminFactorHasPasskey: "true" }));
+
+    expect(await screen.findByText("Войдите ключом доступа")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Приложение-аутентификатор" }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Ключ доступа" })).not.toBeInTheDocument();
+    expect(document.querySelector("form[method='post']")).toBeNull();
+    expect(screen.getByRole("link", { name: "Выйти / войти иначе" })).toHaveAttribute("href");
+  });
+
+  it("открытая сессия без второго фактора: «войдите заново», без настройки", async () => {
+    render(page({ adminFactorMode: "sign-in-again" }));
+
+    expect(await screen.findByText("Войдите заново")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Приложение-аутентификатор" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Войти заново" })).toBeInTheDocument();
+  });
+
   it("добавление ключа в этом требовании — без «Не сейчас» и «Отмены», с «Выбрать другой способ»", async () => {
     render(
       <KcPage

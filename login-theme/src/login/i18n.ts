@@ -125,6 +125,15 @@ const { useI18n, ofTypeI18n: _ofTypeI18n } = i18nBuilder
       platformAdminFactorPasskeyText:
         "Добавьте ключ доступа: он станет вторым фактором для вашей роли. Пропустить этот шаг нельзя.",
       platformAdminFactorBack: "Выбрать другой способ",
+      platformAdminFactorExit: "Выйти",
+      platformAdminFactorKeyOnlyTitle: "Войдите ключом доступа",
+      platformAdminFactorKeyOnlyText:
+        "Для вашей роли вход возможен только с ключом доступа: он уже настроен, и новый способ добавить нельзя. Выйдите и войдите ключом.",
+      platformAdminFactorKeyOnlyExit: "Выйти / войти иначе",
+      platformAdminFactorAgainTitle: "Войдите заново",
+      platformAdminFactorAgainText:
+        "Для вашей роли нужен второй фактор, а эта сессия открыта без него. Мы её закрыли: войдите заново и подтвердите вход.",
+      platformAdminFactorAgainAction: "Войти заново",
       platformCodeLabelCall: "Последние 4 цифры номера",
       platformCodeCallAgain: "Позвонить ещё раз",
       platformCodeSendSms: "Прислать SMS",
@@ -284,7 +293,8 @@ const { useI18n, ofTypeI18n: _ofTypeI18n } = i18nBuilder
       platformCaptchaSend: "Send the code",
       platformCaptchaOther: "Sign in another way",
       doLogIn: "Sign in",
-      invalidPasswordPwnedMessage: "This password appears in known data breaches - choose another one.",
+      invalidPasswordPwnedMessage:
+        "This password appears in known data breaches - choose another one.",
       platformOtpTitle: "Code from the app",
       platformOtpText: "Open Yandex Key or another authenticator app and enter the 6 digits.",
       platformOtpConfirm: "Confirm",
@@ -348,6 +358,15 @@ const { useI18n, ofTypeI18n: _ofTypeI18n } = i18nBuilder
       platformAdminFactorPasskeyText:
         "Add a passkey: it becomes the second factor for your role. This step can't be skipped.",
       platformAdminFactorBack: "Choose another way",
+      platformAdminFactorExit: "Sign out",
+      platformAdminFactorKeyOnlyTitle: "Sign in with your passkey",
+      platformAdminFactorKeyOnlyText:
+        "Your role can only sign in with a passkey: it is already set up, and no new way can be added. Sign out and sign in with the passkey.",
+      platformAdminFactorKeyOnlyExit: "Sign out / sign in another way",
+      platformAdminFactorAgainTitle: "Sign in again",
+      platformAdminFactorAgainText:
+        "Your role needs a second factor, and this session was opened without it. We closed it: sign in again and confirm your sign-in.",
+      platformAdminFactorAgainAction: "Sign in again",
       platformCodeLabelCall: "Last 4 digits of the number",
       platformCodeCallAgain: "Call again",
       platformCodeSendSms: "Send an SMS",

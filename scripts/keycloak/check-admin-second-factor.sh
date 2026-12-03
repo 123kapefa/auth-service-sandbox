@@ -1,12 +1,16 @@
 #!/usr/bin/env bash
 # Проверка 17.1: второй фактор обязателен для ролей с правами управления. Админ проекта включает настройку
-# (PUT /auth/admin/second-factor-settings, право sign-in.manage, по умолчанию выключено); дальше при входе:
-#   - человек с ролью admin (права users.roles.manage, roles.manage) без второго фактора упирается в экран «Для вашей роли нужен второй фактор»
+# (PUT /auth/admin/second-factor-settings, право sign-in.manage, по умолчанию выключено; после недавнего входа, а включить может только тот, у кого самого настроен
+# второй фактор — иначе second_factor.caller_unprotected); дальше при входе:
+#   - человек с ролью admin (права users.roles.manage, roles.manage, users.credentials.manage, sign-in.manage, services.manage) без второго фактора упирается в экран «Для вашей роли нужен второй фактор»
 #     (действие platform-admin-second-factor): пропустить нельзя; выбрал приложение-аутентификатор — настроил его (стандартная страница Keycloak) и вошёл;
 #   - вход по коду на телефон фактором не считается — тот же экран;
 #   - с настроенным приложением код из него спрашивают всегда — и при выключенной настройке (штатный условный шаг потока: общий переключатель 2FA
 #     проекта «по желанию», настройка 17.1 его не трогает);
-#   - только ключ доступа, а вошли паролем — экран настройки (ключ в этом входе не предъявлен);
+#   - только ключ доступа, а вошли паролем — экран «войдите ключом» (adminFactorMode=key-only): новый фактор (приложение) завести нельзя, кнопок настройки нет, вход не
+#     завершается; иначе знающий пароль подключил бы своё приложение;
+#   - открытая сессия единого входа без отметки фактора (открыта, пока настройка была выключена) не проходит: экран «войдите заново», сессия закрывается, следующий вход —
+#     с паролем и кодом; после него сессия отмечена и снова входит без вопросов;
 #   - покупатель и служебная учётка (client_credentials) входят как раньше;
 #   - карточка пользователя показывает «обязателен по роли» (secondFactorRequired) только админу и только при включённой настройке; изменение настройки — в журнале;
 #   - выключили — админ без фактора входит как раньше.
@@ -26,6 +30,7 @@ NO_FACTOR=79990009181      # админ без второго фактора
 WITH_TOTP=79990009182      # админ с приложением-аутентификатором
 KEY_ONLY=79990009183       # админ только с ключом доступа
 BUYER=79990009184          # покупатель
+PROJECT_ADMIN=79990009186  # админ проекта с приложением-аутентификатором: включает и выключает настройку (после недавнего входа — с кодом из приложения)
 CODE_ADMIN=79990009185     # админ без фактора: входит по коду
 TOTP_SECRET=admin-second-factor-secret
 BFF_SECRET="${SANDBOX_BFF_CLIENT_SECRET:-development-bff-secret}"
@@ -36,11 +41,11 @@ DISABLE='{"enabled":false}'
 require_service
 command -v python3 > /dev/null || { echo "нужен python3"; exit 1; }
 
-MASTER=$(master_token)
-admin_api() { command curl -s -H "Authorization: Bearer $MASTER" -H 'Content-Type: application/json' "$@"; }
+# Токен мастер-админки живёт минуту, а скрипт ждёт окна кодов приложения: токен — на каждый запрос.
+admin_api() { command curl -s -H "Authorization: Bearer $(master_token)" -H 'Content-Type: application/json' "$@"; }
 user_id() { admin_api "$KC/admin/realms/$REALM/users?username=$1&exact=true" | python3 -c 'import json,sys; u=json.load(sys.stdin); print(u[0]["id"] if u else "")'; }
 remove_user() { local id; id=$(user_id "$1"); [ -z "$id" ] || admin_api -X DELETE "$KC/admin/realms/$REALM/users/$id" > /dev/null; }
-remove_all() { local n; for n in "$NO_FACTOR" "$WITH_TOTP" "$KEY_ONLY" "$BUYER" "$CODE_ADMIN"; do remove_user "$n"; done; }
+remove_all() { local n; for n in "$NO_FACTOR" "$WITH_TOTP" "$KEY_ONLY" "$BUYER" "$CODE_ADMIN" "$PROJECT_ADMIN"; do remove_user "$n"; done; }
 
 # create_user <номер> <admin|customer> <totp|passkey|-> — пользователь с паролем и телефоном; роль admin в приложении sandbox-api; второй фактор — по просьбе
 create_user() {
@@ -55,8 +60,8 @@ if sys.argv[3] == "passkey":
     cred = {"aaguid": "00000000-0000-0000-0000-000000000000", "credentialId": "YWRtaW4tZmFjdG9y", "counter": 0,
             "credentialPublicKey": "pQECAyYgASFYIA", "attestationStatementFormat": "none", "transports": []}
     creds.append({"type": "webauthn-passwordless", "userLabel": "Ключ проверки", "secretData": "{}", "credentialData": json.dumps(cred)})
-print(json.dumps({"username": phone, "enabled": True, "attributes": {"phone": ["+" + phone], "active_mode": ["customer"]}, "credentials": creds}))' \
-    "$1" "$2" "$3" "$TOTP_SECRET" "$PASSWORD")
+print(json.dumps({"username": phone, "enabled": True, "attributes": {"phone": ["+" + phone], "active_mode": ["admin" if phone == sys.argv[6] else "customer"]}, "credentials": creds}))' \
+    "$1" "$2" "$3" "$TOTP_SECRET" "$PASSWORD" "$PROJECT_ADMIN")
   code=$(admin_api -o /dev/null -w '%{http_code}' -d "$body" "$KC/admin/realms/$REALM/users")
   if [ "$2" = admin ]; then
     id=$(user_id "$1")
@@ -103,10 +108,13 @@ field() { python3 -c "import json,sys; r=json.load(open('$WORK/r.json'))['result
 card_required() { api GET "/auth/admin/users/$(user_id "$1")" > /dev/null; field 'r["secondFactorRequired"]'; }
 
 # enter <jar> <номер> — вход паролем до первой остановки; печатает, где остановились: ok (вошли, callback сервиса), страницу Keycloak или ошибку.
-# Страница остановки — в $PAGE.
+# Страница остановки — в $PAGE. Банка cookie обнуляется (новый вход); reenter — то же без обнуления (открытая сессия единого входа сохраняется).
 enter() {
+  : > "$1"
+  reenter "$@"
+}
+reenter() {
   local jar=$1 out
-  : > "$jar"
   out=$(login_until_done "$jar" /me/ "$2" "$PASSWORD") || { cp "$WORK/page.html" "$PAGE" 2> /dev/null; kc_page "$PAGE"; return; }
   if [[ "$out" == *"required-action?execution="* ]]; then
     curl -s -o "$PAGE" -b "$jar" -c "$jar" "$out"
@@ -131,9 +139,20 @@ finish() {
   header "$WORK/h" location
 }
 
+# admin_login — вход админа проекта (с приложением-аутентификатором: код спрашивают всегда) заново: auth_time свежий, как требует изменение настройки
+admin_login() {
+  local out
+  : > "$ADMIN"
+  out=$(enter "$ADMIN" "$PROJECT_ADMIN")
+  if [ "$out" = login-otp.ftl ]; then
+    post "$ADMIN" "otp=$(fresh_totp "$TOTP_SECRET")"
+    finish "$ADMIN" > /dev/null
+  fi
+}
+
 echo "1. Настройка: по умолчанию выключена, права, журнал"
-admin_login() { : > "$ADMIN"; login "$ADMIN" /admin/ 1234567890 > /dev/null; }
-admin_login
+# Сначала — админ песочницы без второго фактора (1234567890): читать настройку ему можно, а включить требование — нет.
+: > "$ADMIN"; login "$ADMIN" /admin/ 1234567890 > /dev/null
 check "GET: по умолчанию выключено" "$(api GET $SETTINGS; field 'r["enabled"]')" "200 ok
 False"
 check "PUT без enabled — 400 value.is.required" "$(api PUT $SETTINGS '{}')" "400 value.is.required"
@@ -142,13 +161,21 @@ check "создан админ с приложением-аутентифика�
 check "создан админ только с ключом доступа" "$(create_user "$KEY_ONLY" admin passkey)" 201
 check "создан покупатель" "$(create_user "$BUYER" customer -)" 201
 check "создан админ для входа по коду" "$(create_user "$CODE_ADMIN" admin -)" 201
+check "создан админ проекта с приложением-аутентификатором" "$(create_user "$PROJECT_ADMIN" admin totp)" 201
 JAR="$WORK/jar"
 check "выключено: админ без фактора входит, как раньше" "$(enter "$JAR" "$NO_FACTOR")" ok
-check "выключено: админу с приложением код из приложения спрашивают (штатный шаг потока, настройка 17.1 ни при чём)" "$(enter "$JAR" "$WITH_TOTP")" login-otp.ftl
+SSO_T="$WORK/sso-totp"
+check "выключено: админу с приложением код из приложения спрашивают (штатный шаг потока, настройка 17.1 ни при чём)" "$(enter "$SSO_T" "$WITH_TOTP")" login-otp.ftl
+post "$SSO_T" "otp=$(fresh_totp "$TOTP_SECRET")"
+check "верный код — вход; сессия единого входа открыта, пока настройка выключена (отметки фактора в ней нет)" "$(finish "$SSO_T")" /me/
 check "выключено: «обязателен по роли» в карточке нет" "$(card_required "$NO_FACTOR")" False
 
 echo "2. Включили"
-check "PUT enabled=true" "$(api PUT $SETTINGS "$ENABLE"; field 'r["enabled"]')" "200 ok
+check "админ без своего второго фактора включить не может — second_factor.caller_unprotected" "$(api PUT $SETTINGS "$ENABLE")" "400 second_factor.caller_unprotected"
+check "и настройка осталась выключенной" "$(api GET $SETTINGS; field 'r["enabled"]')" "200 ok
+False"
+admin_login
+check "админ с приложением-аутентификатором: PUT enabled=true" "$(api PUT $SETTINGS "$ENABLE"; field 'r["enabled"]')" "200 ok
 True"
 check "GET: включено" "$(api GET $SETTINGS; field 'r["enabled"]')" "200 ok
 True"
@@ -160,6 +187,7 @@ check "карточка: у покупателя — нет" "$(card_required "$
 echo "3. Админ без второго фактора: экран настройки, пропустить нельзя"
 check "пароль верный — вместо входа экран «нужен второй фактор»" "$(enter "$JAR" "$NO_FACTOR")" platform-admin-second-factor.ftl
 check "экран: ключи доступа включены в проекте — оба способа" "$(kc "$PAGE" 'c["adminFactorPasskeyAvailable"] + "/" + c["adminFactorHasPasskey"]')" true/false
+check "экран — выбор способа (adminFactorMode=setup), есть выход (перезапуск входа)" "$(kc "$PAGE" 'c["adminFactorMode"] + " " + ("restart" if "restart" in c["url"]["loginRestartFlowUrl"] else "нет")')" "setup restart"
 post "$JAR" skip=true
 check "«Не сейчас» (skip) не пропускает: тот же экран, входа нет" "$(kc_page "$PAGE") / $(cat "$WORK/location")" "platform-admin-second-factor.ftl / "
 post "$JAR" choice=passkey
@@ -179,10 +207,16 @@ check "верный код — вход" "$(finish "$JAR")" /me/
 
 echo "4. Админ с приложением, ключ доступа, вход по коду"
 check "с приложением: после пароля спрашивают код (настройка включена)" "$(enter "$JAR" "$WITH_TOTP")" login-otp.ftl
-post "$JAR" "otp=$(totp "$TOTP_SECRET")"
+post "$JAR" "otp=$(fresh_totp "$TOTP_SECRET")"
 check "верный код — вход, экрана настройки нет" "$(finish "$JAR")" /me/
-check "только ключ доступа, вошли паролем — экран настройки (ключ не предъявлен)" "$(enter "$JAR" "$KEY_ONLY")" platform-admin-second-factor.ftl
-check "экран знает, что ключ у человека уже есть" "$(kc "$PAGE" 'c["adminFactorHasPasskey"]')" true
+check "только ключ доступа, вошли паролем — экран «войдите ключом» (ключ не предъявлен)" "$(enter "$JAR" "$KEY_ONLY")" platform-admin-second-factor.ftl
+check "это экран key-only: настройки нового фактора нет, есть выход" "$(kc "$PAGE" 'c["adminFactorMode"] + " " + ("restart" if "restart" in c["url"]["loginRestartFlowUrl"] else "нет")')" "key-only restart"
+post "$JAR" choice=totp
+check "попытка завести приложение (choice=totp) — всё тот же экран, страницы настройки нет, вход не завершён" \
+  "$(kc_page "$PAGE") $(kc "$PAGE" 'c["adminFactorMode"]') $(cat "$WORK/location")" "platform-admin-second-factor.ftl key-only "
+post "$JAR" choice=passkey
+check "и добавить второй ключ тоже нельзя" "$(kc_page "$PAGE") $(kc "$PAGE" 'c["adminFactorMode"]')" "platform-admin-second-factor.ftl key-only"
+check "у человека по-прежнему только пароль и ключ (приложение не заведено)" "$(credential_types "$KEY_ONLY")" "password,webauthn-passwordless"
 : > "$JAR"
 CODE_SCREEN=$(code_start_fresh "$JAR" "$CODE_ADMIN")
 check "админ без фактора: экран кода открыт" "$([[ "$CODE_SCREEN" == ошибка* ]] && echo "$CODE_SCREEN" || echo ok)" ok
@@ -195,13 +229,22 @@ if [[ "$LOCATION" == *"required-action?execution=platform-admin-second-factor"* 
 fi
 check "вход по коду фактором не считается: после кода — экран настройки второго фактора" "$(kc_page "$PAGE")" platform-admin-second-factor.ftl
 
+echo "4а. Открытая сессия единого входа без отметки фактора"
+check "сессия открыта при выключенной настройке; настройку включили — возврат по ней (код из приложения не вводили): экран «войдите заново»" "$(reenter "$SSO_T" "$WITH_TOTP")" platform-admin-second-factor.ftl
+check "это экран sign-in-again без настройки фактора" "$(kc "$PAGE" 'c["adminFactorMode"]')" sign-in-again
+check "сессия закрыта: следующий вход снова с паролем, затем код из приложения" "$(reenter "$SSO_T" "$WITH_TOTP")" login-otp.ftl
+post "$SSO_T" "otp=$(fresh_totp "$TOTP_SECRET")"
+check "верный код — вход" "$(finish "$SSO_T")" /me/
+check "теперь сессия отмечена: возврат по открытой сессии проходит без вопросов" "$(reenter "$SSO_T" "$WITH_TOTP")" ok
+
 echo "5. Покупатель и служебная учётка — как раньше"
 check "покупатель входит без второго фактора" "$(enter "$JAR" "$BUYER")" ok
 check "служебная учётка (client_credentials) получает токен" \
   "$(curl -s -o /dev/null -w '%{http_code}' -d grant_type=client_credentials -d client_id=sandbox-bff -d "client_secret=$BFF_SECRET" "$KC/realms/$REALM/protocol/openid-connect/token")" 200
 
 echo "6. Выключили — всё как раньше"
-# Сессия админа проекта (1234567890, без второго фактора) — с шага 1: войти заново при включённой настройке он бы не смог.
+# Выключить — тоже после недавнего входа: входим заново (при включённой настройке — с кодом из приложения).
+admin_login
 check "PUT enabled=false" "$(api PUT $SETTINGS "$DISABLE"; field 'r["enabled"]')" "200 ok
 False"
 check "карточка: «обязателен по роли» снова нет" "$(card_required "$KEY_ONLY")" False

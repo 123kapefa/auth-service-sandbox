@@ -222,6 +222,8 @@ services:
       Cookies__Domain: ${AUTH_COOKIES_DOMAIN:-}
       ReturnUrls__AllowedOrigins__0: ${AUTH_RETURN_ORIGIN:?нужен AUTH_RETURN_ORIGIN — адрес приложения проекта}
       ReturnUrls__Default: ${AUTH_RETURN_DEFAULT:-/account/}
+      # Публичный адрес сервиса входа: от него ссылка «Устройства» в письме о входе с нового устройства. Пусто — адрес запроса, если он в AUTH_RETURN_ORIGIN; иначе письмо без ссылки.
+      Notifications__PublicBaseUrl: ${AUTH_PUBLIC_BASE_URL:-}
     depends_on:
       auth-redis:
         condition: service_healthy

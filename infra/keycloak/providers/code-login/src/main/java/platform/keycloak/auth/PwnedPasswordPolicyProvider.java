@@ -1,6 +1,5 @@
 package platform.keycloak.auth;
 
-import org.jboss.logging.Logger;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.RealmModel;
 import org.keycloak.models.UserModel;
@@ -10,14 +9,12 @@ import org.keycloak.policy.PolicyError;
 /**
  * Политика паролей realm platformPwned: пароль из известных утечек не принимается. Keycloak применяет её везде, где пароль
  * ставится или меняется (смена при входе и из кабинета, «Забыли пароль», регистрация, Admin API). Вход по уже существующему
- * паролю она не трогает — пароль там проверяется, а не ставится. Сервис проверки недоступен — пароль принимается (WARN без пароля и хеша).
+ * паролю она не трогает — пароль там проверяется, а не ставится. Сервис проверки недоступен — пароль принимается; минуту после сбоя сервис не вызывается, WARN с кратким кодом причины пишется раз за паузу (PwnedPasswords).
  */
 final class PwnedPasswordPolicyProvider implements PasswordPolicyProvider {
 
     /** Ключ сообщения темы входа: «Этот пароль найден в известных утечках — выберите другой». */
     static final String MESSAGE = "invalidPasswordPwnedMessage";
-
-    private static final Logger LOG = Logger.getLogger(PwnedPasswordPolicyProvider.class);
 
     private final KeycloakSession session;
     private final PwnedPasswords checker;
@@ -63,8 +60,8 @@ final class PwnedPasswordPolicyProvider implements PasswordPolicyProvider {
                 metrics.pwnedCheck(name, "checked_clean");
                 return null;
             default:
+                // WARN с причиной пишет сам checker — раз за интервал паузы, чтобы лог не заливало при долгом сбое сервиса.
                 metrics.pwnedCheck(name, "error");
-                LOG.warnf("Проверка пароля по базам утечек недоступна (проект %s): пароль принят без проверки", name);
                 return null;
         }
     }

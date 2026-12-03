@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using AuthService.Core.Features.Auth.ReturnUrls;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -14,6 +15,7 @@ namespace AuthService.Core.Features.NewDeviceNotices;
 public sealed partial class NewDeviceNoticeDispatcher(
     IServiceScopeFactory scopes,
     IOptions<NewDeviceNoticeOptions> options,
+    ReturnUrlValidator returnUrls,
     TimeProvider timeProvider,
     ILogger<NewDeviceNoticeDispatcher> logger)
 {
@@ -24,15 +26,25 @@ public sealed partial class NewDeviceNoticeDispatcher(
 
     private readonly ConcurrentDictionary<Task, byte> _running = new();
 
-    /// <summary>Ссылка на «Устройства»: схема и хост — из запроса (за прокси их исправляют forwarded headers), как у адреса возврата со страницы входа.</summary>
-    public static string DevicesLink(HttpRequest request)
+    /// <summary>
+    /// Ссылка на «Устройства». База — Notifications:PublicBaseUrl; не задана — адрес запроса, но только если он есть в ReturnUrls:AllowedOrigins: заголовок Host
+    /// присылает клиент, и подставленный им чужой домен не должен попасть в письмо человеку. Надёжной базы нет — null (письмо без ссылки).
+    /// </summary>
+    public string? DevicesLink(HttpRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        return $"{request.Scheme}://{request.Host}{DEVICES_PATH}";
+        string? configured = options.Value.PublicBaseUrl;
+        if (!string.IsNullOrWhiteSpace(configured))
+        {
+            return configured.Trim().TrimEnd('/') + DEVICES_PATH;
+        }
+
+        string origin = $"{request.Scheme}://{request.Host}";
+        return Uri.TryCreate(origin, UriKind.Absolute, out Uri? uri) && returnUrls.IsAllowedOrigin(uri) ? origin + DEVICES_PATH : null;
     }
 
     /// <summary>Поставить проверку входа в фон. В проекте выключено (Notifications:NewDeviceMaxPerDay = 0) — ничего не делает.</summary>
-    public void Schedule(Guid userId, string sessionId, string? userAgent, string? place, string link)
+    public void Schedule(Guid userId, string sessionId, string? userAgent, string? place, string? link)
     {
         if (!options.Value.Enabled)
         {

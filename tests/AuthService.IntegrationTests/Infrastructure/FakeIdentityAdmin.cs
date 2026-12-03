@@ -93,6 +93,13 @@ public sealed class FakeIdentityAdmin : IIdentityAdmin
             []);
     }
 
+    /// <summary>Когда аккаунт создан (по умолчанию — только что): «дремлющий» аккаунт — создан давно.</summary>
+    public void SetCreatedAt(TestUser user, DateTimeOffset createdAt)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+        _accounts[user.Id] = _accounts[user.Id] with { User = _accounts[user.Id].User with { CreatedAt = createdAt } };
+    }
+
     /// <summary>Учётка сервиса проекта (клиент с ключом доступа) — как service-account-… в Keycloak.</summary>
     public void AddServiceAccount(Guid id, string clientId) =>
         _accounts[id] = new Account(

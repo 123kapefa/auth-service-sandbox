@@ -208,6 +208,8 @@ public sealed class AuthServiceWebFactory : WebApplicationFactory<Program>
         // Фоновая очистка по срокам хранения в обычных тестах выключена (иначе она бы чистила данные посреди теста); её проверяет RetentionTests, вызывая круг напрямую.
         builder.UseSetting("Retention:RunEveryMinutes", "0");
         builder.UseSetting("Retention:RunEverySeconds", "0");
+        // Ссылка «Устройства» в письме о новом устройстве строится от настроенного адреса сервиса, а не от заголовка Host запроса.
+        builder.UseSetting("Notifications:PublicBaseUrl", "https://id.example.test");
         builder.ConfigureLogging(logging => logging.AddProvider(Logs));
         builder.ConfigureTestServices(services =>
         {

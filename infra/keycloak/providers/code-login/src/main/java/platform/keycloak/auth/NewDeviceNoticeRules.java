@@ -16,10 +16,15 @@ import java.util.regex.Pattern;
  * Уведомление о входе с нового устройства (17.2) без Keycloak: проверка тела запроса, выбор канала и тексты. Сервис входа присылает событие new-device с
  * полями device (браузер и система), at (время входа, ISO-8601 UTC), place (подсеть IP со скрытыми частями) и link (страница «Устройства» кабинета);
  * решение «новое ли устройство», выключение человеком и ограничение частоты — на стороне сервиса, плагин только доставляет.
+ * Ссылка необязательна: сервис присылает её, только когда адрес кабинета известен надёжно (настройка проекта); нет ссылки — письмо с подсказкой «откройте раздел
+ * «Устройства» в личном кабинете». Присланную ссылку плагин проверяет сам: https (http — только если realm не требует SSL), без логина и пробелов.
  */
 final class NewDeviceNoticeRules {
 
     static final String EVENT = "new-device";
+    /** Человек выключил уведомления о новых устройствах: ему сообщают письмом (SMS — как у new-device). */
+    static final String EVENT_OFF = "new-device-notices-off";
+    static final String TEMPLATE_OFF = "platform-new-device-notices-off.ftl";
     static final String TEMPLATE = "platform-new-device.ftl";
     static final int MAX_DEVICE = 100;
     static final int MAX_LINK = 512;
@@ -51,9 +56,13 @@ final class NewDeviceNoticeRules {
         return phone != null && !phone.isBlank() ? Channel.SMS : Channel.NONE;
     }
 
-    /** Тело годится: время разбирается, ссылка — http(s), подсеть — со скрытыми частями, длины ограничены. */
-    static boolean valid(AccountNoticeResource.Notice notice) {
-        if (parseTime(notice.at) == null || !validLink(notice.link)) {
+    /**
+     * Тело годится: время разбирается, ссылка (если есть) — https (http — при allowHttp), подсеть — со скрытыми частями, длины ограничены.
+     *
+     * @param allowHttp http допустим: realm не требует SSL (стенд, разработка)
+     */
+    static boolean valid(AccountNoticeResource.Notice notice, boolean allowHttp) {
+        if (parseTime(notice.at) == null || (hasLink(notice.link) && !validLink(notice.link, allowHttp))) {
             return false;
         }
         if (notice.device != null && notice.device.length() > MAX_DEVICE) {
@@ -73,13 +82,19 @@ final class NewDeviceNoticeRules {
         }
     }
 
-    static boolean validLink(String link) {
-        if (link == null || link.isBlank() || link.length() > MAX_LINK) {
+    static boolean hasLink(String link) {
+        return link != null && !link.isBlank();
+    }
+
+    /** Ссылка из тела запроса: https (http — только allowHttp), есть хост, нет логина и пробелов. */
+    static boolean validLink(String link, boolean allowHttp) {
+        if (link == null || link.isBlank() || link.length() > MAX_LINK || link.chars().anyMatch(Character::isWhitespace)) {
             return false;
         }
         try {
             URI uri = URI.create(link);
-            return ("http".equals(uri.getScheme()) || "https".equals(uri.getScheme())) && uri.getHost() != null && uri.getUserInfo() == null;
+            boolean scheme = "https".equals(uri.getScheme()) || (allowHttp && "http".equals(uri.getScheme()));
+            return scheme && uri.getHost() != null && uri.getUserInfo() == null;
         } catch (IllegalArgumentException e) {
             return false;
         }
@@ -109,7 +124,15 @@ final class NewDeviceNoticeRules {
         String device = notice.device == null || notice.device.isBlank()
             ? messages.getProperty("platformNewDeviceUnknownDevice", "?")
             : notice.device.trim();
-        return format(messages, locale, "platformNewDeviceSms", project, device, when(parseTime(notice.at), zone, locale), notice.link);
+        String when = when(parseTime(notice.at), zone, locale);
+        return hasLink(notice.link)
+            ? format(messages, locale, "platformNewDeviceSms", project, device, when, notice.link)
+            : format(messages, locale, "platformNewDeviceSmsNoLink", project, device, when);
+    }
+
+    /** Короткий текст SMS о выключенных уведомлениях. */
+    static String smsOff(Properties messages, Locale locale, String project) {
+        return format(messages, locale, "platformNewDeviceNoticesOffSms", project);
     }
 
     static String format(Properties messages, Locale locale, String key, Object... args) {

@@ -21,10 +21,26 @@ public sealed class NewDeviceNoticeRulesTests
     [Fact]
     public void Fingerprint_UnknownClient_IsUserAgentLowercased_EmptyIsEmpty()
     {
-        Assert.Equal("curl/8.5.0", NewDeviceFingerprint.Of(" curl/8.5.0 "));
-        Assert.Equal("curl/8.5.0", NewDeviceFingerprint.Of("CURL/8.5.0"));
+        Assert.Equal("curl/#", NewDeviceFingerprint.Of(" curl/8.5.0 "));
+        Assert.Equal("curl/#", NewDeviceFingerprint.Of("CURL/8.5.0"));
         Assert.Equal(string.Empty, NewDeviceFingerprint.Of(null));
         Assert.Equal(string.Empty, NewDeviceFingerprint.Of("  "));
+    }
+
+    [Theory]
+    [InlineData("curl/8.5.0", "curl/8.6.1")]
+    [InlineData("python-requests/2.31.0", "Python-Requests/2.32.3")]
+    [InlineData("Googlebot/2.1 (+http://www.google.com/bot.html)", "googlebot/2.2 (+http://www.google.com/bot.html)")]
+    public void Fingerprint_FallbackWithoutBrowser_VersionDigitsDoNotMakeNewDevice(string first, string second)
+    {
+        Assert.Equal(NewDeviceFingerprint.Of(first), NewDeviceFingerprint.Of(second));
+        Assert.DoesNotContain(NewDeviceFingerprint.Of(first), char.IsDigit);
+    }
+
+    [Fact]
+    public void Fingerprint_FallbackDifferentClients_StayDifferent()
+    {
+        Assert.NotEqual(NewDeviceFingerprint.Of("curl/8.5.0"), NewDeviceFingerprint.Of("wget/1.21"));
     }
 
     [Theory]
@@ -67,5 +83,35 @@ public sealed class NewDeviceNoticeRulesTests
         Assert.Equal(5, new NewDeviceNoticeOptions().NewDeviceMaxPerDay);
         Assert.True(new NewDeviceNoticeOptions().Enabled);
         Assert.False(new NewDeviceNoticeOptions { NewDeviceMaxPerDay = 0 }.Enabled);
+    }
+
+    [Fact]
+    public void Options_FirstLoginGraceHours_DefaultOne_RangeChecked()
+    {
+        Assert.Equal(1, new NewDeviceNoticeOptions().FirstLoginGraceHours);
+        Assert.True(new NewDeviceNoticeOptionsValidator().Validate(null, new NewDeviceNoticeOptions { FirstLoginGraceHours = 0 }).Succeeded);
+        Assert.True(new NewDeviceNoticeOptionsValidator().Validate(null, new NewDeviceNoticeOptions { FirstLoginGraceHours = NewDeviceNoticeOptions.MAX_FIRST_LOGIN_GRACE_HOURS }).Succeeded);
+        Assert.False(new NewDeviceNoticeOptionsValidator().Validate(null, new NewDeviceNoticeOptions { FirstLoginGraceHours = -1 }).Succeeded);
+        Assert.False(new NewDeviceNoticeOptionsValidator().Validate(null, new NewDeviceNoticeOptions { FirstLoginGraceHours = NewDeviceNoticeOptions.MAX_FIRST_LOGIN_GRACE_HOURS + 1 }).Succeeded);
+    }
+
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData("", true)]
+    [InlineData("https://id.example.com", true)]
+    [InlineData("https://id.example.com/", true)]
+    [InlineData("http://localhost:8080", true)]
+    [InlineData("http://id.example.com", false)]
+    [InlineData("https://user:pass@id.example.com", false)]
+    [InlineData("https://id.example.com/path", false)]
+    [InlineData("https://id.example.com/?x=1", false)]
+    [InlineData("https://id.exa mple.com", false)]
+    [InlineData("id.example.com", false)]
+    [InlineData("javascript:alert(1)", false)]
+    public void Options_PublicBaseUrl_HttpsOriginOnly(string? url, bool valid)
+    {
+        ValidateOptionsResult result = new NewDeviceNoticeOptionsValidator().Validate(null, new NewDeviceNoticeOptions { PublicBaseUrl = url });
+
+        Assert.Equal(valid, result.Succeeded);
     }
 }

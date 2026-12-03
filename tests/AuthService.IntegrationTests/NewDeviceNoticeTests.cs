@@ -28,7 +28,7 @@ public sealed class NewDeviceNoticeTests
 {
     private const string LOGIN_COOKIE = "auth_login";
     private const string EMAIL = "secret.person@example.test";
-    private const string DEVICES_LINK = "http://localhost/account/devices";
+    private const string DEVICES_LINK = "https://id.example.test/account/devices";
     private const string MAC_CHROME = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36";
     private const string MAC_CHROME_UPDATED = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36";
     private const string LINUX_FIREFOX = "Mozilla/5.0 (X11; Linux x86_64; rv:143.0) Gecko/20100101 Firefox/143.0";
@@ -212,7 +212,7 @@ public sealed class NewDeviceNoticeTests
         string[] results = new string[4];
         for (int i = 1; i <= 4; i++)
         {
-            string agent = $"CustomClient/{i}"; // у каждого свой отпечаток: браузер не узнан — отпечаток сам User-Agent
+            string agent = $"CustomClient{(char)('A' + i)}/1.0"; // у каждого свой отпечаток: браузер не узнан — отпечаток сам User-Agent без цифр версий
             _factory.LoginDevices.Add(TestUser.Customer, $"s-{i}", agent, now);
             results[i - 1] = await notifier.NotifyAsync(LoginOf($"s-{i}", agent, now), CancellationToken.None) ?? "(none)";
         }
@@ -226,8 +226,8 @@ public sealed class NewDeviceNoticeTests
             device.MarkNoticeSent(now.AddHours(-25));
         }
 
-        _factory.LoginDevices.Add(TestUser.Customer, "s-9", "CustomClient/9", now);
-        Assert.Equal("sent", await notifier.NotifyAsync(LoginOf("s-9", "CustomClient/9", now), CancellationToken.None));
+        _factory.LoginDevices.Add(TestUser.Customer, "s-9", "CustomClientZ/1.0", now);
+        Assert.Equal("sent", await notifier.NotifyAsync(LoginOf("s-9", "CustomClientZ/1.0", now), CancellationToken.None));
     }
 
     [Theory]
@@ -287,7 +287,7 @@ public sealed class NewDeviceNoticeTests
     [Fact]
     public async Task Notifier_OldDevicesOutsideWindow_DoNotCount_FirstLoginAgain()
     {
-        // Вход был 200 дней назад — окно хранения 180 дней: считается первым входом.
+        // Вход был 200 дней назад — окно хранения 180 дней, окно пустое; аккаунт только что создан — это первый вход (регистрация).
         _factory.LoginDevices.Add(TestUser.Customer, "s-0", MAC_CHROME, DateTimeOffset.UtcNow.AddDays(-200));
 
         string? result = await CreateNotifier().NotifyAsync(LoginOf("s-1", LINUX_FIREFOX, DateTimeOffset.UtcNow), CancellationToken.None);
@@ -318,6 +318,113 @@ public sealed class NewDeviceNoticeTests
         Assert.False(NewDeviceNotifier.IsNew([null], null)); // оба без User-Agent
         Assert.True(NewDeviceNotifier.IsNew([MAC_CHROME], null)); // без User-Agent — отпечаток пустой, раньше такого не было
         Assert.False(NewDeviceNotifier.IsNew(["CustomClient/1"], "customclient/1")); // не браузер: сам User-Agent, без учёта регистра
+        Assert.False(NewDeviceNotifier.IsNew(["curl/8.5.0"], "curl/8.6.1")); // не браузер: версии цифрами не считаются
+        Assert.True(NewDeviceNotifier.IsNew(["curl/8.5.0"], "wget/1.21"));
+    }
+
+    // ───────────────────────────── «дремлющий» аккаунт ─────────────────────────────
+
+    [Fact]
+    public async Task Notifier_EmptyWindow_AccountCreatedLongAgo_IsDormant_NoticeSent()
+    {
+        // Окно устройств очищено (Retention), а аккаунт создан давно: любой вход — с нового устройства, а не «первый».
+        _keycloak.SetCreatedAt(TestUser.Customer, DateTimeOffset.UtcNow.AddDays(-400));
+        using var metrics = new MetricsRecorder(AuthMetrics.METER_NAME);
+
+        string? result = await CreateNotifier().NotifyAsync(LoginOf("s-1", LINUX_FIREFOX, DateTimeOffset.UtcNow), CancellationToken.None);
+
+        Assert.Equal("sent", result);
+        Assert.Single(_factory.Notices.NewDevices);
+        Assert.True(metrics.Sum("new_device_notices", ("result", "sent")) >= 1);
+    }
+
+    [Fact]
+    public async Task Notifier_EmptyWindow_AccountJustCreated_FirstLogin_NoNotice()
+    {
+        _keycloak.SetCreatedAt(TestUser.Customer, DateTimeOffset.UtcNow.AddMinutes(-10)); // моложе часа
+
+        string? result = await CreateNotifier().NotifyAsync(LoginOf("s-1", LINUX_FIREFOX, DateTimeOffset.UtcNow), CancellationToken.None);
+
+        Assert.Null(result);
+        Assert.Empty(_factory.Notices.NewDevices);
+    }
+
+    [Fact]
+    public async Task Notifier_EmptyWindow_GraceHoursFromSettings()
+    {
+        _keycloak.SetCreatedAt(TestUser.Customer, DateTimeOffset.UtcNow.AddHours(-3));
+
+        Assert.Equal("sent", await CreateNotifier(graceHours: 1).NotifyAsync(LoginOf("s-1", LINUX_FIREFOX, DateTimeOffset.UtcNow), CancellationToken.None));
+        Assert.Null(await CreateNotifier(graceHours: 24).NotifyAsync(LoginOf("s-2", LINUX_FIREFOX, DateTimeOffset.UtcNow), CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Notifier_EmptyWindow_UserNotRead_Failed()
+    {
+        _keycloak.Reset();
+
+        Assert.Equal("failed", await CreateNotifier().NotifyAsync(LoginOf("s-1", LINUX_FIREFOX, DateTimeOffset.UtcNow), CancellationToken.None));
+    }
+
+    // ───────────────────────────── ссылка из конфигурации, а не из Host ─────────────────────────────
+
+    [Fact]
+    public async Task Link_SpoofedHost_NeverInNotice_ConfiguredBaseUsed()
+    {
+        await LoginAsync(MAC_CHROME);
+
+        await LoginAsync(LINUX_FIREFOX, host: "evil.example");
+
+        NewDeviceNotice notice = Assert.Single(_factory.Notices.NewDevices).Notice;
+        Assert.Equal(DEVICES_LINK, notice.Link);
+        Assert.DoesNotContain("evil.example", notice.Link, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Link_NoConfiguredBase_HostFromAllowedOrigins_Used_OtherHostMeansNoLink()
+    {
+        using WebApplicationFactory<Program> unconfigured = _factory.WithWebHostBuilder(builder =>
+        {
+            builder.UseSetting("Notifications:PublicBaseUrl", string.Empty);
+            builder.UseSetting("ReturnUrls:AllowedOrigins:0", "http://allowed.example.test");
+        });
+        var dispatcher = unconfigured.Services.GetRequiredService<NewDeviceNoticeDispatcher>();
+
+        Assert.Equal("http://allowed.example.test/account/devices", dispatcher.DevicesLink(RequestFor("http", "allowed.example.test")));
+        Assert.Null(dispatcher.DevicesLink(RequestFor("http", "evil.example")));
+        Assert.Null(dispatcher.DevicesLink(RequestFor("https", "allowed.example.test"))); // схема другая — другой origin
+    }
+
+    [Fact]
+    public async Task Link_Missing_NoticeStillSent_WithoutLink()
+    {
+        using WebApplicationFactory<Program> unconfigured = _factory.WithWebHostBuilder(builder =>
+        {
+            builder.UseSetting("Notifications:PublicBaseUrl", string.Empty);
+            builder.UseSetting("ReturnUrls:AllowedOrigins:0", "http://allowed.example.test");
+        });
+        _factory.LoginDevices.Add(TestUser.Customer, "s-old", MAC_CHROME);
+        _factory.IdentityProvider.TokenResult = FakeIdentityProvider.Tokens(_factory.CreateToken(TestUser.Customer, sessionId: "s-ff"), "refresh");
+        using HttpClient browser = unconfigured.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = false });
+
+        HttpResponseMessage login = await browser.GetAsync(new Uri("/auth/login?return_to=/account/", UriKind.Relative));
+        string cookie = login.Headers.GetValues("Set-Cookie").First(value => value.StartsWith(LOGIN_COOKIE, StringComparison.Ordinal)).Split(';')[0][(LOGIN_COOKIE.Length + 1)..];
+        using var callback = new HttpRequestMessage(HttpMethod.Get, new Uri($"/auth/callback?code=c&state={_factory.IdentityProvider.LastAuthorization!.State}", UriKind.Relative));
+        callback.Headers.Add("Cookie", $"{LOGIN_COOKIE}={cookie}");
+        callback.Headers.UserAgent.ParseAdd(LINUX_FIREFOX);
+        callback.Headers.Host = "evil.example";
+        await browser.SendAsync(callback);
+        await unconfigured.Services.GetRequiredService<NewDeviceNoticeDispatcher>().WhenIdleAsync();
+
+        Assert.Null(Assert.Single(_factory.Notices.NewDevices).Notice.Link);
+    }
+
+    private static Microsoft.AspNetCore.Http.HttpRequest RequestFor(string scheme, string host)
+    {
+        var context = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        context.Request.Scheme = scheme;
+        context.Request.Host = new Microsoft.AspNetCore.Http.HostString(host);
+        return context.Request;
     }
 
     // ───────────────────────────── настройка человека ─────────────────────────────
@@ -342,6 +449,40 @@ public sealed class NewDeviceNoticeTests
         JsonElement on = await ResultAsync(await PutAsync(new { newDevice = true }));
         Assert.True(on.GetProperty("newDevice").GetBoolean());
         Assert.Equal((TestUser.Customer.Id, UserAttributes.NEW_DEVICE_NOTICES, (string?)null), _keycloak.AttributeChanges[^1]);
+    }
+
+    [Fact]
+    public async Task Settings_TurnOff_PersonIsTold_TurnOnAndSameValueAreNot()
+    {
+        await ResultAsync(await PutAsync(new { newDevice = true })); // уже включено — настройка не меняется
+        Assert.Empty(_factory.Notices.NoticesOff);
+
+        await ResultAsync(await PutAsync(new { newDevice = false }));
+        Assert.Equal(TestUser.Customer.Id, Assert.Single(_factory.Notices.NoticesOff));
+
+        await ResultAsync(await PutAsync(new { newDevice = false })); // повтор — снова не меняется
+        await ResultAsync(await PutAsync(new { newDevice = true }));
+        Assert.Single(_factory.Notices.NoticesOff);
+    }
+
+    [Fact]
+    public async Task Settings_TurnOff_NoticeFailure_SettingStillSaved()
+    {
+        _factory.Notices.Failure = IdentityProviderErrors.Unavailable();
+
+        JsonElement off = await ResultAsync(await PutAsync(new { newDevice = false }));
+
+        Assert.False(off.GetProperty("newDevice").GetBoolean());
+        Assert.Equal((TestUser.Customer.Id, UserAttributes.NEW_DEVICE_NOTICES, (string?)"off"), Assert.Single(_keycloak.AttributeChanges));
+        Assert.Empty(_factory.Notices.NoticesOff);
+    }
+
+    [Fact]
+    public async Task Settings_TurnOff_OldLogin_NoNotice()
+    {
+        await AssertErrorAsync(await PutAsync(new { newDevice = false }, loggedInAgo: TimeSpan.FromMinutes(10)), HttpStatusCode.Forbidden, "auth.reauthentication_required");
+
+        Assert.Empty(_factory.Notices.NoticesOff);
     }
 
     [Fact]
@@ -412,12 +553,12 @@ public sealed class NewDeviceNoticeTests
 
     // ───────────────────────────── помощники ─────────────────────────────
 
-    private NewDeviceNotifier CreateNotifier(int maxPerDay = 5) =>
+    private NewDeviceNotifier CreateNotifier(int maxPerDay = 5, int graceHours = 1) =>
         new(
             _factory.LoginDevices,
             _keycloak,
             _factory.Notices,
-            Options.Create(new NewDeviceNoticeOptions { NewDeviceMaxPerDay = maxPerDay }),
+            Options.Create(new NewDeviceNoticeOptions { NewDeviceMaxPerDay = maxPerDay, FirstLoginGraceHours = graceHours }),
             Options.Create(new RetentionOptions()),
             TimeProvider.System,
             NullLogger<NewDeviceNotifier>.Instance);
@@ -426,7 +567,7 @@ public sealed class NewDeviceNoticeTests
         new(TestUser.Customer.Id, sessionId, userAgent, "203.0.*.*", at, DEVICES_LINK);
 
     // Полный вход браузером с этим User-Agent; waitForNotice — дождаться фоновой проверки.
-    private async Task<HttpResponseMessage> LoginAsync(string userAgent, string? sessionId = null, bool waitForNotice = true)
+    private async Task<HttpResponseMessage> LoginAsync(string userAgent, string? sessionId = null, bool waitForNotice = true, string? host = null)
     {
         _factory.IdentityProvider.TokenResult = FakeIdentityProvider.Tokens(
             _factory.CreateToken(TestUser.Customer, sessionId: sessionId ?? $"s-{++_sequence}"), "refresh-1");
@@ -436,6 +577,11 @@ public sealed class NewDeviceNoticeTests
         using var callback = new HttpRequestMessage(HttpMethod.Get, new Uri($"/auth/callback?code=c&state={_factory.IdentityProvider.LastAuthorization!.State}", UriKind.Relative));
         callback.Headers.Add("Cookie", $"{LOGIN_COOKIE}={cookie}");
         callback.Headers.UserAgent.ParseAdd(userAgent);
+        if (host is not null)
+        {
+            callback.Headers.Host = host;
+        }
+
         HttpResponseMessage response = await browser.SendAsync(callback);
         if (waitForNotice)
         {

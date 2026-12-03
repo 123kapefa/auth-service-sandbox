@@ -5,6 +5,7 @@ using AuthService.Core.Features.Admin.UseCases.AppUserRoles;
 using CSharpFunctionalExtensions;
 using FluentValidation;
 using FluentValidation.Results;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using SharedKernel;
 using Validation;
@@ -19,12 +20,17 @@ public sealed record NotificationSettingsActor(Guid Id, DateTimeOffset? Authenti
 /// Выключить можно только после недавнего входа (5 минут): украденная сессия не заглушит уведомления о входах с чужих устройств; включить — когда угодно.
 /// Изменение не пишется в журнал и не рассылается подписчикам: это личная настройка, не изменение доступа.
 /// </summary>
-public sealed class NotificationSettingsHandler(
+public sealed partial class NotificationSettingsHandler(
     IIdentityAdmin identityAdmin,
+    IAccountNotices notices,
     IValidator<SetNotificationSettingsRequest> validator,
     IOptions<NewDeviceNoticeOptions> options,
-    TimeProvider timeProvider)
+    TimeProvider timeProvider,
+    ILogger<NotificationSettingsHandler> logger)
 {
+    /// <summary>Сколько ждём письма о выключении: сбой или задержка почты действие не ломает.</summary>
+    private static readonly TimeSpan NoticeTimeout = TimeSpan.FromSeconds(10);
+
     public async Task<Result<NotificationSettingsResponse, Error>> GetAsync(Guid userId, CancellationToken cancellationToken)
     {
         Result<IdentityUser, Error> user = await identityAdmin.GetUserAsync(userId, cancellationToken);
@@ -68,10 +74,37 @@ public sealed class NotificationSettingsHandler(
             {
                 return saved.Error;
             }
+
+            if (!enabled)
+            {
+                await TellNoticesOffAsync(actor.Id);
+            }
         }
 
         return ToResponse(!enabled);
     }
+
+    // Выключение уведомлений — повод для тревоги (так делает тот, кто вошёл под чужой учёткой): человеку письмо (или SMS), как у уведомления о новом устройстве.
+    // Сбой отправки действие не отменяет: настройка уже сохранена.
+    private async Task TellNoticesOffAsync(Guid userId)
+    {
+        using CancellationTokenSource timeout = new(NoticeTimeout);
+        try
+        {
+            Result<string, Error> sent = await notices.NewDeviceNoticesOffAsync(userId, timeout.Token);
+            if (sent.IsFailure)
+            {
+                LogNotSent(logger, userId, sent.Error.GetMessage());
+            }
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            LogNotSent(logger, userId, exception.GetType().Name);
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Notice about turned-off new device notices for user {UserId} was not sent: {Error}")]
+    private static partial void LogNotSent(ILogger logger, Guid userId, string error);
 
     private NotificationSettingsResponse ToResponse(bool off) => new(!off, options.Value.Enabled);
 }

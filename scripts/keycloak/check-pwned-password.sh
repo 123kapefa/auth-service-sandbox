@@ -7,7 +7,8 @@
 #   3. «Забыли пароль» (ссылка из письма) и Admin API Keycloak: утёкший пароль не ставится;
 #   4. наружу ушли только префиксы из 5 символов (журнал запросов заглушки), с заголовком Add-Padding; метрика platform_pwned_checks_total растёт;
 #   5. вход по уже существующему утёкшему паролю не блокируется (пароль проверяется, а не ставится): политику выключаем, ставим, включаем, входим;
-#   6. заглушка недоступна — пароль принимается, в журнале плагина предупреждение, метрика result=error растёт;
+#   6. заглушка недоступна — пароль принимается, в журнале плагина предупреждение с кратким кодом причины (без адреса и пароля), метрика result=error растёт;
+#      минуту после сбоя сервис не вызывается: следующие пароли принимаются сразу, а предупреждение не повторяется (раз за паузу);
 #   7. настройка выключена в админке — утёкший пароль принимается; изменение — в журнале действий;
 #   8. пароль, его SHA-1 и хвост хеша не попали в журналы Keycloak, заглушки и сервиса.
 # Запуск: стенд поднят (docker compose up -d --build --wait: сервис :8080, Keycloak :8180, Mailpit :8025, pwned-stub), затем
@@ -227,11 +228,19 @@ check "pwned-stub остановлен" "$(dc ps --services --status running | g
 check "пароль, которого кэш не знает, принят (чужой сбой не блокирует людей)" \
   "$(change_password "$WORK/j6" "$CLEAN_PASSWORD" "$UNSEEN")" "/account/?action=update-password&action_status=success"
 check "вход с ним работает" "$(login "$WORK/unseen" /account/ "$PHONE" "$UNSEEN")" /account/
-check "в журнале плагина — предупреждение без пароля" \
-  "$([ "$(dc logs --no-log-prefix keycloak 2>&1 | grep -c 'Проверка пароля по базам утечек недоступна')" -gt 0 ] && echo да || echo нет)" да
+WARN_RE='Проверка паролей по базам утечек недоступна \((timeout|io_error|http_[0-9a-z]+|redirect|bad_response)\)'
+WARNINGS=$(dc logs --no-log-prefix keycloak 2>&1 | grep -c -E "$WARN_RE")
+check "в журнале плагина — предупреждение с кратким кодом причины" "$([ "$WARNINGS" -gt 0 ] && echo да || echo нет)" да
+check "в предупреждении нет адреса сервиса и пароля" \
+  "$(dc logs --no-log-prefix keycloak 2>&1 | grep -E "$WARN_RE" | grep -c -F -e pwned-stub -e "$UNSEEN" -e "$CLEAN_PASSWORD")" 0
+UNSEEN_2="Unseen-2-$(date +%s)-pass-8830!"
+check "в паузе после сбоя следующий пароль принят сразу (сервис не вызывается)" \
+  "$(change_password "$WORK/j6c" "$UNSEEN" "$UNSEEN_2")" "/account/?action=update-password&action_status=success"
+check "и предупреждение не повторилось (раз за паузу, а не на каждую проверку)" \
+  "$(dc logs --no-log-prefix keycloak 2>&1 | grep -c -E "$WARN_RE")" "$WARNINGS"
 check "метрика result=error выросла" "$([ "$(pwned_count error)" -gt "$ERRORS_BEFORE" ] && echo да || echo нет)" да
 check "кэш на 10 минут: утёкший префикс, уже проверенный, отклоняется и пока заглушка недоступна" \
-  "$(change_password "$WORK/j6b" "$UNSEEN" "$LEAKED")" "keycloak: $MESSAGE"
+  "$(change_password "$WORK/j6b" "$UNSEEN_2" "$LEAKED")" "keycloak: $MESSAGE"
 dc start pwned-stub > /dev/null 2>&1
 for _ in $(seq 1 30); do dc ps pwned-stub --format '{{.Health}}' 2>/dev/null | grep -q healthy && break; sleep 1; done
 check "заглушка снова отвечает — проверка снова идёт к ней" "$(dc ps pwned-stub --format '{{.Health}}')" healthy

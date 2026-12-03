@@ -23,6 +23,7 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
 import org.jboss.logging.Logger;
+import org.keycloak.common.enums.SslRequired;
 import org.keycloak.email.EmailException;
 import org.keycloak.models.AdminRoles;
 import org.keycloak.models.ClientModel;
@@ -45,14 +46,17 @@ import org.keycloak.services.resource.RealmResourceProvider;
  * Вход с нового устройства (17.2): {"event": "new-device", "device": "Chrome · macOS", "at": "2026-12-03T11:05:00Z", "place": "203.0.*.*", "link": "https://…/account/devices"} —
  * письмо на подтверждённую почту; SMS — только если подтверждённой почты нет совсем, есть номер и дневной бюджет SMS проекта (настройки кодов) не исчерпан (расход
  * учитывается вместе с кодами). Решение «новое ли устройство», выключение человеком и ограничение частоты — в сервисе входа.
- * Ответ: {"sent": "email" | "sms" | "none" | "budget"} (budget — только у new-device: почты нет, а бюджет SMS исчерпан).
+ * Ссылка link необязательна (нет надёжного публичного адреса — письмо без неё); присланная проверяется: https (http — только если realm не требует SSL), без логина и пробелов.
+ * Выключение уведомлений человеком (17.2): {"event": "new-device-notices-off"} — письмо «уведомления выключены; если это не вы — смените пароль и включите обратно», каналы те же.
+ * Ответ: {"sent": "email" | "sms" | "none" | "budget"} (budget — только у new-device и new-device-notices-off: почты нет, а бюджет SMS исчерпан).
  */
 public final class AccountNoticeResource implements RealmResourceProvider {
 
     static final String TEMPLATE = "platform-sign-in-methods.ftl";
     static final String PHONE_CHANGED = "phone-changed";
     static final String PHONE_TEMPLATE = "platform-phone-changed.ftl";
-    static final List<String> EVENTS = List.of("disabled", "enabled", "unlinked", "reset", PHONE_CHANGED, NewDeviceNoticeRules.EVENT);
+    static final List<String> EVENTS = List.of("disabled", "enabled", "unlinked", "reset", PHONE_CHANGED, NewDeviceNoticeRules.EVENT,
+        NewDeviceNoticeRules.EVENT_OFF);
 
     private static final Logger LOG = Logger.getLogger(AccountNoticeResource.class);
 
@@ -95,7 +99,7 @@ public final class AccountNoticeResource implements RealmResourceProvider {
         if (denied != null) {
             return denied;
         }
-        if (notice == null || !EVENTS.contains(notice.event) || !validMethod(notice)) {
+        if (notice == null || !EVENTS.contains(notice.event) || !validMethod(notice, allowHttp(realm))) {
             return Response.status(Response.Status.BAD_REQUEST).entity(Map.of("error", "invalid_notice"))
                 .type(MediaType.APPLICATION_JSON).build();
         }
@@ -105,7 +109,11 @@ public final class AccountNoticeResource implements RealmResourceProvider {
                 .type(MediaType.APPLICATION_JSON).build();
         }
 
-        String sent = NewDeviceNoticeRules.EVENT.equals(notice.event) ? sendNewDevice(realm, user, notice) : send(realm, user, notice);
+        String sent = switch (notice.event) {
+            case NewDeviceNoticeRules.EVENT -> sendNewDevice(realm, user, notice);
+            case NewDeviceNoticeRules.EVENT_OFF -> sendNoticesOff(realm, user);
+            default -> send(realm, user, notice);
+        };
         return Response.ok(Map.of("sent", sent)).build();
     }
 
@@ -145,14 +153,19 @@ public final class AccountNoticeResource implements RealmResourceProvider {
                 case EMAIL -> {
                     Map<String, Object> extra = new HashMap<>();
                     extra.put("noticeDetails", NewDeviceNoticeRules.details(messages, locale, notice, zone));
-                    extra.put("noticeLink", notice.link);
-                    extra.put("noticeLinkLabel", messages.getProperty("platformNewDeviceButton", "Devices"));
+                    if (NewDeviceNoticeRules.hasLink(notice.link)) {
+                        extra.put("noticeLink", notice.link);
+                        extra.put("noticeLinkLabel", messages.getProperty("platformNewDeviceButton", "Devices"));
+                    } else {
+                        // Надёжного адреса кабинета нет: вместо кнопки — подсказка, где искать раздел.
+                        extra.put("noticeLinkHint", messages.getProperty("platformNewDeviceNoLink", ""));
+                    }
                     yield AccountNotices.email(session, realm, user, "platformNewDeviceEmailSubject", NewDeviceNoticeRules.TEMPLATE,
                         NewDeviceNoticeRules.format(messages, locale, "platformNewDeviceText", project),
                         messages.getProperty("platformNewDeviceNotYou", ""), extra)
                         ? "email" : "none";
                 }
-                case SMS -> sendNewDeviceSms(realm, user, notice, messages, locale, zone, project, codeLogin);
+                case SMS -> sendSms(realm, user, NewDeviceNoticeRules.sms(messages, locale, project, notice, zone), codeLogin);
                 case NONE -> "none";
             };
         } catch (EmailException | IOException | RuntimeException e) {
@@ -161,9 +174,32 @@ public final class AccountNoticeResource implements RealmResourceProvider {
         }
     }
 
+    // Человек выключил уведомления о новых устройствах (17.2): те же каналы и бюджет SMS, что у уведомления о новом устройстве.
+    private String sendNoticesOff(RealmModel realm, UserModel user) {
+        try {
+            Properties messages = AccountNotices.messages(session, realm, user);
+            Locale locale = session.getContext().resolveLocale(user);
+            String project = AccountNotices.realmName(realm);
+            return switch (NewDeviceNoticeRules.channel(user.getEmail(), user.isEmailVerified(), AccountNotices.phone(user))) {
+                case EMAIL -> AccountNotices.email(session, realm, user, "platformNewDeviceNoticesOffEmailSubject", NewDeviceNoticeRules.TEMPLATE_OFF,
+                    NewDeviceNoticeRules.format(messages, locale, "platformNewDeviceNoticesOffText", project),
+                    messages.getProperty("platformNewDeviceNoticesOffNotYou", "")) ? "email" : "none";
+                case SMS -> sendSms(realm, user, NewDeviceNoticeRules.smsOff(messages, locale, project), AccountNotices.codeLogin(session));
+                case NONE -> "none";
+            };
+        } catch (EmailException | IOException | RuntimeException e) {
+            LOG.warnf("Уведомление о выключении уведомлений для %s не отправлено: %s", user.getId(), PersonalData.errorType(e));
+            return "none";
+        }
+    }
+
+    // Письма с такой ссылкой http допустимы, только когда realm не требует SSL (стенд, разработка).
+    private static boolean allowHttp(RealmModel realm) {
+        return realm.getSslRequired() == SslRequired.NONE;
+    }
+
     // SMS — самый крайний случай: платная. Нужны телефония, разрешённый SMS-канал и страна номера; расход занимает слот в дневном бюджете кодов (атомарно), исчерпан — «budget».
-    private String sendNewDeviceSms(RealmModel realm, UserModel user, Notice notice, Properties messages, Locale locale, ZoneId zone,
-                                    String project, CodeLoginAuthenticatorFactory codeLogin) {
+    private String sendSms(RealmModel realm, UserModel user, String text, CodeLoginAuthenticatorFactory codeLogin) {
         PhoneProvider phone = AccountNotices.phoneProvider(session);
         String number = AccountNotices.phone(user);
         if (codeLogin == null || !phone.available() || number == null) {
@@ -182,7 +218,7 @@ public final class AccountNoticeResource implements RealmResourceProvider {
             return "budget";
         }
         // Расход уже занят и не возвращается, даже если провайдер не ответил (как у кодов: SMS могла уйти).
-        boolean sent = phone.message(session, number, NewDeviceNoticeRules.sms(messages, locale, project, notice, zone));
+        boolean sent = phone.message(session, number, text);
         if (sent) {
             CodeMetrics.global().sent(realm.getName(), CodeDelivery.SMS, policy.smsCost());
         }
@@ -190,10 +226,10 @@ public final class AccountNoticeResource implements RealmResourceProvider {
     }
 
     // У reset способа нет, у unlinked — провайдер (незнакомый — алиасом), у остальных — способ из SignInMethods.ALL.
-    static boolean validMethod(Notice notice) {
+    static boolean validMethod(Notice notice, boolean allowHttp) {
         return switch (notice.event) {
-            case NewDeviceNoticeRules.EVENT -> NewDeviceNoticeRules.valid(notice);
-            case "reset" -> true;
+            case NewDeviceNoticeRules.EVENT -> NewDeviceNoticeRules.valid(notice, allowHttp);
+            case "reset", NewDeviceNoticeRules.EVENT_OFF -> true;
             case "unlinked", PHONE_CHANGED -> notice.method != null && !notice.method.isBlank();
             default -> SignInMethods.ALL.contains(notice.method);
         };

@@ -17,8 +17,10 @@ import org.keycloak.models.RealmModel;
 import org.keycloak.models.RequiredActionConfigModel;
 import org.keycloak.models.RequiredActionProviderModel;
 import org.keycloak.models.RoleModel;
+import org.keycloak.models.UserSessionModel;
 import org.keycloak.models.UserModel;
 import org.keycloak.models.credential.OTPCredentialModel;
+import org.keycloak.services.managers.AuthenticationManager;
 import org.keycloak.sessions.AuthenticationSessionModel;
 
 /**
@@ -30,6 +32,10 @@ import org.keycloak.sessions.AuthenticationSessionModel;
  * CONFIGURE_TOTP и webauthn-register-passwordless, обёрнутые этим действием (как в PasskeyOfferAction): их страницы
  * получают атрибут platformAdminSecondFactor, и тема рисует их без «Отмены», с «Выбрать другой способ» (кнопка back).
  * Служебные учётки (ключи сервисов) и покупатели (нет привилегированных прав) не затронуты.
+ * <p>
+ * Если же фактор у человека уже есть, а в этом входе не предъявлен (только ключ доступа, вошли паролем/кодом/внешним
+ * входом; открытая SSO-сессия без отметки фактора), новый фактор регистрировать НЕЛЬЗЯ: показывается экран без кнопок
+ * настройки — «войдите ключом» или «войдите заново», вход не завершается (правила — в AdminSecondFactorRules).
  */
 public final class AdminSecondFactorAction implements RequiredActionProvider {
 
@@ -38,6 +44,11 @@ public final class AdminSecondFactorAction implements RequiredActionProvider {
     static final String BUTTON_BACK = "back";
     static final String CHOICE_TOTP = "totp";
     static final String CHOICE_PASSKEY = "passkey";
+    /** Атрибут экрана: что показать — setup (выбор способа), key-only («войдите ключом»), sign-in-again («войдите заново»). */
+    static final String ATTRIBUTE_MODE = "adminFactorMode";
+    static final String MODE_SETUP = "setup";
+    static final String MODE_KEY_ONLY = "key-only";
+    static final String MODE_SIGN_IN_AGAIN = "sign-in-again";
     /** Атрибут страниц стандартных действий: они показываются как часть этого требования. */
     static final String ATTRIBUTE = "platformAdminSecondFactor";
 
@@ -55,16 +66,27 @@ public final class AdminSecondFactorAction implements RequiredActionProvider {
     @Override
     public void evaluateTriggers(RequiredActionContext context) {
         AuthenticationSessionModel auth = context.getAuthenticationSession();
-        if (auth.getAuthNote(NOTE_DONE) == null && needsSetup(context)) {
+        if (auth.getAuthNote(NOTE_DONE) != null) {
+            return;
+        }
+        State state = state(context);
+        if (state.requirement() != AdminSecondFactorRules.Requirement.NONE) {
             auth.addRequiredAction(AdminSecondFactorActionFactory.PROVIDER_ID);
+        } else if (state.applies() && AdminSecondFactorRules.factorPresented(state.hasTotp(), state.channel())) {
+            markPassed(context, auth); // фактор предъявлен (ключ или код из приложения): запомнить в сессии для входов по SSO
         }
     }
 
     @Override
     public void requiredActionChallenge(RequiredActionContext context) {
         AuthenticationSessionModel auth = context.getAuthenticationSession();
-        if (auth.getAuthNote(NOTE_DONE) != null || !needsSetup(context)) {
+        State state = state(context);
+        if (auth.getAuthNote(NOTE_DONE) != null || state.requirement() == AdminSecondFactorRules.Requirement.NONE) {
             context.success(); // настроили, пока шёл вход, или проект выключил требование
+            return;
+        }
+        if (state.requirement() != AdminSecondFactorRules.Requirement.SETUP) {
+            block(context, state);
             return;
         }
         String step = auth.getAuthNote(NOTE_STEP);
@@ -80,8 +102,14 @@ public final class AdminSecondFactorAction implements RequiredActionProvider {
     @Override
     public void processAction(RequiredActionContext context) {
         AuthenticationSessionModel auth = context.getAuthenticationSession();
-        if (auth.getAuthNote(NOTE_DONE) != null || !needsSetup(context)) {
+        State state = state(context);
+        if (auth.getAuthNote(NOTE_DONE) != null || state.requirement() == AdminSecondFactorRules.Requirement.NONE) {
             context.success();
+            return;
+        }
+        if (state.requirement() != AdminSecondFactorRules.Requirement.SETUP) {
+            // Фактор у человека уже есть: ничего регистрировать нельзя, любой запрос на этом экране — тот же экран.
+            block(context, state);
             return;
         }
         var form = context.getHttpRequest().getDecodedFormParameters();
@@ -111,23 +139,82 @@ public final class AdminSecondFactorAction implements RequiredActionProvider {
         delegate.processAction(new Wrapped(context));
     }
 
+    // Фактор есть, но не предъявлен: экран без настройки. Открытую SSO-сессию без отметки закрываем, иначе «войти заново» по ней же и вернётся.
+    private static void block(RequiredActionContext context, State state) {
+        if (ConsentChannel.SESSION.equals(state.channel())) {
+            closeSsoSession(context);
+        }
+        boolean keyOnly = state.requirement() == AdminSecondFactorRules.Requirement.SIGN_IN_WITH_KEY;
+        context.challenge(context.form()
+            .setAttribute(ATTRIBUTE_MODE, keyOnly ? MODE_KEY_ONLY : MODE_SIGN_IN_AGAIN)
+            .createForm(FORM));
+    }
+
     // Экран выбора: TOTP всегда; ключ доступа — если он включён в проекте.
     private static void choose(RequiredActionContext context) {
         UserModel user = context.getUser();
         context.challenge(context.form()
+            .setAttribute(ATTRIBUTE_MODE, MODE_SETUP)
             .setAttribute("adminFactorPasskeyAvailable", Boolean.toString(passkeysEnabled(context.getRealm())))
             .setAttribute("adminFactorHasPasskey", Boolean.toString(hasPasskey(user)))
             .createForm(FORM));
     }
 
-    private static boolean needsSetup(RequiredActionContext context) {
+    /** Всё, что нужно правилам, за один раз. applies — требование включено и касается человека. */
+    private record State(AdminSecondFactorRules.Requirement requirement, boolean applies, boolean hasTotp, String channel) {
+    }
+
+    private static State state(RequiredActionContext context) {
         UserModel user = context.getUser();
         RealmModel realm = context.getRealm();
-        if (user.getServiceAccountClientLink() != null || !AdminSecondFactorRules.enabled(realm::getAttribute)) {
-            return false;
+        String channel = ConsentChannel.of(context.getAuthenticationSession());
+        boolean enabled = AdminSecondFactorRules.enabled(realm::getAttribute);
+        boolean service = user.getServiceAccountClientLink() != null;
+        if (!enabled || service || !privileged(realm, user)) {
+            return new State(AdminSecondFactorRules.Requirement.NONE, false, false, channel);
         }
-        return AdminSecondFactorRules.needsSetup(true, privileged(realm, user), hasTotp(user), hasPasskey(user),
-            ConsentChannel.of(context.getAuthenticationSession()));
+        boolean totp = hasTotp(user);
+        boolean sessionPassed = ConsentChannel.SESSION.equals(channel) && ssoSessionPassed(context);
+        return new State(
+            AdminSecondFactorRules.evaluate(true, false, true, totp, hasPasskey(user), passkeysSignInEnabled(realm), channel, sessionPassed),
+            true, totp, channel);
+    }
+
+    // Открытая SSO-сессия этого человека (по cookie запроса), если она есть.
+    private static UserSessionModel ssoSession(RequiredActionContext context) {
+        try {
+            AuthenticationManager.AuthResult result =
+                AuthenticationManager.authenticateIdentityCookie(context.getSession(), context.getRealm(), true);
+            return result != null && result.getSession() != null && result.getUser() != null
+                && result.getUser().getId().equals(context.getUser().getId()) ? result.getSession() : null;
+        } catch (RuntimeException e) {
+            LOG.debugf("Открытая сессия не прочитана: %s", e.getClass().getSimpleName());
+            return null; // консервативно: сессии нет — отметки тоже нет
+        }
+    }
+
+    private static boolean ssoSessionPassed(RequiredActionContext context) {
+        UserSessionModel session = ssoSession(context);
+        return session != null && AdminSecondFactorRules.SESSION_NOTE_VALUE.equals(session.getNote(AdminSecondFactorRules.SESSION_NOTE));
+    }
+
+    // Второй фактор предъявлен: отметка в этом входе (перейдёт в сессию при её создании) и в уже открытой сессии.
+    private static void markPassed(RequiredActionContext context, AuthenticationSessionModel auth) {
+        auth.setUserSessionNote(AdminSecondFactorRules.SESSION_NOTE, AdminSecondFactorRules.SESSION_NOTE_VALUE);
+        UserSessionModel session = ssoSession(context);
+        if (session != null) {
+            session.setNote(AdminSecondFactorRules.SESSION_NOTE, AdminSecondFactorRules.SESSION_NOTE_VALUE);
+        }
+    }
+
+    private static void closeSsoSession(RequiredActionContext context) {
+        UserSessionModel session = ssoSession(context);
+        if (session == null) {
+            return;
+        }
+        AuthenticationManager.backchannelLogout(context.getSession(), context.getRealm(), session, context.getUriInfo(),
+            context.getConnection(), context.getHttpRequest().getHttpHeaders(), true);
+        LOG.infof("Открытая сессия без второго фактора закрыта: %s", context.getUser().getId());
     }
 
     /**
@@ -148,10 +235,15 @@ public final class AdminSecondFactorAction implements RequiredActionProvider {
         return user.credentialManager().getStoredCredentialsByTypeStream(PASSKEY_CREDENTIAL).findAny().isPresent();
     }
 
+    // Войти ключом доступа можно: ключи включены в realm.
+    private static boolean passkeysSignInEnabled(RealmModel realm) {
+        return realm.getWebAuthnPolicyPasswordless().isPasskeysEnabled();
+    }
+
     // Ключи доступа включены в realm, и регистрация ключа — тоже.
     private static boolean passkeysEnabled(RealmModel realm) {
         RequiredActionProviderModel register = realm.getRequiredActionProviderByAlias(REGISTER_PASSKEY);
-        return realm.getWebAuthnPolicyPasswordless().isPasskeysEnabled() && register != null && register.isEnabled();
+        return passkeysSignInEnabled(realm) && register != null && register.isEnabled();
     }
 
     private static RequiredActionProvider delegate(KeycloakSession session, String choice) {
@@ -181,6 +273,7 @@ public final class AdminSecondFactorAction implements RequiredActionProvider {
             String step = auth.getAuthNote(NOTE_STEP);
             auth.setAuthNote(NOTE_DONE, "true");
             auth.removeAuthNote(NOTE_STEP);
+            markPassed(context, auth); // настроили фактор — сессия считается подтверждённой
             context.getEvent().detail("admin_second_factor", step == null ? "" : step);
             LOG.infof("Второй фактор для роли с правами управления настроен: %s, способ %s", context.getUser().getId(), step);
             context.success();

@@ -38,6 +38,8 @@ class NewDeviceNoticeRulesTest {
         messages.setProperty("platformNewDevicePlaceLine", "Сеть: {0}");
         messages.setProperty("platformNewDeviceUnknownDevice", "не удалось определить");
         messages.setProperty("platformNewDeviceSms", "В {0} вход с нового устройства: {1}, {2}. Не вы? Закройте сессию и смените пароль: {3}");
+        messages.setProperty("platformNewDeviceSmsNoLink", "В {0} вход с нового устройства: {1}, {2}. Не вы? Откройте «Устройства» в личном кабинете, закройте сессию и смените пароль.");
+        messages.setProperty("platformNewDeviceNoticesOffSms", "В {0} выключены уведомления о входах с новых устройств. Не вы? Смените пароль и включите их обратно.");
         return messages;
     }
 
@@ -65,30 +67,52 @@ class NewDeviceNoticeRulesTest {
 
     @Test
     void valid_fullBody_ok_placeOptional() {
-        assertTrue(NewDeviceNoticeRules.valid(notice("Chrome · macOS", "2026-12-03T11:05:00.123Z", "203.0.*.*", "https://id.example.com/account/devices")));
-        assertTrue(NewDeviceNoticeRules.valid(notice(null, "2026-12-03T11:05:00Z", null, "http://localhost:8080/account/devices")));
-        assertTrue(NewDeviceNoticeRules.valid(notice("Firefox · Linux", "2026-12-03T11:05:00Z", "2001:db8:*", "https://id.example.com/account/devices")));
+        assertTrue(NewDeviceNoticeRules.valid(notice("Chrome · macOS", "2026-12-03T11:05:00.123Z", "203.0.*.*", "https://id.example.com/account/devices"), false));
+        assertTrue(NewDeviceNoticeRules.valid(notice(null, "2026-12-03T11:05:00Z", null, "http://localhost:8080/account/devices"), true));
+        assertTrue(NewDeviceNoticeRules.valid(notice("Firefox · Linux", "2026-12-03T11:05:00Z", "2001:db8:*", "https://id.example.com/account/devices"), false));
+    }
+
+    @Test
+    void valid_httpOnlyWhenRealmDoesNotRequireSsl() {
+        assertFalse(NewDeviceNoticeRules.valid(notice("x", "2026-12-03T11:05:00Z", null, "http://id.example.com/account/devices"), false));
+        assertTrue(NewDeviceNoticeRules.valid(notice("x", "2026-12-03T11:05:00Z", null, "http://id.example.com/account/devices"), true));
+    }
+
+    @Test
+    void valid_linkIsOptional_butIfSentMustBeSafe() {
+        assertTrue(NewDeviceNoticeRules.valid(notice("x", "2026-12-03T11:05:00Z", null, null), false));
+        assertTrue(NewDeviceNoticeRules.valid(notice("x", "2026-12-03T11:05:00Z", null, " "), false));
+        assertFalse(NewDeviceNoticeRules.valid(notice("x", "2026-12-03T11:05:00Z", null, "https://id.example.com/a b"), false));
+        assertFalse(NewDeviceNoticeRules.valid(notice("x", "2026-12-03T11:05:00Z", null, "https://id.example.com/\n"), false));
+        assertFalse(NewDeviceNoticeRules.valid(notice("x", "2026-12-03T11:05:00Z", null, "ftp://id.example.com/"), true));
     }
 
     @Test
     void valid_rejectsBadTimeLinkAndExactIp() {
         String link = "https://id.example.com/account/devices";
-        assertFalse(NewDeviceNoticeRules.valid(notice("x", "вчера", "203.0.*.*", link)));
-        assertFalse(NewDeviceNoticeRules.valid(notice("x", null, "203.0.*.*", link)));
-        assertFalse(NewDeviceNoticeRules.valid(notice("x", "2026-12-03T11:05:00Z", "203.0.*.*", "javascript:alert(1)")));
-        assertFalse(NewDeviceNoticeRules.valid(notice("x", "2026-12-03T11:05:00Z", "203.0.*.*", "https://user:pass@id.example.com/")));
-        assertFalse(NewDeviceNoticeRules.valid(notice("x", "2026-12-03T11:05:00Z", "203.0.*.*", null)));
+        assertFalse(NewDeviceNoticeRules.valid(notice("x", "вчера", "203.0.*.*", link), false));
+        assertFalse(NewDeviceNoticeRules.valid(notice("x", null, "203.0.*.*", link), false));
+        assertFalse(NewDeviceNoticeRules.valid(notice("x", "2026-12-03T11:05:00Z", "203.0.*.*", "javascript:alert(1)"), false));
+        assertFalse(NewDeviceNoticeRules.valid(notice("x", "2026-12-03T11:05:00Z", "203.0.*.*", "https://user:pass@id.example.com/"), false));
         // точный IP в письмо не попадает, даже если его прислали
-        assertFalse(NewDeviceNoticeRules.valid(notice("x", "2026-12-03T11:05:00Z", "203.0.113.5", link)));
-        assertFalse(NewDeviceNoticeRules.valid(notice("x", "2026-12-03T11:05:00Z", "2001:db8:85a3:8d3:1319:8a2e:370:7348", link)));
-        assertFalse(NewDeviceNoticeRules.valid(notice("x".repeat(NewDeviceNoticeRules.MAX_DEVICE + 1), "2026-12-03T11:05:00Z", null, link)));
+        assertFalse(NewDeviceNoticeRules.valid(notice("x", "2026-12-03T11:05:00Z", "203.0.113.5", link), false));
+        assertFalse(NewDeviceNoticeRules.valid(notice("x", "2026-12-03T11:05:00Z", "2001:db8:85a3:8d3:1319:8a2e:370:7348", link), false));
+        assertFalse(NewDeviceNoticeRules.valid(notice("x".repeat(NewDeviceNoticeRules.MAX_DEVICE + 1), "2026-12-03T11:05:00Z", null, link), false));
     }
 
     @Test
     void event_isAcceptedByResource() {
         assertTrue(AccountNoticeResource.EVENTS.contains(NewDeviceNoticeRules.EVENT));
-        assertTrue(AccountNoticeResource.validMethod(notice("Chrome · macOS", "2026-12-03T11:05:00Z", null, "https://id.example.com/account/devices")));
-        assertFalse(AccountNoticeResource.validMethod(notice("Chrome · macOS", "не время", null, "https://id.example.com/account/devices")));
+        assertTrue(AccountNoticeResource.validMethod(notice("Chrome · macOS", "2026-12-03T11:05:00Z", null, "https://id.example.com/account/devices"), false));
+        assertFalse(AccountNoticeResource.validMethod(notice("Chrome · macOS", "не время", null, "https://id.example.com/account/devices"), false));
+    }
+
+    @Test
+    void noticesOff_eventAcceptedWithoutDetails() {
+        assertTrue(AccountNoticeResource.EVENTS.contains(NewDeviceNoticeRules.EVENT_OFF));
+        AccountNoticeResource.Notice off = new AccountNoticeResource.Notice();
+        off.event = NewDeviceNoticeRules.EVENT_OFF;
+        assertTrue(AccountNoticeResource.validMethod(off, false));
     }
 
     @Test
@@ -115,5 +139,19 @@ class NewDeviceNoticeRulesTest {
         assertEquals("В Магазин вход с нового устройства: Chrome · macOS, 3 декабря 2026, 14:05 (Europe/Moscow). "
             + "Не вы? Закройте сессию и смените пароль: https://id.example.com/account/devices", text);
         assertFalse(text.contains("203.0"));
+    }
+
+    @Test
+    void sms_withoutLink_hasNoLinkTail() {
+        String text = NewDeviceNoticeRules.sms(messagesRu(), RU, "Магазин",
+            notice("Chrome · macOS", "2026-12-03T11:05:00Z", "203.0.*.*", null), MOSCOW);
+        assertEquals("В Магазин вход с нового устройства: Chrome · macOS, 3 декабря 2026, 14:05 (Europe/Moscow). "
+            + "Не вы? Откройте «Устройства» в личном кабинете, закройте сессию и смените пароль.", text);
+    }
+
+    @Test
+    void smsOff_shortText() {
+        assertEquals("В Магазин выключены уведомления о входах с новых устройств. Не вы? Смените пароль и включите их обратно.",
+            NewDeviceNoticeRules.smsOff(messagesRu(), RU, "Магазин"));
     }
 }

@@ -101,7 +101,7 @@ public sealed class CallbackEndpoint : IEndpoint
         {
             // Уведомление о новом устройстве (17.2) — в фоне: вход его не ждёт и от его сбоя не зависит.
             newDeviceNotices.Schedule(
-                recorded.UserId, recorded.SessionId, userAgent, MaskedAddress.Of(httpContext.Connection.RemoteIpAddress), NewDeviceNoticeDispatcher.DevicesLink(httpContext.Request));
+                recorded.UserId, recorded.SessionId, userAgent, MaskedAddress.Of(httpContext.Connection.RemoteIpAddress), newDeviceNotices.DevicesLink(httpContext.Request));
         }
 
         if (string.Equals(saved?.Action, UPDATE_PHONE, StringComparison.Ordinal) && string.Equals(actionStatus, "success", StringComparison.Ordinal))

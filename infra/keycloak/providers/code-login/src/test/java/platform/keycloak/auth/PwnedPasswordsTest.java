@@ -118,10 +118,11 @@ class PwnedPasswordsTest {
         PwnedPasswords checker = checker();
 
         assertEquals(PwnedPasswords.Result.ERROR, checker.check(LEAKED));
-        assertEquals(PwnedPasswords.Result.ERROR, checker.check(LEAKED));
-        assertEquals(2, asked.size());
+        assertEquals(PwnedPasswords.Result.ERROR, checker.check(LEAKED)); // пауза: сервис не вызывается
+        assertEquals(1, asked.size());
 
         failure = null;
+        now += PwnedPasswords.FAILURE_PAUSE.toMillis() + 1;
         assertEquals(PwnedPasswords.Result.PWNED, checker.check(LEAKED));
     }
 
@@ -170,6 +171,121 @@ class PwnedPasswordsTest {
         checker.check("a1");
 
         assertEquals(before + 1, asked.size(), "самый старый префикс вытеснен и спрашивается заново");
+    }
+
+    // ───────────────────────────── предохранитель ─────────────────────────────
+
+    @Test
+    void failure_PausesService_NextChecksAcceptWithoutCalling_ThenRetriesAfterPause() {
+        failure = new PwnedPasswords.Failure("http_5xx");
+        PwnedPasswords checker = checker();
+
+        assertEquals(PwnedPasswords.Result.ERROR, checker.check("first"));
+        assertEquals(1, asked.size());
+        for (int i = 0; i < 20; i++) {
+            assertEquals(PwnedPasswords.Result.ERROR, checker.check("other" + i)); // сразу принимается, сервис не вызывается
+        }
+        assertEquals(1, asked.size());
+
+        now += Duration.ofSeconds(59).toMillis();
+        assertEquals(PwnedPasswords.Result.ERROR, checker.check("still-paused"));
+        assertEquals(1, asked.size());
+
+        now += Duration.ofSeconds(2).toMillis(); // 61 с после сбоя
+        failure = null;
+        assertEquals(PwnedPasswords.Result.PWNED, checker.check(LEAKED));
+        assertEquals(2, asked.size());
+    }
+
+    @Test
+    void failure_WarnedOncePerPause_NotPerCheck() {
+        failure = new PwnedPasswords.Failure("timeout");
+        PwnedPasswords checker = checker();
+
+        for (int i = 0; i < 50; i++) {
+            checker.check("p" + i);
+        }
+        assertEquals(1, checker.warnings.get());
+
+        now += PwnedPasswords.FAILURE_PAUSE.toMillis() + 1; // пауза прошла, сервис опять не отвечает — новый WARN
+        checker.check("again");
+        assertEquals(2, checker.warnings.get());
+    }
+
+    @Test
+    void failure_CachedPrefixStillAnsweredDuringPause() {
+        PwnedPasswords checker = checker();
+        assertEquals(PwnedPasswords.Result.PWNED, checker.check(LEAKED)); // кэш заполнен
+        failure = new PwnedPasswords.Failure("io_error");
+        assertEquals(PwnedPasswords.Result.ERROR, checker.check("some-other-password")); // пауза началась
+        int before = asked.size();
+
+        assertEquals(PwnedPasswords.Result.PWNED, checker.check(LEAKED));
+
+        assertEquals(before, asked.size());
+    }
+
+    @Test
+    void failure_ManyThreadsAtOnce_OneWarning() throws Exception {
+        PwnedPasswords checker = new PwnedPasswords(prefix -> {
+            try {
+                Thread.sleep(50);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            throw new PwnedPasswords.Failure("timeout");
+        }, clock, Duration.ofMinutes(10), 100);
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(8);
+        try {
+            List<java.util.concurrent.Future<PwnedPasswords.Result>> results = new ArrayList<>();
+            for (int i = 0; i < 32; i++) {
+                String password = "pw" + i;
+                results.add(pool.submit(() -> checker.check(password)));
+            }
+            for (java.util.concurrent.Future<PwnedPasswords.Result> result : results) {
+                assertEquals(PwnedPasswords.Result.ERROR, result.get());
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+        assertEquals(1, checker.warnings.get());
+    }
+
+    @Test
+    void reason_Codes() {
+        assertEquals("http_429", PwnedPasswords.reason(new PwnedPasswords.Failure("http_429")));
+        assertEquals("timeout", PwnedPasswords.reason(new java.net.http.HttpTimeoutException("x")));
+        assertEquals("bad_response", PwnedPasswords.reason(new PwnedPasswords.BadResponse("мусор")));
+        assertEquals("io_error", PwnedPasswords.reason(new IOException("reset")));
+        assertEquals("bad_response", PwnedPasswords.reason(new IllegalStateException("boom")));
+    }
+
+    @Test
+    void reason_GarbageAnswerIsBadResponse() {
+        try {
+            PwnedPasswords.parse("<html>");
+        } catch (IOException e) {
+            assertEquals("bad_response", PwnedPasswords.reason(e));
+            return;
+        }
+        throw new AssertionError("ожидали ошибку разбора");
+    }
+
+    // ───────────────────────────── адрес ─────────────────────────────
+
+    @Test
+    void isValidUrl_OnlyHttpOrHttpsWithHost() {
+        assertTrue(PwnedPasswords.isValidUrl("https://api.pwnedpasswords.com"));
+        assertTrue(PwnedPasswords.isValidUrl("http://pwned-stub:8191"));
+        assertFalse(PwnedPasswords.isValidUrl("false"));
+        assertFalse(PwnedPasswords.isValidUrl("none"));
+        assertFalse(PwnedPasswords.isValidUrl("htps://api.pwnedpasswords.com"));
+        assertFalse(PwnedPasswords.isValidUrl("api.pwnedpasswords.com"));
+        assertFalse(PwnedPasswords.isValidUrl("https://"));
+        assertFalse(PwnedPasswords.isValidUrl("https://api.pwned passwords.com"));
+        assertFalse(PwnedPasswords.isValidUrl("ftp://api.pwnedpasswords.com"));
+        assertFalse(PwnedPasswords.isValidUrl("https://user:pass@api.pwnedpasswords.com"));
+        assertFalse(PwnedPasswords.isValidUrl(null));
     }
 
     @Test

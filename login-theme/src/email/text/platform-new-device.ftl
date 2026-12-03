@@ -5,6 +5,6 @@ ${noticeText}
 ${line}
 </#list>
 
-${noticeLink}
+<#if noticeLink??>${noticeLink}<#elseif noticeLinkHint??>${noticeLinkHint}</#if>
 
 ${noticeNotYou}
