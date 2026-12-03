@@ -1,5 +1,5 @@
-import { AuthServiceError, errorFromResponse, invalidResponseError, networkError } from "./errors.js";
-import type { AccessChanges, AppMode, Envelope, LoginOptions, Me, RefreshResult } from "./types.js";
+import { AuthServiceError, ErrorCodes, errorFromResponse, invalidResponseError, networkError } from "./errors.js";
+import type { AccessChanges, AppMode, Envelope, LoginOptions, Me, RefreshResult, StepUpRequired } from "./types.js";
 
 export interface AuthClientOptions {
   /** Адрес сервиса входа проекта, например `https://auth.shop.example.com`. */
@@ -25,6 +25,12 @@ export interface AuthClientOptions {
   onSessionExpired?: (error: AuthServiceError) => void;
   /** После 401 access_changed токен обновлён: что стало доступно и что пропало. */
   onAccessChanged?: (changes: AccessChanges) => void;
+  /**
+   * Сервис ответил 401 `auth.step_up_required`: для этого действия нужно подтвердить вход. Токен не обновляется (это не
+   * истёкший токен), запрос не повторяется, вызывающему приходит та же ошибка. Здесь — уход на повторный вход:
+   * `location.assign(auth.loginUrl({ returnTo: location.href, reauth: true, level }))`; в React — `useStepUp()`.
+   */
+  onStepUpRequired?: (required: StepUpRequired, error: AuthServiceError) => void;
 }
 
 export interface RequestOptions {
@@ -52,6 +58,11 @@ export interface AuthClient {
   me(signal?: AbortSignal): Promise<Me>;
   /** Обновить токены (`POST /auth/refresh`); параллельные вызовы делят один запрос. */
   refresh(): Promise<RefreshResult>;
+  /**
+   * Подписаться на 401 `auth.step_up_required` (в дополнение к `onStepUpRequired`): так React-обвязка узнаёт, что нужно
+   * подтверждение. Возвращает функцию отписки.
+   */
+  subscribeStepUp(listener: (required: StepUpRequired, error: AuthServiceError) => void): () => void;
   /** Выйти: сессия завершается, cookie удаляются (`POST /auth/logout`). */
   logout(): Promise<void>;
   /** Режимы человека во всех приложениях проекта. */
@@ -73,6 +84,7 @@ export function createAuthClient(options: AuthClientOptions): AuthClient {
   const maxDelay = options.maxRetryDelaySeconds ?? 30;
   const sleep = options.sleep ?? defaultSleep;
   let refreshing: Promise<RefreshResult> | null = null;
+  const stepUpListeners = new Set<(required: StepUpRequired, error: AuthServiceError) => void>();
 
   const doFetch = (input: string, init: RequestInit) => (options.fetch ?? globalThis.fetch)(input, init);
 
@@ -189,6 +201,19 @@ export function createAuthClient(options: AuthClientOptions): AuthClient {
         throw error;
       }
 
+      // Нужно подтвердить вход (step-up): токен в порядке, обновление не поможет — сообщаем и отдаём ошибку как есть.
+      if (error.code === ErrorCodes.stepUpRequired) {
+        const required = error.stepUp;
+        if (required) {
+          options.onStepUpRequired?.(required, error);
+          for (const listener of stepUpListeners) {
+            listener(required, error);
+          }
+        }
+
+        throw error;
+      }
+
       let refreshed: RefreshResult;
       try {
         refreshed = await refresh();
@@ -223,10 +248,22 @@ export function createAuthClient(options: AuthClientOptions): AuthClient {
         url.searchParams.set("app", loginOptions.app);
       }
 
+      if (loginOptions.level) {
+        // Подтверждение действия: уровень имеет смысл только при повторном входе.
+        url.searchParams.set("reauth", "true");
+        url.searchParams.set("level", loginOptions.level);
+      }
+
       return url.toString();
     },
     me: (signal) => request<Me>("/me/", { signal, quiet: true }),
     refresh,
+    subscribeStepUp(listener) {
+      stepUpListeners.add(listener);
+      return () => {
+        stepUpListeners.delete(listener);
+      };
+    },
     logout: async () => {
       try {
         await send<unknown>("/auth/logout", { method: "POST" });

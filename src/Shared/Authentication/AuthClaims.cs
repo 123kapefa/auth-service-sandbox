@@ -48,4 +48,13 @@ public static class AuthClaims
     /// у токенов сервисов; приложения из него — в aud. Сервис берёт права своего приложения (Authentication:Audience).
     /// </summary>
     public const string APP_PERMISSIONS = "app_permissions";
+
+    /// <summary>
+    /// Подтверждение действий по правам (step-up, ADR 0031): JSON-объект { "orders.cancel": "recent" } — уровень (recent или
+    /// second-factor) только для прав активного режима, у которых он выше none. Кладёт сервер входа; сервис проверяет без каталога.
+    /// </summary>
+    public const string STEP_UP = "step_up";
+
+    /// <summary>Когда человек последний раз подтвердил себя вторым фактором (секунды Unix). Нет — в сессии фактора не было.</summary>
+    public const string MFA_AT = "mfa_at";
 }

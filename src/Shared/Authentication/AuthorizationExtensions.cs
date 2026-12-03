@@ -14,6 +14,8 @@ public static class AuthorizationExtensions
         services.AddSingleton<IAuthorizationHandler, ActiveModeRequirementHandler>();
 
         // Причина 403 для тела ответа (auth.permission_missing, auth.mode_required…): единый формат ошибок.
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddOptions<StepUpOptions>();
         services.Replace(ServiceDescriptor.Singleton<IAuthorizationMiddlewareResultHandler, PlatformAuthorizationResultHandler>());
 
         services.AddAuthorizationBuilder()

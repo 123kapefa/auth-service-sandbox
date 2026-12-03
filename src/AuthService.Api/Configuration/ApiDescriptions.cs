@@ -108,6 +108,7 @@ internal static class ApiDescriptions
         ["GET /auth/admin/apps/{clientId}/permissions"] = "Права приложения",
         ["POST /auth/admin/apps/{clientId}/permissions"] = "Создать право приложения",
         ["DELETE /auth/admin/apps/{clientId}/permissions/{name}"] = "Удалить право приложения",
+        ["PUT /auth/admin/apps/{clientId}/permissions/{name}/step-up"] = "Подтверждение действия по праву (step-up): none, recent или second-factor; ниже объявленного приложением нельзя",
         ["GET /auth/admin/apps/{clientId}/users/{userId}/roles"] = "Роли пользователя в приложении",
         ["PUT /auth/admin/apps/{clientId}/users/{userId}/roles"] = "Назначить роли пользователя в приложении",
         ["GET /auth/admin/apps/{clientId}/invitations"] = "Приглашения приложения",

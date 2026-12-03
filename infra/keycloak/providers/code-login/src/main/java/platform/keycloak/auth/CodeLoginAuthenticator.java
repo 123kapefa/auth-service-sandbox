@@ -166,6 +166,7 @@ public final class CodeLoginAuthenticator implements Authenticator {
         context.getAuthenticationSession().setAuthNote(ConsentChannel.NOTE,
             target.channel() == CodeTarget.Channel.SMS ? ConsentChannel.PHONE_CODE : ConsentChannel.EMAIL_CODE);
         context.getEvent().detail(Details.AUTH_METHOD, method(target));
+        SecondFactorAt.signedIn(context.getAuthenticationSession(), false); // код на телефон или почту — не второй фактор (17.5)
         context.success();
     }
 

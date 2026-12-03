@@ -13,6 +13,7 @@ export const ACTION_LABELS: Record<string, string> = {
   UserDataExported: "Выгрузка данных человека",
   PermissionCreated: "Право создано",
   PermissionDeleted: "Право удалено",
+  PermissionStepUpChanged: "Подтверждение действия: уровень изменён",
   RoleCreated: "Роль создана",
   RoleUpdated: "Роль изменена",
   RoleDeleted: "Роль удалена",

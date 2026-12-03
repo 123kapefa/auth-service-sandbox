@@ -23,7 +23,7 @@ internal sealed class PermissionPolicyProvider(IOptions<AuthorizationOptions> op
 
         AuthorizationPolicy policy = new AuthorizationPolicyBuilder()
             .RequireAuthenticatedUser()
-            .AddRequirements(new PermissionRequirement(policyName[POLICY_PREFIX.Length..]))
+            .AddRequirements(new PermissionRequirement(policyName[POLICY_PREFIX.Length..]), new StepUpRequirement(policyName[POLICY_PREFIX.Length..]))
             .Build();
 
         return Task.FromResult<AuthorizationPolicy?>(policy);

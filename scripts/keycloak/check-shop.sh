@@ -109,7 +109,7 @@ CUSTOMER=$(shop_code_login "$NEW")
 check "новый покупатель вошёл по коду: токен «Заказов» (aud orders)" "$(claims "$CUSTOMER" 'c["aud"], c["azp"]')" "('orders', 'orders-web')"
 check "права покупателя — роль по умолчанию customer, хотя режим в «Заказах» он не выбирал" \
   "$(get "$(call "$CUSTOMER" GET "$SHOP/api/me")" 'r["mode"], ",".join(r["permissions"]), r["phone"]')" \
-  "200 ('customer', 'orders.create,orders.view', '+$NEW')"
+  "200 ('customer', 'orders.cancel,orders.create,orders.view', '+$NEW')"
 
 echo "2. Заказ: «Заказы» зовут «Уведомления» по своему ключу"
 R=$(call "$CUSTOMER" POST "$SHOP/api/orders" '{"item":"Кофе"}')
@@ -225,10 +225,10 @@ check "и нового токена по нему не дают" "$(service_toke
 echo "6. Права и роли «Заказов» — из их кода (AddAppCatalog), не из админки"
 check "права «Заказов» заведены кодом (source=code)" \
   "$(get "$(admin GET /auth/admin/apps/orders/permissions)" '",".join(sorted(p["name"] + ":" + str(p["source"]) for p in r["result"]))')" \
-  "200 orders.create:code,orders.manage:code,orders.view:code"
+  "200 orders.cancel:code,orders.create:code,orders.manage:code,orders.view:code"
 ROLES='" ".join(sorted(x["name"] + "=" + ",".join(sorted(x["permissions"])) for x in r["result"]))'
 check "роли из кода: customer и manager со своими правами" "$(get "$(admin GET /auth/admin/apps/orders/roles)" "$ROLES")" \
-  "200 customer=orders.create,orders.view manager=orders.manage,orders.view"
+  "200 customer=orders.cancel,orders.create,orders.view manager=orders.manage,orders.view"
 check "право, которое проверяет код, в админке не удалить — 409" "$(code "$(admin DELETE /auth/admin/apps/orders/permissions/orders.view)")" 409
 CATALOG='{"permissions":[{"name":"orders.view","description":"x"}],"roles":[]}'
 admin DELETE /auth/admin/services/check-reader > /dev/null
@@ -238,7 +238,7 @@ check "ключ без права объявлять каталог — 403" \
   "$(code "$(call "$ORDERS_ONLY_READ" PUT "$API/auth/services/catalog" "$CATALOG")")" 403
 check "права «Уведомлений» — тоже из их кода: только права, ролей для людей нет" \
   "$(get "$(admin GET /auth/admin/services/grantable)" '[(a["app"], [p["name"] for p in a["permissions"]]) for a in r["result"]]')" \
-  "200 [('notifications', ['notifications.read', 'notifications.send']), ('orders', ['orders.create', 'orders.manage', 'orders.view'])]"
+  "200 [('notifications', ['notifications.read', 'notifications.send']), ('orders', ['orders.cancel', 'orders.create', 'orders.manage', 'orders.view'])]"
 # Админ поменял состав роли — перезапуск «Заказов» (каталог объявляется заново) его правку не откатывает.
 check "админ добавил сотруднику право «оформить заказ»" \
   "$(code "$(admin PUT /auth/admin/apps/orders/roles/manager '{"permissions":["orders.view","orders.manage","orders.create"]}')")" 200
@@ -249,7 +249,7 @@ check "«Заказы» перезапущены и снова объявили 
   "$("${SHOP_COMPOSE[@]}" logs --since "$SINCE" shop-orders 2>/dev/null | grep -o "App catalog of orders declared: new permissions \[\]" | head -1)" \
   "App catalog of orders declared: new permissions []"
 check "правка админа осталась" "$(get "$(admin GET /auth/admin/apps/orders/roles)" "$ROLES")" \
-  "200 customer=orders.create,orders.view manager=orders.create,orders.manage,orders.view"
+  "200 customer=orders.cancel,orders.create,orders.view manager=orders.create,orders.manage,orders.view"
 admin PUT /auth/admin/apps/orders/roles/manager '{"permissions":["orders.view","orders.manage"]}' > /dev/null
 admin DELETE /auth/admin/services/check-reader > /dev/null
 
@@ -273,7 +273,7 @@ check "старый токен «Заказов» сразу не принима
   "$(code "$R") $(grep -o access_changed "$WORK/r.json" | head -1)" "401 access_changed"
 MANAGER=$(shop_login 79995550002)
 check "новый токен «Заказов» — режим customer и его права" "$(get "$(call "$MANAGER" GET "$SHOP/api/me")" 'r["mode"], ",".join(r["permissions"])')" \
-  "200 ('customer', 'orders.create,orders.view')"
+  "200 ('customer', 'orders.cancel,orders.create,orders.view')"
 cabinet POST /auth/mode '{"app":"orders","activeMode":"manager"}' > /dev/null
 check "и обратно на manager" "$(get "$(call "$(shop_login 79995550002)" GET "$SHOP/api/me")" 'r["mode"]')" "200 manager"
 

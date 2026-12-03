@@ -6,6 +6,7 @@ TypeScript-клиент сервиса входа для сервисов про
 - единый формат ошибок ([docs/api-errors.md](../../docs/api-errors.md)) разбирается в `AuthServiceError` (`code`, `type`, `behavior`, `traceId`, `retryAfterSeconds`);
 - 429: повтор с ожиданием `Retry-After` (по умолчанию 2 повтора, ждать не дольше 30 с);
 - 401: одно обновление токена на все параллельные запросы и повтор; `access_changed` сообщается через `onAccessChanged`;
+- 401 `auth.step_up_required` (действие требует подтверждения входа): токен не обновляется, вызывается `onStepUpRequired({ level, maxAgeSeconds })`, человека отправляют на `loginUrl({ returnTo, reauth: true, level })`;
 - CSRF: каждый запрос несёт `X-Requested-With: XMLHttpRequest`, cookie токенов уходят с `credentials: "include"`.
 
 ## Клиент
@@ -59,6 +60,24 @@ const { status, user, can, login, logout } = useAuth();
 ```
 
 `status`: `loading`, `authenticated`, `unauthenticated`, `error` (сбой сети или сервиса).
+
+### Подтверждение действия (step-up)
+
+Приложение объявляет опасные действия в каталоге (`.Permission(…, StepUpLevels.RECENT)`), админ проекта может усилить уровень. Если вход человека
+не свежий (`recent`) или нет второго фактора (`second-factor`), сервис приложения отвечает 401 `auth.step_up_required` с `level` и `maxAgeSeconds`.
+Клиент это не считает истёкшим токеном: не обновляет его и не повторяет запрос.
+
+```ts
+const auth = createAuthClient({
+  baseUrl: "https://auth.shop.example.com",
+  onStepUpRequired: ({ level }) =>
+    location.assign(auth.loginUrl({ returnTo: location.href, reauth: true, level })),
+});
+```
+
+В React — `useStepUp()` (внутри `AuthProvider`): `required` (что нужно), `confirm()` (уйти на повторный вход и вернуться на эту страницу), `dismiss()`.
+После возврата действие повторяют. Для `second-factor` сервис входа заново спросит фактор; если он не настроен, человек увидит, что его надо
+настроить в кабинете (`auth.second_factor_not_configured`), а не бесконечный цикл входа.
 
 ## Типы
 

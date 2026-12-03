@@ -30,6 +30,15 @@ public static class AuthErrors
     public static Error UnknownAccountAction(string action) =>
         Error.Validation("auth.action.unknown", $"Неизвестное действие с учётной записью: «{action}».");
 
+    public static Error UnknownStepUpLevel(string level) =>
+        Error.Validation("auth.step_up.unknown_level", $"Неизвестный уровень подтверждения: «{level}»: recent или second-factor.", "level");
+
+    /// <summary>Для действия нужен второй фактор, а у человека его нет: повторный вход ничего не изменит — сначала настроить в кабинете.</summary>
+    public static Error SecondFactorNotConfigured() =>
+        Error.Conflict(
+            "auth.second_factor_not_configured",
+            "Для этого действия нужен второй фактор — настройте его в кабинете (приложение-аутентификатор или ключ доступа) и повторите.");
+
     public static Error CredentialRequired() =>
         Error.Validation("auth.action.credential_required", "Укажите, что удалить: credential — Id учётных данных.");
 

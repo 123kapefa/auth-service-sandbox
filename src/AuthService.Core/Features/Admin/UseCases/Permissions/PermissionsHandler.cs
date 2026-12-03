@@ -1,4 +1,5 @@
 using AuthService.Contracts.Admin;
+using AuthService.Contracts.Services;
 using AuthService.Core.Abstractions;
 using AuthService.Domain.AuditLog;
 using CSharpFunctionalExtensions;
@@ -17,6 +18,7 @@ public sealed class PermissionsHandler(
     IIdentityAdmin identityAdmin,
     AppCatalog catalog,
     IValidator<CreatePermissionRequest> validator,
+    IValidator<SetPermissionStepUpRequest> stepUpValidator,
     AccessChanges accessChanges,
     AdminAudit audit)
 {
@@ -26,7 +28,92 @@ public sealed class PermissionsHandler(
         return roles.IsFailure
             ? roles.Error
             : Result.Success<IReadOnlyList<PermissionResponse>, Error>(
-                [.. roles.Value.Where(IsPermission).Select(role => new PermissionResponse(role.Name, role.Description, role.Source))]);
+                [.. roles.Value.Where(IsPermission).Select(role => new PermissionResponse(
+                    role.Name, role.Description, role.Source, role.EffectiveStepUp, StepUpLevels.Normalize(role.StepUp)))]);
+    }
+
+    /// <summary>
+    /// Подтверждение действия (step-up, 17.5): админ проекта поднимает уровень права — none, recent, second-factor. Итог — максимум из
+    /// объявленного кодом приложения и выставленного админом, поэтому ниже объявленного опустить нельзя (apps.step_up_below_declared).
+    /// Запись в журнал — старый и новый итоговый уровень. Токены людей с ролями, куда входит право, устаревают (умный рефреш): новый
+    /// уровень попадает в claim step_up без повторного входа.
+    /// </summary>
+    public async Task<Result<IReadOnlyList<PermissionResponse>, Error>> SetStepUpAsync(
+        string clientId,
+        string name,
+        SetPermissionStepUpRequest request,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        ValidationResult validation = await stepUpValidator.ValidateAsync(request, cancellationToken);
+        if (!validation.IsValid)
+        {
+            return validation.ToError();
+        }
+
+        Result<IReadOnlyList<AppRole>, Error> roles = await identityAdmin.GetAppRolesFreshAsync(clientId, cancellationToken);
+        if (roles.IsFailure)
+        {
+            return roles.Error;
+        }
+
+        AppRole? found = roles.Value.FirstOrDefault(role => string.Equals(role.Name, name, StringComparison.Ordinal));
+        if (found is null)
+        {
+            return IdentityProviderErrors.RoleNotFound(name);
+        }
+
+        if (!IsPermission(found))
+        {
+            return AdminErrors.NotPermission(name);
+        }
+
+        string declared = StepUpLevels.Normalize(found.StepUp);
+        string wanted = request.Level!;
+        if (StepUpLevels.Rank(wanted) < StepUpLevels.Rank(declared))
+        {
+            return AdminErrors.StepUpBelowDeclared(name, declared);
+        }
+
+        // Выше объявленного — усиление админа; равно объявленному или none — усиление снимается (итог — объявленное).
+        string? admin = StepUpLevels.Rank(wanted) > StepUpLevels.Rank(declared) ? wanted : null;
+        string before = found.EffectiveStepUp;
+        AppRole changed = found with { StepUpAdmin = admin };
+        if (string.Equals(found.StepUpAdmin, admin, StringComparison.Ordinal))
+        {
+            return await ListAsync(clientId, cancellationToken);
+        }
+
+        UnitResult<Error> saved = await identityAdmin.UpdateAppRoleAsync(clientId, changed, cancellationToken);
+        if (saved.IsFailure)
+        {
+            return saved.Error;
+        }
+
+        // Роли, в составе которых право: их токены устарели — новый уровень попадёт в claim step_up при обновлении токена.
+        foreach (AppRole role in roles.Value.Where(AppCatalog.IsRole))
+        {
+            Result<IReadOnlyList<string>, Error> composites = await identityAdmin.GetRoleCompositesFreshAsync(clientId, role.Name, cancellationToken);
+            if (composites.IsFailure)
+            {
+                return composites.Error;
+            }
+
+            if (composites.Value.Contains(name, StringComparer.Ordinal))
+            {
+                UnitResult<Error> refreshed = await accessChanges.RoleChangedAsync(clientId, role, cancellationToken);
+                if (refreshed.IsFailure)
+                {
+                    return refreshed.Error;
+                }
+            }
+        }
+
+        await audit.RecordAsync(
+            AuditActions.PERMISSION_STEP_UP_CHANGED, AuditActions.PERMISSION_OBJECT, found.Id ?? Guid.Empty, found.Name,
+            new { app = clientId, stepUp = new { old = before, @new = changed.EffectiveStepUp }, declared, source = AppRoleKinds.SOURCE_ADMIN }, cancellationToken, clientId);
+        return await ListAsync(clientId, cancellationToken);
     }
 
     public async Task<Result<IReadOnlyList<PermissionResponse>, Error>> CreateAsync(

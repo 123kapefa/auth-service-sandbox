@@ -41,6 +41,9 @@ public static class AuditActions
     public const string PERMISSION_CREATED = "PermissionCreated";
     public const string PERMISSION_DELETED = "PermissionDeleted";
 
+    /// <summary>Уровень подтверждения действия (step-up, 17.5) права изменён: админом проекта или кодом приложения. В записи — старый и новый итоговый уровень.</summary>
+    public const string PERMISSION_STEP_UP_CHANGED = "PermissionStepUpChanged";
+
     public const string ROLE_CREATED = "RoleCreated";
     public const string ROLE_UPDATED = "RoleUpdated";
     public const string ROLE_DELETED = "RoleDeleted";

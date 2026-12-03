@@ -67,7 +67,9 @@ public sealed partial class PermissionCatalogSync(
                      || !string.Equals(found.Kind, AppRoleKinds.PERMISSION, StringComparison.Ordinal)
                      || !string.Equals(found.Source, AppRoleKinds.SOURCE_CODE, StringComparison.Ordinal))
             {
-                result = await identityAdmin.UpdateAppRoleAsync(clientId, wanted, cancellationToken);
+                // Атрибуты, которых код не объявляет (усиление подтверждения админом, объявленное приложением), остаются как были.
+                result = await identityAdmin.UpdateAppRoleAsync(
+                    clientId, found with { Description = wanted.Description, Kind = wanted.Kind, Source = wanted.Source }, cancellationToken);
             }
 
             if (result.IsFailure)
