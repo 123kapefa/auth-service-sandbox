@@ -21,6 +21,11 @@ type Props = PageProps<Extract<KcContext, { pageId: "platform-code-login.ftl" }>
 };
 
 /** Секунды → 0:42. */
+/** Маску адреса сервер рисует звёздочками, а они стоят у верхней линии строки и «ползут» вверх — на экране показываем точки по центру. */
+function dots(masked: string): string {
+  return masked.replace(/\*/g, "•");
+}
+
 function clock(seconds: number): string {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
@@ -54,15 +59,9 @@ function CodeStep(props: Props) {
   const footer =
     props.footer ??
     (link ? <LinkCancel href={kcContext.url.loginRestartFlowUrl} i18n={i18n} /> : undefined);
-  const {
-    url,
-    codeChannel,
-    codeDelivery,
-    codeSmsAvailable,
-    codeTarget,
-    codeResendAfter,
-    codeLength,
-  } = kcContext;
+  const { url, codeChannel, codeDelivery, codeSmsAvailable, codeResendAfter, codeLength } =
+    kcContext;
+  const codeTarget = dots(kcContext.codeTarget);
   const { msg, msgStr } = i18n;
   const delivery = codeDelivery ?? (codeChannel === "EMAIL" ? "EMAIL" : "SMS");
   const call = delivery === "CALL";
@@ -272,7 +271,8 @@ function CaptchaStep(props: Props) {
   const footer =
     props.footer ??
     (link ? <LinkCancel href={kcContext.url.loginRestartFlowUrl} i18n={i18n} /> : undefined);
-  const { url, codeChannel, codeDelivery, codeTarget, captchaSiteKey } = kcContext;
+  const { url, codeChannel, codeDelivery, captchaSiteKey } = kcContext;
+  const codeTarget = dots(kcContext.codeTarget);
   const { msg, msgStr, currentLanguage } = i18n;
   const delivery = codeDelivery ?? (codeChannel === "EMAIL" ? "EMAIL" : "SMS");
   const [token, setToken] = useState("");
@@ -367,7 +367,8 @@ function providerName(i18n: I18n, alias: string | undefined): string {
 function LinkStart(props: Props) {
   const { kcContext, i18n, doUseDefaultCss, Template, classes } = props;
   const { kcClsx } = getKcClsx({ doUseDefaultCss, classes });
-  const { url, codeTarget, codeLinkProvider } = kcContext;
+  const { url, codeLinkProvider } = kcContext;
+  const codeTarget = dots(kcContext.codeTarget);
   const { msg, msgStr } = i18n;
   const { submitting, markSubmitting } = useSubmitting();
 

@@ -211,7 +211,7 @@ describe("вход по коду", () => {
 
     await waitFor(() =>
       expect(
-        screen.getByText("Отправили SMS с 6 цифрами на +7 999 *** ** 01."),
+        screen.getByText("Отправили SMS с 6 цифрами на +7 999 ••• •• 01."),
       ).toBeInTheDocument(),
     );
     expect(screen.getByRole("heading", { name: "Код из SMS" })).toBeInTheDocument();
@@ -401,7 +401,7 @@ describe("подтверждение привязки внешнего вход�
     // К чему привязывают — из контекста входа (alias), а не из профиля.
     expect(screen.getByText(/Вы привязываете к нему вход через Яндекс ID/)).toBeInTheDocument();
     expect(
-      screen.getByText("a***@sandbox.test", { selector: "#platform-login-display" }),
+      screen.getByText("a•••@sandbox.test", { selector: "#platform-login-display" }),
     ).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Изменить" })).toBeNull();
     expect(screen.getByRole("button", { name: "Привязать" })).toBeDisabled();
@@ -431,7 +431,7 @@ describe("подтверждение привязки внешнего вход�
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        /Вы привязываете к нему вход через Госуслуги.*отправим код на a\*\*\*@sandbox\.test/,
+        /Вы привязываете к нему вход через Госуслуги.*отправим код на a•••@sandbox\.test/,
       ),
     ).toBeInTheDocument();
     const send = screen.getByRole("button", { name: "Отправить код" });
