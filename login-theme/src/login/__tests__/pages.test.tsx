@@ -377,6 +377,46 @@ describe("капча перед кодом", () => {
   });
 });
 
+describe("подтверждение привязки внешнего входа кодом", () => {
+  it("заголовок, пояснение, адрес скрыт частично без «Изменить», «Привязать» и «Отменить привязку»", async () => {
+    render(
+      <KcPage
+        kcContext={getKcContextMock({
+          pageId: "platform-code-login.ftl",
+          overrides: {
+            codeLink: "true",
+            codeChannel: "EMAIL",
+            codeDelivery: "EMAIL",
+            codeTarget: "a***@sandbox.test",
+          },
+        })}
+      />,
+    );
+
+    expect(
+      await screen.findByRole("heading", { name: "Подтвердите привязку" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Такой аккаунт уже есть/)).toBeInTheDocument();
+    expect(
+      screen.getByText("a***@sandbox.test", { selector: "#platform-login-display" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Изменить" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Привязать" })).toBeDisabled();
+    expect(screen.getByRole("link", { name: "Отменить привязку" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Выбрать другой способ" })).toBeNull();
+  });
+
+  it("обычный вход по коду — без привязки: «Изменить» и «Выбрать другой способ» на месте", async () => {
+    render(
+      <KcPage kcContext={getKcContextMock({ pageId: "platform-code-login.ftl", overrides: {} })} />,
+    );
+
+    expect(await screen.findByRole("link", { name: "Изменить" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Выбрать другой способ" })).toBeInTheDocument();
+    expect(screen.queryByText(/Такой аккаунт уже есть/)).toBeNull();
+  });
+});
+
 describe("«Забыли пароль?»", () => {
   it("номер — той же маской, на сервер уходит цифрами с 7", async () => {
     const { container } = render(

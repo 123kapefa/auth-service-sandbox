@@ -48,15 +48,19 @@ import org.keycloak.services.resource.RealmResourceProvider;
  * учитывается вместе с кодами). Решение «новое ли устройство», выключение человеком и ограничение частоты — в сервисе входа.
  * Ссылка link необязательна (нет надёжного публичного адреса — письмо без неё); присланная проверяется: https (http — только если realm не требует SSL), без логина и пробелов.
  * Выключение уведомлений человеком (17.2): {"event": "new-device-notices-off"} — письмо «уведомления выключены; если это не вы — смените пароль и включите обратно», каналы те же.
- * Ответ: {"sent": "email" | "sms" | "none" | "budget"} (budget — только у new-device и new-device-notices-off: почты нет, а бюджет SMS исчерпан).
+ * Привязка внешнего входа (17.4): {"event": "linked", "method": "yandex" | "esia"} — «к вашему аккаунту привязан вход через …»: письмо на подтверждённую почту, иначе SMS в рамках
+ * дневного бюджета (как у new-device). Сам плагин шлёт его, когда человек подтвердил привязку (LinkNotice).
+ * Ответ: {"sent": "email" | "sms" | "none" | "budget"} (budget — только у new-device, new-device-notices-off и linked: почты нет, а бюджет SMS исчерпан).
  */
 public final class AccountNoticeResource implements RealmResourceProvider {
 
     static final String TEMPLATE = "platform-sign-in-methods.ftl";
     static final String PHONE_CHANGED = "phone-changed";
     static final String PHONE_TEMPLATE = "platform-phone-changed.ftl";
+    static final String LINKED = "linked";
+    static final String LINKED_TEMPLATE = "platform-external-linked.ftl";
     static final List<String> EVENTS = List.of("disabled", "enabled", "unlinked", "reset", PHONE_CHANGED, NewDeviceNoticeRules.EVENT,
-        NewDeviceNoticeRules.EVENT_OFF);
+        NewDeviceNoticeRules.EVENT_OFF, LINKED);
 
     private static final Logger LOG = Logger.getLogger(AccountNoticeResource.class);
 
@@ -112,6 +116,7 @@ public final class AccountNoticeResource implements RealmResourceProvider {
         String sent = switch (notice.event) {
             case NewDeviceNoticeRules.EVENT -> sendNewDevice(realm, user, notice);
             case NewDeviceNoticeRules.EVENT_OFF -> sendNoticesOff(realm, user);
+            case LINKED -> sendLinked(realm, user, notice.method);
             default -> send(realm, user, notice);
         };
         return Response.ok(Map.of("sent", sent)).build();
@@ -193,6 +198,27 @@ public final class AccountNoticeResource implements RealmResourceProvider {
         }
     }
 
+    // Привязан внешний вход (17.4): те же каналы и бюджет SMS, что у уведомления о новом устройстве.
+    String sendLinked(RealmModel realm, UserModel user, String provider) {
+        try {
+            Properties messages = AccountNotices.messages(session, realm, user);
+            Locale locale = session.getContext().resolveLocale(user);
+            String project = AccountNotices.realmName(realm);
+            String method = messages.getProperty(methodKey(provider), provider);
+            return switch (NewDeviceNoticeRules.channel(user.getEmail(), user.isEmailVerified(), AccountNotices.phone(user))) {
+                case EMAIL -> AccountNotices.email(session, realm, user, "platformExternalLinkedEmailSubject", LINKED_TEMPLATE,
+                    NewDeviceNoticeRules.format(messages, locale, "platformExternalLinkedText", project, method),
+                    messages.getProperty("platformExternalLinkedNotYou", "")) ? "email" : "none";
+                case SMS -> sendSms(realm, user, NewDeviceNoticeRules.format(messages, locale, "platformExternalLinkedSms", project, method),
+                    AccountNotices.codeLogin(session));
+                case NONE -> "none";
+            };
+        } catch (EmailException | IOException | RuntimeException e) {
+            LOG.warnf("Уведомление о привязке внешнего входа для %s не отправлено: %s", user.getId(), PersonalData.errorType(e));
+            return "none";
+        }
+    }
+
     // Письма с такой ссылкой http допустимы, только когда realm не требует SSL (стенд, разработка).
     private static boolean allowHttp(RealmModel realm) {
         return realm.getSslRequired() == SslRequired.NONE;
@@ -230,7 +256,7 @@ public final class AccountNoticeResource implements RealmResourceProvider {
         return switch (notice.event) {
             case NewDeviceNoticeRules.EVENT -> NewDeviceNoticeRules.valid(notice, allowHttp);
             case "reset", NewDeviceNoticeRules.EVENT_OFF -> true;
-            case "unlinked", PHONE_CHANGED -> notice.method != null && !notice.method.isBlank();
+            case "unlinked", PHONE_CHANGED, LINKED -> notice.method != null && !notice.method.isBlank();
             default -> SignInMethods.ALL.contains(notice.method);
         };
     }

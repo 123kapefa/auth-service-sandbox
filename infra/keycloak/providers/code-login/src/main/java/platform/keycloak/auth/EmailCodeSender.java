@@ -29,9 +29,16 @@ final class EmailCodeSender implements CodeSender {
     private static final String TEMPLATE = "platform-login-code.ftl";
 
     private final long ttlMinutes;
+    private final boolean link;
 
     EmailCodeSender(CodePolicy policy) {
+        this(policy, false);
+    }
+
+    /** @param link код подтверждения привязки внешнего входа (17.4): в письме — об этом, а не о входе */
+    EmailCodeSender(CodePolicy policy, boolean link) {
         this.ttlMinutes = policy.ttl().toMinutes();
+        this.link = link;
     }
 
     @Override
@@ -54,11 +61,13 @@ final class EmailCodeSender implements CodeSender {
             attributes.put("msg", new MessageFormatterMethod(locale, messages));
             attributes.put("code", code);
             attributes.put("ttlMinutes", ttlMinutes);
+            attributes.put("linkCode", link);
 
             FreeMarkerProvider freeMarker = session.getProvider(FreeMarkerProvider.class);
             String html = freeMarker.processTemplate(attributes, "html/" + TEMPLATE, theme);
             String text = freeMarker.processTemplate(attributes, "text/" + TEMPLATE, theme);
-            String subject = new MessageFormat(messages.getProperty("platformCodeEmailSubject", "platformCodeEmailSubject"), locale)
+            String subjectKey = link ? "platformLinkCodeEmailSubject" : "platformCodeEmailSubject";
+            String subject = new MessageFormat(messages.getProperty(subjectKey, subjectKey), locale)
                 .format(new Object[] {realmName});
 
             session.getProvider(EmailSenderProvider.class).send(realm.getSmtpConfig(), target, subject, text, html);

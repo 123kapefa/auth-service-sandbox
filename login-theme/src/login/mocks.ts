@@ -49,6 +49,7 @@ export const { getKcContextMock } = createGetKcContextMock({
       captchaRequired?: string;
       captchaStep?: string;
       captchaSiteKey?: string;
+      codeLink?: string;
     },
   } satisfies KcContextExtensionPerPage,
   overrides: {

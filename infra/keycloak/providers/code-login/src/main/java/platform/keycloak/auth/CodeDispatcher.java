@@ -12,6 +12,7 @@ import java.util.Optional;
 import java.util.function.Function;
 
 import org.jboss.logging.Logger;
+import org.keycloak.forms.login.LoginFormsProvider;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.RealmModel;
 
@@ -165,6 +166,33 @@ final class CodeDispatcher {
             case CodeRules.SendResult.TooEarly early -> new Outcome.TooEarly(current, early.retryAfterSeconds());
             case CodeRules.SendResult.Locked locked -> new Outcome.Locked(current, locked.retryAfterSeconds());
         };
+    }
+
+    /**
+     * Что показать на экране кода после отправки: сообщение (пауза, блокировка, отказ защиты) и капча. Одинаково для
+     * входа, смены номера и подтверждения привязки.
+     */
+    static void present(LoginFormsProvider form, Outcome outcome, boolean smsRequested) {
+        switch (outcome) {
+            case Outcome.Sent ignored -> {
+                // экран кода без сообщения
+            }
+            case Outcome.TooEarly early -> form.setInfo("platformCodeTooEarly", early.retryAfter());
+            case Outcome.Locked locked -> form.setError("platformCodeLocked", locked.retryAfter());
+            case Outcome.Refused refused -> {
+                if (refused.captcha()) {
+                    // Код не ушёл: экран «Проверка» — капча и та же отправка ещё раз.
+                    form.setAttribute("captchaRequired", "true");
+                    form.setAttribute("captchaStep", "true");
+                    if (smsRequested) {
+                        // Просили SMS, а код ещё по звонку: после капчи — снова «Прислать SMS», а не второй звонок.
+                        form.setAttribute("codeDelivery", CodeDelivery.SMS.name());
+                    }
+                }
+                form.setError(refused.message(), refused.parameters());
+            }
+            case Outcome.Failed ignored -> form.setError("platformCodeSendFailed");
+        }
     }
 
     /** Проверка введённого кода (сохраняет новое состояние, кроме «нет кода» и «заблокирован»). */

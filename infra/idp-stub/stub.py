@@ -48,6 +48,21 @@ YANDEX_PEOPLE = {
     "otp": {"id": "1130000004", "login": "otp.yandex", "first_name": "С", "last_name": "Двухфакторной",
             "default_email": "otp.yandex@sandbox.test", "emails": ["otp.yandex@sandbox.test"],
             "default_phone": {"id": 4, "number": "+79990000006"}},
+    # 17.4: аккаунты без пароля (check-link-by-code.sh создаёт их сам): привязка — код на номер или почту аккаунта, а не пароль.
+    # По номеру аккаунта 79990000121 (только телефон):
+    "nopass": {"id": "1130000021", "login": "nopass.yandex", "first_name": "Без", "last_name": "Пароля",
+               "default_email": "nopass.yandex@sandbox.test", "emails": ["nopass.yandex@sandbox.test"],
+               "default_phone": {"id": 21, "number": "+79990000121"}},
+    # По подтверждённой почте аккаунта (телефона у аккаунта нет; в профиле Яндекса — без телефона):
+    "nopassmail": {"id": "1130000022", "login": "nopassmail.yandex", "first_name": "Только", "last_name": "Почта",
+                   "default_email": "nopass.mail@sandbox.test", "emails": ["nopass.mail@sandbox.test"]},
+    # По почте аккаунта, у которого почта не подтверждена и номера нет: подтвердить нечем.
+    "nochannel": {"id": "1130000023", "login": "nochannel.yandex", "first_name": "Нечем", "last_name": "Подтвердить",
+                  "default_email": "nochannel@sandbox.test", "emails": ["nochannel@sandbox.test"]},
+    # Номер аккаунта 79990000122 — только для проверки блокировки неверных кодов привязки.
+    "locked": {"id": "1130000024", "login": "locked.yandex", "first_name": "Не", "last_name": "Подобрал",
+               "default_email": "locked.yandex@sandbox.test", "emails": ["locked.yandex@sandbox.test"],
+               "default_phone": {"id": 22, "number": "+79990000122"}},
     "nophone": {"id": "1130000003", "login": "nophone.yandex", "first_name": "Без", "last_name": "Телефона",
                 "default_email": "nophone.yandex@sandbox.test", "emails": ["nophone.yandex@sandbox.test"]},
 }

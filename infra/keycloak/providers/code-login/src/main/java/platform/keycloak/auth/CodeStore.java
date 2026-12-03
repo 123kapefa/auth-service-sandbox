@@ -17,6 +17,8 @@ final class CodeStore {
     static final String LOGIN = "platform-code-login:";
     /** Коды смены номера: код входа на тот же номер для смены не годится, и наоборот. */
     static final String PHONE_CHANGE = "platform-phone-change:";
+    /** Коды подтверждения привязки внешнего входа (17.4): ни вход, ни смена номера по ним не проходят. */
+    static final String LINK = "platform-link-code:";
 
     // Сколько держится занятость отправки: дольше любого звонка провайдера, короче любой паузы перед повтором.
     private static final long SEND_CLAIM_SECONDS = 30;

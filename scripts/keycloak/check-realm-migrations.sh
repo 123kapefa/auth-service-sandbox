@@ -37,7 +37,9 @@ profile_locked() {
 }
 # Кабинет Keycloak (миграция 0004): включены ли клиенты account и account-console.
 account_clients() { echo "$(kc_get "/clients?clientId=account" 'r[0]["enabled"]')/$(kc_get "/clients?clientId=account-console" 'r[0]["enabled"]')"; }
-# Всё, что дают миграции 0001 (6б), 0002 (10), 0003 (сброс пароля), 0004 (кабинет Keycloak) 0006 (согласие), 0009 (второй фактор для ролей с правами управления), 0007 (слушатель событий без логина в логе) 0008 (право смены номера за человека, разрешение менять логин-номер и закрытый для пользователей профиль) и 0010 (проверка паролей по базам утечек), — одной строкой.
+# Шаг «подтвердите, что аккаунт ваш» при привязке внешнего входа (миграция 0011): последний в сценарии «platform link existing».
+link_step() { kc_get "/authentication/flows/platform%20link%20existing/executions" '[e["providerId"] for e in r][-1]'; }
+# Всё, что дают миграции 0001 (6б), 0002 (10), 0003 (сброс пароля), 0004 (кабинет Keycloak) 0006 (согласие), 0009 (второй фактор для ролей с правами управления), 0007 (слушатель событий без логина в логе) 0008 (право смены номера за человека, разрешение менять логин-номер и закрытый для пользователей профиль) 0010 (проверка паролей по базам утечек) и 0011 (привязка внешнего входа кодом), — одной строкой.
 migrated() {
   echo "почта: $(kc_get /authentication/required-actions/UPDATE_EMAIL 'r["enabled"], r["config"].get("verifyEmail")')" \
     "· возврат: $(kc_get "/clients/$BFF_ID" 'bool(r.get("baseUrl"))')" \
@@ -53,7 +55,8 @@ migrated() {
     "· капча: $(kc_get "" '"'"$CAPTCHA"'" in r["browserSecurityHeaders"]["contentSecurityPolicy"]')" \
     "· сброс: $(reset_flow)" \
     "· кабинет Keycloak: $(account_clients)" \
-    "· пароли: $(kc_get "" '"platformPwned(on)" in r["passwordPolicy"]')"
+    "· пароли: $(kc_get "" '"platformPwned(on)" in r["passwordPolicy"]')" \
+    "· привязка: $(link_step)"
 }
 # Снимок realm, который могла тронуть миграция: настройки, действия, роли, клиент входа, состав admin.
 snapshot() {
@@ -65,7 +68,7 @@ snapshot() {
 # deploy — развёртывание: контейнер мигратора, как при docker compose up. Печатает его вывод.
 deploy() { COMPOSE_IGNORE_ORPHANS=1 docker compose --project-directory "$ROOT" --progress quiet run --rm --no-deps realm-migrator 2>&1; }
 
-TEMPLATE="почта: True true · возврат: True · учётка: ['manage-branding', 'manage-sign-in'] · admin: ['branding.manage', 'invitations.manage', 'sign-in.manage', 'users.phone.change'] · номер: True · ключ: True · согласие: True False · второй фактор: True False · слушатели: ['platform-event-log'] · логин: True · профиль: True · капча: True · сброс: platform reset credentials: platform-reset-choose-user · кабинет Keycloak: False/False · пароли: True"
+TEMPLATE="почта: True true · возврат: True · учётка: ['manage-branding', 'manage-sign-in'] · admin: ['branding.manage', 'invitations.manage', 'sign-in.manage', 'users.phone.change'] · номер: True · ключ: True · согласие: True False · второй фактор: True False · слушатели: ['platform-event-log'] · логин: True · профиль: True · капча: True · сброс: platform reset credentials: platform-reset-choose-user · кабинет Keycloak: False/False · пароли: True · привязка: platform-link-confirm"
 
 echo "1. Стенд из шаблона"
 check "realm — как из шаблона, версия — последняя" "$(migrated) / $(kc_get "" 'r["attributes"].get("platform.realmVersion")')" "$TEMPLATE / $LATEST"
@@ -94,6 +97,9 @@ kc_put PUT /users/profile "$(kc_get /users/profile 'json.dumps({**r, "unmanagedA
 kc_put PUT "" '{"eventsListeners": ["jboss-logging"], "editUsernameAllowed": false}' > /dev/null
 # Политика паролей без проверки по утечкам (миграция 0010) — как до неё.
 kc_put PUT "" '{"passwordPolicy": "length(8) and maxLength(128) and notUsername"}' > /dev/null
+# Привязка внешнего входа — шаг «пароль» вместо «пароль или код» (миграция 0011) — как до неё.
+kc_put DELETE "/authentication/executions/$(kc_get "/authentication/flows/platform%20link%20existing/executions" '[e["id"] for e in r if e["providerId"] == "platform-link-confirm"][0]')" "" > /dev/null
+kc_put POST /authentication/flows/platform%20link%20existing/executions/execution '{"provider": "platform-link-password"}' > /dev/null
 # Сброс пароля — встроенный сценарий, копию (миграция 0003) удаляем.
 kc_put PUT "" '{"resetCredentialsFlow": "reset credentials"}' > /dev/null
 kc_put DELETE "/authentication/flows/$(kc_get "/authentication/flows" '[f["id"] for f in r if f["alias"] == "platform reset credentials"][0]')" "" > /dev/null
@@ -102,7 +108,7 @@ for client in account account-console; do
 done
 OTHERS=$(others)
 check "до развёртывания: ничего из 6б и 10" "$(migrated)" \
-  "почта: False None · возврат: False · учётка: [] · admin: [] · номер: False · ключ: False · согласие: False False · второй фактор: False False · слушатели: ['jboss-logging'] · логин: False · профиль: False · капча: False · сброс: reset credentials: reset-credentials-choose-user · кабинет Keycloak: True/True · пароли: False"
+  "почта: False None · возврат: False · учётка: [] · admin: [] · номер: False · ключ: False · согласие: False False · второй фактор: False False · слушатели: ['jboss-logging'] · логин: False · профиль: False · капча: False · сброс: reset credentials: reset-credentials-choose-user · кабинет Keycloak: True/True · пароли: False · привязка: platform-link-password"
 check "до развёртывания: версии нет" "$(kc_get "" 'r["attributes"].get("platform.realmVersion")') / $("$ROOT/scripts/project/migrate-realms.py" --status "$REALM")" \
   "None / $REALM: версия 0 из $LATEST"
 

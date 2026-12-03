@@ -1,7 +1,7 @@
 <#ftl output_format="plainText">
-${msg("platformCodeEmailText", realmName)}
+<#if linkCode!false>${msg("platformLinkCodeEmailText", realmName)}<#else>${msg("platformCodeEmailText", realmName)}</#if>
 
 ${code}
 
 ${msg("platformCodeEmailExpires", ttlMinutes)}
-${msg("platformCodeEmailIgnore")}
+<#if linkCode!false>${msg("platformLinkCodeEmailIgnore")}<#else>${msg("platformCodeEmailIgnore")}</#if>

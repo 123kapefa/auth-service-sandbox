@@ -29,6 +29,8 @@ type CodeScreen = {
   captchaStep?: string;
   /** Ключ клиента Яндекс SmartCaptcha (нет — капча не настроена; sandbox-stub — галочка заглушки стенда). */
   captchaSiteKey?: string;
+  /** "true" — подтверждение привязки внешнего входа (Яндекс ID, Госуслуги) кодом, а не вход (17.4). */
+  codeLink?: string;
 };
 
 export type KcContextExtensionPerPage = {

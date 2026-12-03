@@ -42,18 +42,15 @@ export default function CodeLogin(props: Props) {
 }
 
 function CodeStep(props: Props) {
-  const {
-    kcContext,
-    i18n,
-    doUseDefaultCss,
-    Template,
-    classes,
-    title,
-    submitLabel,
-    footer,
-    changeName,
-  } = props;
+  const { kcContext, i18n, doUseDefaultCss, Template, classes, changeName } = props;
   const { kcClsx } = getKcClsx({ doUseDefaultCss, classes });
+  // Подтверждение привязки внешнего входа (17.4): свой заголовок, кнопка и «Отменить»; адрес уже выбран аккаунтом — «Изменить» нет.
+  const link = kcContext.codeLink === "true";
+  const title = props.title ?? (link ? i18n.msg("platformLinkTitle") : undefined);
+  const submitLabel = props.submitLabel ?? (link ? i18n.msgStr("platformLinkConfirm") : undefined);
+  const footer =
+    props.footer ??
+    (link ? <LinkCancel href={kcContext.url.loginRestartFlowUrl} i18n={i18n} /> : undefined);
   const {
     url,
     codeChannel,
@@ -130,10 +127,15 @@ function CodeStep(props: Props) {
       headerNode={heading}
     >
       <div className="grid gap-4">
+        {link && (
+          <p id="platform-link-hint" className="text-sm leading-relaxed">
+            {msg("platformLinkHint")}
+          </p>
+        )}
         <LoginBox
           login={codeTarget}
           label={msgStr("platformLoginChange")}
-          href={changeName ? undefined : url.loginRestartFlowUrl}
+          href={changeName || link ? undefined : url.loginRestartFlowUrl}
           formId={changeName ? "platform-code-change-form" : undefined}
           name={changeName}
         />
@@ -260,8 +262,13 @@ function CodeStep(props: Props) {
 
 /** «Проверка»: код не ушёл без капчи. Капча — в форме отправки, ответ уходит полем smart-token. */
 function CaptchaStep(props: Props) {
-  const { kcContext, i18n, doUseDefaultCss, Template, classes, title, footer, changeName } = props;
+  const { kcContext, i18n, doUseDefaultCss, Template, classes, changeName } = props;
   const { kcClsx } = getKcClsx({ doUseDefaultCss, classes });
+  const link = kcContext.codeLink === "true";
+  const title = props.title ?? (link ? i18n.msg("platformLinkTitle") : undefined);
+  const footer =
+    props.footer ??
+    (link ? <LinkCancel href={kcContext.url.loginRestartFlowUrl} i18n={i18n} /> : undefined);
   const { url, codeChannel, codeDelivery, codeTarget, captchaSiteKey } = kcContext;
   const { msg, msgStr, currentLanguage } = i18n;
   const delivery = codeDelivery ?? (codeChannel === "EMAIL" ? "EMAIL" : "SMS");
@@ -288,7 +295,7 @@ function CaptchaStep(props: Props) {
         <LoginBox
           login={codeTarget}
           label={msgStr("platformLoginChange")}
-          href={changeName ? undefined : url.loginRestartFlowUrl}
+          href={changeName || link ? undefined : url.loginRestartFlowUrl}
           formId={changeName ? "platform-code-change-form" : undefined}
           name={changeName}
         />
@@ -335,5 +342,20 @@ function CaptchaStep(props: Props) {
         />
       )}
     </Template>
+  );
+}
+
+/** «Отменить привязку»: начать вход заново, ничего не привязав. */
+function LinkCancel({ href, i18n }: { href: string; i18n: I18n }) {
+  return (
+    <p className="mt-4 text-center text-sm">
+      <a
+        id="platform-link-cancel"
+        href={href}
+        className="underline underline-offset-4 hover:text-muted-foreground"
+      >
+        {i18n.msg("platformLinkCancel")}
+      </a>
+    </p>
   );
 }
