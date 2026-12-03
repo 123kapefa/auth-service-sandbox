@@ -40,6 +40,7 @@ Grafana «Сервис входа», а в [alerts.yml](../deploy/monitoring/ale
 | `auth_retention_deleted_total` | `kind` | удалено очисткой по срокам хранения: `audit`, `login_devices`, `invitations`, `account_deletions`; только счёт строк, без данных ([personal-data.md](personal-data.md#сколько-хранится)) |
 | `auth_support_actions_total` | `action`, `result` | действия поддержки за человека: `phone_change` (смена номера), `external_unlink` (отвязка внешнего входа); `ok` — сделано, `partial` — сделано, но сессии человека завершить не удалось, `refused` — отказ по правилам (4xx), `error` — сбой Keycloak или базы. Номеров и идентификаторов в метках нет ([support-actions.md](support-actions.md)) |
 | `auth_support_notices_total` | `result` | уведомление человеку о действии поддержки: `email`, `sms` (только при отвязке), `no_email` (слать некуда), `failed` (не вышло) |
+| `auth_new_device_notices_total` | `result` | письмо о входе с нового устройства ([login-hardening.md](login-hardening.md#письмо-о-входе-с-нового-устройства)): `sent` (письмо или SMS ушло), `no_channel` (писать некуда: нет подтверждённой почты и номера, либо почты нет и бюджет SMS исчерпан), `disabled_by_user` (человек выключил), `throttled` (за сутки уже `Notifications:NewDeviceMaxPerDay`), `failed` (не вышло: Keycloak, почта или база недоступны). Вход при любом исходе состоялся; почт, номеров и идентификаторов в метках нет. Не растёт, если устройство не новое или уведомления выключены в проекте |
 | `platformauth_token_checks_total` | `status` | проверка токена по отметкам отзыва: `valid`, `revoked`, `access_changed`, `unavailable` |
 | `platformauth_revocation_store_errors_total` | `mode`, `kind` | Redis не ответил (`connection`) или отказал (`server`: ACL, пароль); `mode` — режим при сбое |
 | `platformauth_revocation_writes_total` | `kind`, `result` | записи отметок отзыва |
@@ -63,6 +64,10 @@ Grafana «Сервис входа», а в [alerts.yml](../deploy/monitoring/ale
 `platform_code_sent_total`, `platform_code_verified_total` (доля введённых — второе на первое), `platform_code_cost_kopecks_total`,
 `platform_code_refused_total{reason}`, `platform_code_budget_alerts_total{percent}`, `platform_code_captcha_unavailable_total`;
 метки `realm`, `channel`.
+
+Проверка паролей по базам утечек (политика `platformPwned`): `platform_pwned_checks_total{realm,result}` — `checked_clean` (пароль не найден), `checked_pwned` (найден, пароль отклонён), `error` (сервис проверки недоступен, пароль принят без проверки;
+после сбоя сервис минуту не вызывается, а в журнале Keycloak раз за паузу одна строка WARN с кратким кодом причины). Счётчик создаётся нулями при старте. Метрики плагина привязки внешнего входа отдельной нет: коды привязки считаются в тех же `platform_code_*`
+([login-hardening.md](login-hardening.md#привязка-внешнего-входа-кодом)).
 
 ## Логи и сквозная трассировка
 
@@ -178,6 +183,9 @@ Alertmanager подавляет оповещения-следствия: пок�
 `account_deletion` (`auth_rate_limited_total`). Эти счётчики есть и видны запросом, но на них никто не будит: что смотреть и когда — [operations.md](operations.md#удаление-аккаунта-очистка-по-срокам-выгрузка). На панелях Grafana их тоже нет.
 
 **Оповещений на действия поддержки нет.** Правил на `auth_support_actions_total{result="error"}` и `{result="partial"}` (сессии человека остались открытыми), на `auth_support_notices_total{result="failed"}` и `{result="no_email"}` (человек не узнал о смене номера) в `alerts.yml` нет, панелей на дашборде тоже ([support-actions.md](support-actions.md)). Смотрите счётчики запросом: `partial` и `failed` — повод написать человеку.
+
+**Оповещений на усиление входа нет.** В `alerts.yml` нет правил на `auth_new_device_notices_total` (доля `failed` и `no_channel`, `throttled`), на `platform_pwned_checks_total{result="error"}` (проверка паролей молча принимает всё, пока сервис проверки недоступен),
+на 401 `auth.step_up_required` и на отказы второго фактора у админов; панелей на дашборде Grafana у них тоже нет. Метрики есть и видны запросом; что смотреть и когда — [operations.md](operations.md#усиление-входа-письма-о-новом-устройстве-проверка-паролей).
 
 **Исключение — оповещения об очереди событий** (`AuthOutboxStuck`, `AuthOutboxDead`, `AuthEventsNotQueued`): проверены только модульными тестами `alerts_test.yml` (promtool, пункт 1). Живого сбоя
 (получатель молчит и сообщение уходит в «мёртвые», база недоступна при блокировке) в `check-alerts.sh` нет; `check-events.sh` проверяет доставку и метрики, а не оповещения. Оповещений на долю неудачных

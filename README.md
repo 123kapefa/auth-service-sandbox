@@ -24,7 +24,8 @@ Keycloak отвечает за вход (пароль, почта, телефо�
 [docs/events.md](docs/events.md) и пакет `Platform.AuthService.Events`; описание публичного API — `docs/api/openapi.json` (отдаётся по `/openapi/v1.json`); единый формат ошибок —
 [docs/api-errors.md](docs/api-errors.md); TypeScript-клиент — [`packages/auth-service-client`](packages/auth-service-client/README.md); приглашение сотрудников по ссылке —
 [docs/access-and-roles.md](docs/access-and-roles.md#приглашения-сотрудников); действия поддержки за человека (смена номера, отвязка внешнего входа) — [docs/support-actions.md](docs/support-actions.md). Персональные данные (согласие при входе, выгрузка и удаление аккаунта, сроки хранения) и что согласовать с юристом —
-[docs/personal-data.md](docs/personal-data.md).
+[docs/personal-data.md](docs/personal-data.md). Усиление входа (второй фактор для администраторов, письмо о новом устройстве, проверка паролей по утечкам, привязка внешнего входа кодом, подтверждение опасных действий приложения) —
+[docs/login-hardening.md](docs/login-hardening.md).
 
 ## Структура
 

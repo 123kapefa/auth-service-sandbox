@@ -52,6 +52,7 @@
 | `auth.token_invalid` | 401 | Токен не принят (подпись, издатель, аудитория) или отозван. Войдите заново. |
 | `auth.token_expired` | 401 | Токен просрочен. Обновите его (`POST /auth/refresh`) или войдите заново. |
 | `auth.access_changed` | 401 | Роли или состав роли изменились. Обновите токен (`POST /auth/refresh`) и повторите запрос; заголовок `WWW-Authenticate` содержит `error_description="access_changed"`. |
+| `auth.step_up_required` | 401 | Действие требует подтверждения входа (step-up, [login-hardening.md](login-hardening.md#подтверждение-действия-приложения-step-up)): право есть, а вход не свежий или нет второго фактора. Токен не обновляйте: в `error.details` — `level` (`recent` или `second-factor`) и `maxAgeSeconds`, в заголовке `WWW-Authenticate: Bearer error="insufficient_user_authentication", max_age="…"` (для `second-factor` ещё `acr_values="second-factor"`). Отправьте человека на `/auth/login?reauth=true&level=…` и повторите действие после возврата. Токен сервиса по ключу это не касается; права нет вовсе — обычный 403 `auth.permission_missing`. |
 | `auth.revocation_unavailable` | 503 | Хранилище отзывов недоступно, режим «закрыто». Подождите `Retry-After` (5 с) и повторите. |
 | `auth.forbidden` | 403 | Отказ без уточнения причины. |
 | `auth.permission_missing` | 403 | У роли нет нужного права в этом приложении. |
@@ -96,6 +97,19 @@
 | `sign_in_methods.last_method` | 409 | Отвязка оставила бы человека без способа входа: сначала другой способ или ключ доступа. |
 | `sign_in_methods.not_linked` | 404 | Такой внешний вход к аккаунту не привязан. |
 | `value.is.required`, `length.is.invalid`, `invalid.format` | 400 | Номер пустой, длиннее 32 символов или не номер (поле `phone`). |
+
+Коды усиления входа ([login-hardening.md](login-hardening.md#коды-ошибок-и-ответов)):
+
+| Код | HTTP | Значение и что делать |
+|---|---|---|
+| `auth.second_factor_not_configured` | 409 | `GET /auth/login?reauth=true&level=second-factor`: у человека нет приложения-аутентификатора, кодов восстановления и ключа доступа, повторный вход ничего не изменит. Покажите «настройте второй фактор в кабинете». Приложения на своём OIDC-клиенте этой проверки не получают |
+| `auth.step_up.unknown_level` | 400 | `level` в `/auth/login` — не `recent` и не `second-factor` (`none` тоже не принимается). Поле `level` |
+| `apps.step_up_below_declared` | 409 | `PUT …/permissions/{name}/step-up`: админ выбрал уровень ниже объявленного приложением; ниже опустить нельзя, только усилить. Поле `level` |
+| `auth.reauthentication_required` | 403 | Нужен недавний вход (не старше 5 минут): `GET /auth/login?reauth=true`. Теперь и при изменении уровня подтверждения права, включении и выключении второго фактора администраторов, выключении уведомлений о новом устройстве |
+| `second_factor.caller_unprotected` | 400 | Включить второй фактор для администраторов хочет человек без приложения-аутентификатора и ключа доступа: сначала настроить фактор себе |
+| `second_factor_settings.invalid`, `pwned_passwords.invalid` | 400 | Плагин Keycloak не принял настройку |
+| `second_factor_settings.not_installed`, `pwned_passwords.not_installed` | 500 | В Keycloak нет плагина с этой настройкой (старый образ): обновите образ |
+| `second_factor_settings.not_permitted`, `pwned_passwords.not_permitted` | 500 | Служебной учётке сервиса не выдана роль realm `manage-sign-in` |
 
 ## Как разбирать в своём сервисе
 

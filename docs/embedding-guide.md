@@ -126,6 +126,34 @@ app.MapPost("/api/notifications", ...).RequireService("notifications.send");   /
 
 Право, которое проверяет код, в админке не удалить; роли заводятся один раз — дальше их составом управляет админ.
 
+### Подтверждение опасных действий (step-up)
+
+Вход общий на проект, но отдельное право можно защитить подтверждением: перед отменой заказа человек должен был войти не раньше нескольких минут назад (`recent`) или ещё и подтвердить второй фактор (`second-factor`).
+Приложение объявляет **минимум** в каталоге, админ проекта может только усилить (в админке, раздел «Роли» приложения, карточка «Права», у права блок «Подтверждение», [access-and-roles.md](access-and-roles.md)); итог — максимум.
+
+```csharp
+using AuthService.Contracts.Services;   // StepUpLevels
+
+builder.Services.AddAppCatalog(builder.Configuration, catalog => catalog
+    .Permission("orders.cancel", "Отменить свой заказ", StepUpLevels.RECENT)   // или .RequireStepUp("orders.cancel", StepUpLevels.RECENT)
+    .Role("customer", "Покупатель", "orders.view", "orders.cancel"));
+
+app.MapPost("/api/orders/{number:int}/cancel", ...).RequirePermissions("orders.cancel");
+```
+
+Больше ничего в сервисе не нужно: `RequirePermissions` сам смотрит claim `step_up` токена и отвечает **401 `auth.step_up_required`**, когда вход не свежий (`error.details`: `level` и `maxAgeSeconds`; заголовок `WWW-Authenticate` по RFC 9470).
+Срок «свежего» входа — `StepUp:RecentMinutes` в настройках **вашего** сервиса (по умолчанию 5, от 1 до 1440). Пример — `orders.cancel` в «Заказах» (`samples/shop`, проверка `check-step-up.sh`).
+
+**Обработка 401 на странице.** Это не истёкший токен: обновлять его не нужно. Нужно отправить человека на повторный вход и вернуть обратно, а после возврата повторить действие (несохранённый ввод сохраняет приложение):
+
+- модуль `platform-login.js`: `PlatformLogin.create({ …, onStepUpRequired: (needed) => показать «Подтвердите вход» })`, по кнопке — `auth.confirmStepUp()` (повторный вход `prompt=login`); `auth.stepUpOf(тело ответа)` — разобрать ответ своих запросов; `auth.fetch` такой 401 не обновляет и не повторяет;
+- TypeScript-клиент: ошибка `AuthServiceError` с `error.stepUp`, опция `onStepUpRequired` у `createAuthClient`, `loginUrl({ returnTo, reauth: true, level })`; в React — `useStepUp()` (`required`, `confirm()`, `dismiss()`).
+
+**Ограничения.** Приложение на **старом** пакете `Platform.Authentication` claim `step_up` игнорирует: защиты нет, пока пакет не обновлён; токены, выданные до усиления, действуют до обновления (около 15 минут), а объявление из кода токены не переиздаёт.
+`GET /auth/login?reauth=true&level=second-factor` у человека без второго фактора отвечает 409 `auth.second_factor_not_configured`, но приложения на своём OIDC-клиенте (`platform-login.js`, NextAuth) этой проверки не получают: человек без фактора увидит тот же 401 после возврата,
+и приложение само должно сказать, что фактор настраивается в кабинете. Человек только с ключом доступа может войти паролем и снова получить 401. Действия самого сервиса входа (выдача `admin`, смена номера, удаление аккаунта) используют прежнее
+`auth.reauthentication_required`. Все детали — [login-hardening.md](login-hardening.md#подтверждение-действия-приложения-step-up), решение — [ADR 0031](tech/adr/0031-step-up-per-app.md).
+
 ## 5. Страница приложения
 
 Готовый модуль входа — у сервиса входа проекта, своей библиотеки не нужно:
@@ -145,7 +173,7 @@ app.MapPost("/api/notifications", ...).RequireService("notifications.send");   /
 ```
 
 `auth.fetch` сам обновляет токен, когда тот истёк или у человека изменились роли и режим (ответ `401 access_changed`).
-Пример целиком — `samples/shop/Orders/wwwroot/index.html`.
+Пример целиком — `samples/shop/Orders/wwwroot/index.html`. 401 `auth.step_up_required` (опасное действие требует подтвердить вход) модуль отдаёт как есть и сообщает `onStepUpRequired` — [подтверждение опасных действий](#подтверждение-опасных-действий-step-up).
 
 ## 6. Ключи: сервис сервису
 
@@ -204,12 +232,12 @@ builder.Services.AddHttpClient<NotificationsClient>(c => c.BaseAddress = new Uri
 (`Events:*`, в бою — только https и публичные адреса) — [environments.md](environments.md#события-очередь-доставки-и-приглашения). Доставка «хотя бы раз»: обработчик должен быть безопасен к повтору.
 
 **TypeScript-клиент** — `packages/auth-service-client` (`@platform/auth-service-client`): вход, обновление и выход по публичному API сервиса (`/auth/login`, `/auth/refresh`, `/auth/logout`, `/me/`),
-разбор ошибок в `AuthServiceError`, ожидание `Retry-After` при 429, одно обновление токена на все параллельные запросы при 401. Без зависимостей; React нужен только для обвязки. Три входа:
+разбор ошибок в `AuthServiceError`, ожидание `Retry-After` при 429, одно обновление токена на все параллельные запросы при 401 (но не при `auth.step_up_required`: подтверждение входа — `onStepUpRequired`, `useStepUp()`). Без зависимостей; React нужен только для обвязки. Три входа:
 
 | Что | Для чего |
 |---|---|
 | `createAuthClient` (`@platform/auth-service-client`) | свой фронтенд (SPA) на API сервиса входа |
-| `@platform/auth-service-client/react` — `AuthProvider`, `useAuth` | состояние входа в React: `status`, `user`, `can`, `login`, `logout` |
+| `@platform/auth-service-client/react` — `AuthProvider`, `useAuth`, `useStepUp` | состояние входа в React: `status`, `user`, `can`, `login`, `logout`; `useStepUp()` — подтверждение опасного действия |
 | `@platform/auth-service-client/next-auth` — `authServiceProvider`, `authServiceCallbacks` | приложение на Next.js: вход — обычный OIDC (код + PKCE) с realm проекта, access-токен обновляется по refresh |
 
 Что учесть:
@@ -236,6 +264,9 @@ builder.Services.AddHttpClient<NotificationsClient>(c => c.BaseAddress = new Uri
 
 **Ошибки.** Любой ответ с ошибкой — один JSON: `error.messages[].code`, `type`, `behavior`, `traceId`. Это же верно для 401, 403, 404, 405, 415, 400, 429 и 500, в том числе у ваших сервисов, подключивших
 `Platform.Authentication`. Коды и что с ними делать — [api-errors.md](api-errors.md).
+
+**Привязка внешнего входа.** Если человек входит через Яндекс ID или Госуслуги и в проекте уже есть его аккаунт, страница входа просит подтвердить, что аккаунт его: паролем, а у кого пароля нет — кодом на подтверждённую почту или номер аккаунта.
+Приложению ничего делать не нужно: это страницы сервиса входа. Для вашей поддержки: «код не пришёл» чаще всего значит, что у аккаунта нет подтверждённой почты и номера (человек входит другим способом и привязывает вход в кабинете) или сработала блокировка после серии неверных кодов — [login-hardening.md](login-hardening.md#привязка-внешнего-входа-кодом).
 
 **Приглашение сотрудников.** Новому сотруднику роль выдаётся приглашением: админ получает ссылку и передаёт её (письмо сервис не шлёт), человек входит сам — [access-and-roles.md](access-and-roles.md#приглашения-сотрудников).
 
@@ -309,4 +340,6 @@ LMS с собственным сервером входа (OpenIddict + ASP.NET 
 | 403 при старте сервиса в логе каталога | ключу не выдан `service.catalog.declare` или код ключа не совпадает с кодом приложения |
 | Человек вошёл, а прав нет | у приложения нет роли по умолчанию (`add-app.py --default-role`) или в ней нет прав |
 | После перевыпуска сервис не шлёт запросы | старый секрет в настройках; с секретом в файле — записать новый в файл |
+| Опасное действие проходит без подтверждения | пакет `Platform.Authentication` старый (claim `step_up` не читается) или у права нет уровня (`StepUpLevels.RECENT` в `AddAppCatalog`); токен выдан до усиления — до 15 минут |
+| 401 `auth.step_up_required` по кругу после возврата со входа | уровень `second-factor`, а человек вошёл без фактора (есть только ключ доступа, вход паролем); для `recent` — клиент не отправляет человека на повторный вход (`confirmStepUp()`) |
 | Пакет обновили, а изменений нет | одна и та же версия пакета в кэше NuGet — собирать через `pack.sh` и `platform-version.props` |
