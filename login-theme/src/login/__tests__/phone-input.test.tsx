@@ -47,7 +47,8 @@ describe("поле «телефон или почта»: код страны о�
     const country = screen.getByRole("combobox", { name: "Страна и код набора" });
 
     expect(country).toHaveValue("RU");
-    expect(input).toHaveAttribute("inputmode", "numeric");
+    // Смешанное поле «телефон или почта»: клавиатура с буквами, иначе на телефоне не перейти в почту.
+    expect(input).toHaveAttribute("inputmode", "text");
     await userEvent.type(input, "89990000001");
     expect(input).toHaveValue("(999) 000-00-01");
     expect(sent()).toBe("79990000001");
@@ -119,7 +120,8 @@ describe("поле «телефон или почта»: код страны о�
     await userEvent.clear(input);
 
     expect(screen.getByRole("combobox")).toBeInTheDocument();
-    expect(input).toHaveAttribute("inputmode", "numeric");
+    // Смешанное поле «телефон или почта»: клавиатура с буквами, иначе на телефоне не перейти в почту.
+    expect(input).toHaveAttribute("inputmode", "text");
     await userEvent.type(input, "9990000001");
     expect(sent()).toBe("79990000001");
     expect(input).toHaveFocus();

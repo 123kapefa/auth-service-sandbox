@@ -15,8 +15,17 @@ import {
 /** Настройки поля номера проекта: из ответа platform-branding, загруженного до показа; нет ответа — вся таблица, Россия. */
 export const getPhoneSettings = (): PhoneSettings => getBranding()?.phone ?? DEFAULT_PHONE_SETTINGS;
 
-/** Клавиатура на телефоне: в режиме номера — цифровая, в режиме почты — с «@». */
-const INPUT_MODE = { phone: "numeric", text: "email" } as const;
+/**
+ * Клавиатура на телефоне. Поле «телефон или почта» — обычная клавиатура с буквами: на цифровой нельзя набрать «123kapefa@…»,
+ * то есть перейти в режим почты. Поле только номера — цифровая; в режиме почты — с «@».
+ */
+function inputModeOf(kind: "phone" | "text", textAllowed: boolean): "text" | "numeric" | "email" {
+  if (kind === "text") {
+    return "email";
+  }
+
+  return textAllowed ? "text" : "numeric";
+}
 
 const box =
   "flex h-11 shrink-0 items-center gap-1.5 border border-border bg-background px-3 font-mono text-[15px]";
@@ -94,7 +103,7 @@ export function PhoneInput({
         value={fieldText(state)}
         onChange={(event) => setState(typeField(state, event.target.value, context))}
         type="text"
-        inputMode={INPUT_MODE[state.kind]}
+        inputMode={inputModeOf(state.kind, textAllowed)}
         autoFocus={autoFocus}
         autoComplete={autoComplete}
         aria-invalid={invalid || undefined}
