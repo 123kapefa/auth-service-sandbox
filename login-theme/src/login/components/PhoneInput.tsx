@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { getBranding } from "../branding";
 import { DEFAULT_PHONE_SETTINGS, FALLBACK_COUNTRY, type PhoneSettings } from "../lib/countries";
 import {
@@ -8,6 +8,7 @@ import {
   fieldText,
   initialField,
   isSingleDial,
+  lengthProblem,
   selectableCountries,
   typeField,
 } from "../lib/phone";
@@ -44,6 +45,7 @@ export function PhoneInput({
   invalid,
   describedBy,
   countryLabel,
+  lengthMessage,
   textAllowed,
   autoFocus = true,
 }: {
@@ -56,6 +58,8 @@ export function PhoneInput({
   describedBy: string;
   /** Подпись выбора страны для программ чтения с экрана. */
   countryLabel: string;
+  /** Текст ошибки «цифр не столько, сколько у номера страны» (диапазон, код). */
+  lengthMessage: (range: string, dial: string) => string;
   textAllowed: boolean;
   autoFocus?: boolean;
 }) {
@@ -65,50 +69,85 @@ export function PhoneInput({
   const countries = selectableCountries(state, context);
   const single = isSingleDial(countries);
   const current = countries.find((c) => c.iso === state.iso) ?? countries[0] ?? FALLBACK_COUNTRY;
+  // Длина номера проверяется при отправке формы и при уходе из поля, пока набирают — не ругаемся.
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [checked, setChecked] = useState(false);
+  const problem = lengthProblem(state);
+  const hasProblem = problem !== null;
+  const errorText = problem && checked ? lengthMessage(problem.range, problem.dial) : null;
+  useEffect(() => {
+    const form = inputRef.current?.form;
+    if (!form) {
+      return undefined;
+    }
+
+    const onSubmit = (event: SubmitEvent) => {
+      if (hasProblem) {
+        event.preventDefault();
+        event.stopPropagation();
+        setChecked(true);
+        inputRef.current?.focus();
+      }
+    };
+    form.addEventListener("submit", onSubmit);
+    return () => form.removeEventListener("submit", onSubmit);
+  }, [hasProblem]);
 
   return (
-    <div className="flex items-stretch gap-2">
-      <input type="hidden" name={name} value={fieldLogin(state)} />
-      {state.kind === "phone" &&
-        (single ? (
-          <span id={`${id}-country`} className={`${box} text-muted-foreground`}>
-            +{current.dial}
-          </span>
-        ) : (
-          <div
-            className={`${box} relative cursor-pointer focus-within:border-primary focus-within:shadow-hard`}
-          >
-            <span aria-hidden>+{current.dial}</span>
-            <span aria-hidden className="text-[10px] text-muted-foreground">
-              ▾
+    <>
+      <div className="flex items-stretch gap-2">
+        <input type="hidden" name={name} value={fieldLogin(state)} />
+        {state.kind === "phone" &&
+          (single ? (
+            <span id={`${id}-country`} className={`${box} text-muted-foreground`}>
+              +{current.dial}
             </span>
-            <select
-              id={`${id}-country`}
-              aria-label={countryLabel}
-              value={current.iso}
-              onChange={(event) => setState(chooseCountry(state, event.target.value))}
-              className="absolute inset-0 size-full cursor-pointer opacity-0"
+          ) : (
+            <div
+              className={`${box} relative cursor-pointer focus-within:border-primary focus-within:shadow-hard`}
             >
-              {countries.map((country) => (
-                <option key={country.iso} value={country.iso}>
-                  {country.name} +{country.dial}
-                </option>
-              ))}
-            </select>
-          </div>
-        ))}
-      <input
-        id={id}
-        className={`${className} min-w-0 flex-1`}
-        value={fieldText(state)}
-        onChange={(event) => setState(typeField(state, event.target.value, context))}
-        type="text"
-        inputMode={inputModeOf(state.kind, textAllowed)}
-        autoFocus={autoFocus}
-        autoComplete={autoComplete}
-        aria-invalid={invalid || undefined}
-        aria-describedby={invalid ? describedBy : undefined}
-      />
-    </div>
+              <span aria-hidden>+{current.dial}</span>
+              <span aria-hidden className="text-[10px] text-muted-foreground">
+                ▾
+              </span>
+              <select
+                id={`${id}-country`}
+                aria-label={countryLabel}
+                value={current.iso}
+                onChange={(event) => setState(chooseCountry(state, event.target.value))}
+                className="absolute inset-0 size-full cursor-pointer opacity-0"
+              >
+                {countries.map((country) => (
+                  <option key={country.iso} value={country.iso}>
+                    {country.name} +{country.dial}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ))}
+        <input
+          id={id}
+          ref={inputRef}
+          className={`${className} min-w-0 flex-1`}
+          value={fieldText(state)}
+          onChange={(event) => {
+            setChecked(false);
+            setState(typeField(state, event.target.value, context));
+          }}
+          onBlur={() => setChecked(true)}
+          type="text"
+          inputMode={inputModeOf(state.kind, textAllowed)}
+          autoFocus={autoFocus}
+          autoComplete={autoComplete}
+          aria-invalid={invalid || errorText !== null || undefined}
+          aria-describedby={errorText ? `${id}-length` : invalid ? describedBy : undefined}
+        />
+      </div>
+      {errorText && (
+        <p id={`${id}-length`} role="alert" className="mt-1 text-sm text-danger">
+          {errorText}
+        </p>
+      )}
+    </>
   );
 }

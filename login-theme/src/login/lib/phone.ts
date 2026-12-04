@@ -75,7 +75,12 @@ export function formatNational(country: PhoneCountry, digits: string): string {
   }
 
   // Закрывающая скобка появляется сразу, как заполнена группа: «(999)».
-  return out !== "" && index === digits.length && pending.startsWith(")") ? `${out})` : out;
+  if (out !== "" && index === digits.length && pending.startsWith(")")) {
+    return `${out})`;
+  }
+
+  // Цифр больше, чем в маске (набрали и 8, и номер целиком): остаток виден как набран — отправка формы скажет, что номер длиннее.
+  return index < digits.length ? `${out}${digits.slice(index)}` : out;
 }
 
 /** Текст в поле. */
@@ -144,11 +149,9 @@ const dialPool = (context: FieldContext): PhoneCountry[] => {
     : allowed;
 };
 
-const clip = (country: PhoneCountry, digits: string) => digits.slice(0, country.max);
-
-/** Ведущие 7 и 8 национальной части (привычка «8 999…»): у «длиннее нужного» — вставка с кодом, отбрасываем одну. */
-const withoutTrunk = (country: PhoneCountry, digits: string) =>
-  country.trunk && digits.length > country.max && /^[78]/.test(digits) ? digits.slice(1) : digits;
+/** Больше цифр, чем у номера любой страны, не набираем; лишние до этого предела остаются в поле — ошибку длины показывает отправка формы. */
+const MAX_DIGITS = 15;
+const clip = (_country: PhoneCountry, digits: string) => digits.slice(0, MAX_DIGITS);
 
 /**
  * Номер вставлен целиком (без «+», длиннее национальной части страны): «7999…», «375291234567» — страна по самому длинному
@@ -159,9 +162,8 @@ function fromPasted(
   digits: string,
   context: FieldContext,
 ): { country: PhoneCountry; digits: string } {
-  const stripped = withoutTrunk(country, digits);
-  if (stripped.length <= country.max) {
-    return { country, digits: stripped };
+  if (digits.length <= country.max) {
+    return { country, digits };
   }
 
   const found = countryByDigits(digits, allowedCountries(context.settings), [
@@ -175,7 +177,7 @@ function fromPasted(
     }
   }
 
-  return { country, digits: clip(country, stripped) };
+  return { country, digits };
 }
 
 /** Поле при открытии страницы: «79990000001», «+7 (999)…», почта или пусто (страна по умолчанию). */
@@ -244,7 +246,6 @@ export function typeField(previous: FieldState, typed: string, context: FieldCon
   }
 
   const typedDigits = digitsOf(value);
-  const rawDigits = digitsOf(previous.raw);
   let digits: string;
   let target = country;
   if (value.length < shown.length) {
@@ -253,9 +254,7 @@ export function typeField(previous: FieldState, typed: string, context: FieldCon
   } else if (appended && previous.digits.length > 0) {
     digits = previous.digits + digitsOf(suffix);
   } else if (appended && digitsOf(suffix).length === 1) {
-    // Первая набранная цифра: 7 и 8 в начале национальной части (РФ, Казахстан) не попадают в поле, но один раз.
-    const first = digitsOf(suffix);
-    digits = country.trunk && rawDigits === "" && /^[78]$/.test(first) ? "" : first;
+    digits = digitsOf(suffix);
   } else {
     ({ country: target, digits } = fromPasted(country, typedDigits, context));
   }
@@ -286,7 +285,7 @@ function typeInternational(
     return {
       kind: "phone",
       iso: found.iso,
-      digits: clip(found, withoutTrunk(found, national)),
+      digits: clip(found, national),
       raw: national,
       pending: "",
     };
@@ -341,3 +340,21 @@ export function formatLogin(value: string): string {
 }
 
 export { DEFAULT_PHONE_SETTINGS };
+
+/**
+ * Длина введённого номера не подходит стране (цифр меньше или больше, чем у номера этой страны): текст-диапазон («10» или «9–10») и код.
+ * null — всё в порядке, поле пустое или это почта (почту проверяет сервер).
+ */
+export function lengthProblem(state: FieldState): { range: string; dial: string } | null {
+  if (state.kind !== "phone" || state.pending !== "" || state.digits === "") {
+    return null;
+  }
+
+  const country = countryByIso(state.iso) ?? FALLBACK_COUNTRY;
+  if (state.digits.length >= country.min && state.digits.length <= country.max) {
+    return null;
+  }
+
+  const range = country.min === country.max ? `${country.min}` : `${country.min}–${country.max}`;
+  return { range, dial: country.dial };
+}

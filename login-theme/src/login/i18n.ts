@@ -36,6 +36,7 @@ const { useI18n, ofTypeI18n: _ofTypeI18n } = i18nBuilder
       platformPhoneWhy: "Позвоним или пришлём SMS на новый номер — так убедимся, что он ваш.",
       platformPhoneNewLabel: "Новый номер телефона",
       platformPhoneCountryLabel: "Страна и код набора",
+      platformPhoneLength: "Проверьте номер: после +{1} должно быть цифр: {0}.",
       platformPhoneCountry:
         "Номера этой страны в проекте не принимаются: на них нельзя отправить код. Введите номер другой страны.",
       platformPhoneNotice:
@@ -283,6 +284,7 @@ const { useI18n, ofTypeI18n: _ofTypeI18n } = i18nBuilder
       platformPhoneWhy: "We'll call or text the new number to make sure it's yours.",
       platformPhoneNewLabel: "New phone number",
       platformPhoneCountryLabel: "Country and dialling code",
+      platformPhoneLength: "Check the number: after +{1} there should be {0} digits.",
       platformPhoneCountry:
         "Numbers from this country are not accepted: we cannot send a code to it. Enter a number from another country.",
       platformPhoneNotice:

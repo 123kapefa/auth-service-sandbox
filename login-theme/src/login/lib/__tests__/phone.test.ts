@@ -10,6 +10,7 @@ import {
   type FieldState,
   chooseCountry,
   fieldLogin,
+  lengthProblem,
   fieldText,
   formatLogin,
   formatNational,
@@ -58,7 +59,8 @@ describe("маска по стране", () => {
     expect(formatNational(ru, "9990")).toBe("(999) 0");
     expect(formatNational(ru, "9990000")).toBe("(999) 000-0");
     expect(formatNational(ru, "9990000001")).toBe("(999) 000-00-01");
-    expect(formatNational(ru, "99900000019999")).toBe("(999) 000-00-01");
+    // Лишние цифры не скрываются: видно, что номер длиннее нужного.
+    expect(formatNational(ru, "99900000019999")).toBe("(999) 000-00-019999");
   });
 
   it("у каждой страны полный номер заполняет маску целиком", () => {
@@ -82,25 +84,31 @@ describe("номер: страна выбрана отдельно, цифры �
     expect(fieldLogin(state)).toBe("79990000001");
   });
 
-  it("ведущая 8 (и 7) при наборе не попадает в поле: 8 999… — тот же номер", () => {
-    expect(fieldText(type("8"))).toBe("");
-    expect(fieldText(type("89990000001"))).toBe("(999) 000-00-01");
-    expect(fieldLogin(type("89990000001"))).toBe("79990000001");
-    expect(fieldLogin(type("79990000001"))).toBe("79990000001");
-    expect(fieldLogin(type("8 (999) 000-00-01"))).toBe("79990000001");
+  it("ничего не отбрасывается: 8 или 7 в начале — обычные цифры, номер длиннее нужного виден как набран и не принимается", () => {
+    expect(fieldText(type("8"))).toBe("(8");
+    expect(fieldText(type("89990000001"))).toBe("(899) 900-00-001");
+    expect(fieldLogin(type("89990000001"))).toBe("789990000001");
+    expect(lengthProblem(type("89990000001"))).toEqual({ range: "10", dial: "7" });
+    expect(lengthProblem(type("79990000001"))).toEqual({ range: "10", dial: "7" });
+    expect(lengthProblem(type("9990000001"))).toBeNull();
   });
 
-  it("вторая 8 подряд — уже цифра номера (8 800…)", () => {
-    expect(fieldLogin(type("88005553535"))).toBe("78005553535");
+  it("номер короче нужного тоже не принимается; пустое и почта — без ошибки длины", () => {
+    expect(lengthProblem(type("99900"))).toEqual({ range: "10", dial: "7" });
+    expect(lengthProblem(type(""))).toBeNull();
+    expect(lengthProblem(type("123kapefa@gmail.com"))).toBeNull();
   });
 
-  it("лишние цифры не вмещаются", () => {
-    expect(fieldLogin(type("999000000199"))).toBe("79990000001");
+  it("лишние цифры остаются в поле (до 15), ошибку длины покажет отправка", () => {
+    expect(fieldLogin(type("999000000199"))).toBe("7999000000199");
+    expect(lengthProblem(type("999000000199"))).not.toBeNull();
+    expect(fieldLogin(type("9".repeat(20))).length).toBe(1 + 15);
   });
 
-  it("Казахстан: тоже без ведущей 8, тот же код +7", () => {
+  it("Казахстан: тот же код +7, цифры не трогаем", () => {
     const kz = chooseCountry(initialField("", login()), "KZ");
-    expect(fieldLogin(type("87011234567", login(), kz))).toBe("77011234567");
+    expect(fieldLogin(type("7011234567", login(), kz))).toBe("77011234567");
+    expect(lengthProblem(type("87011234567", login(), kz))).toEqual({ range: "10", dial: "7" });
   });
 
   it("другая страна — свой код и своя маска", () => {
@@ -124,11 +132,12 @@ describe("номер: страна выбрана отдельно, цифры �
     expect(fieldText(typeField(mid, "(999) 000-", login()))).toBe("(999) 000");
   });
 
-  it("смена страны оставляет цифры и обрезает до длины новой", () => {
+  it("смена страны оставляет цифры как есть; не подходят по длине — ошибка при отправке", () => {
     const state = type("9990000001");
     const by = chooseCountry(state, "BY");
-    expect(fieldLogin(by)).toBe("375999000000");
-    expect(fieldText(by)).toBe("(99) 900-00-00");
+    expect(fieldLogin(by)).toBe("3759990000001");
+    expect(fieldText(by)).toBe("(99) 900-00-001");
+    expect(lengthProblem(by)).toEqual({ range: "9", dial: "375" });
   });
 });
 
@@ -139,15 +148,11 @@ describe("вставка целого номера", () => {
     expect(fieldLogin(state)).toBe("79990000001");
   });
 
-  it("«8 999…» и «7999…» — ведущая цифра отбрасывается", () => {
-    expect(fieldLogin(paste("8 999 000 00 01"))).toBe("79990000001");
+  it("«7999…» с кодом страны вставлен целиком — страна определяется по коду; «8 999…» — не угадываем", () => {
     expect(fieldLogin(paste("79990000001"))).toBe("79990000001");
     expect(fieldLogin(paste("9990000001"))).toBe("79990000001");
-  });
-
-  it("российский номер, который сам начинается с 8 (8 800…), вставленный без кода, не портится", () => {
+    expect(lengthProblem(paste("8 999 000 00 01"))).toEqual({ range: "10", dial: "7" });
     expect(fieldLogin(paste("8005553535"))).toBe("78005553535");
-    expect(fieldLogin(paste("88005553535"))).toBe("78005553535");
   });
 
   it("«+375 29…» — страна определяется по коду", () => {

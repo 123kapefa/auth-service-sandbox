@@ -86,6 +86,7 @@ function PhoneStep(props: Props) {
               invalid={error !== undefined}
               describedBy="input-error"
               countryLabel={msgStr("platformPhoneCountryLabel")}
+              lengthMessage={(range, dial) => msgStr("platformPhoneLength", range, dial)}
               textAllowed={false}
             />
           </div>

@@ -50,6 +50,7 @@ export default function LoginResetPassword(
             invalid={hasError}
             describedBy="input-error-username"
             countryLabel={msgStr("platformPhoneCountryLabel")}
+            lengthMessage={(range, dial) => msgStr("platformPhoneLength", range, dial)}
           />
           {hasError && (
             <span

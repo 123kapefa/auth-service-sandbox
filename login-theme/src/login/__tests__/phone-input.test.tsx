@@ -25,6 +25,7 @@ function field(props: { defaultValue?: string; invalid?: boolean } = {}) {
         invalid={props.invalid ?? false}
         describedBy="input-error"
         countryLabel="Страна и код набора"
+        lengthMessage={(range, dial) => `После +${dial} должно быть цифр: ${range}`}
       />
     </>,
   );
@@ -49,7 +50,7 @@ describe("поле «телефон или почта»: код страны о�
     expect(country).toHaveValue("RU");
     // Смешанное поле «телефон или почта»: клавиатура с буквами, иначе на телефоне не перейти в почту.
     expect(input).toHaveAttribute("inputmode", "text");
-    await userEvent.type(input, "89990000001");
+    await userEvent.type(input, "9990000001");
     expect(input).toHaveValue("(999) 000-00-01");
     expect(sent()).toBe("79990000001");
   });
@@ -77,15 +78,53 @@ describe("поле «телефон или почта»: код страны о�
     expect(sent()).toBe("375291234567");
   });
 
-  it("вставка «8 999…» — без ведущей 8, +7", async () => {
+  it("вставка «+7 999…» — номер с кодом страны", async () => {
     await projectPhone(DEFAULT_PHONE_SETTINGS);
     const { input, sent } = field();
 
     await userEvent.click(input);
-    await userEvent.paste("8 999 000 00 01");
+    await userEvent.paste("+7 999 000 00 01");
 
     expect(input).toHaveValue("(999) 000-00-01");
     expect(sent()).toBe("79990000001");
+  });
+
+  it("8 или 7 в начале ничего не отбрасывают; номер длиннее нужного не уходит на сервер, а показывает ошибку", async () => {
+    await projectPhone(DEFAULT_PHONE_SETTINGS);
+    const submit = vi.fn((event: { preventDefault: () => void }) => event.preventDefault());
+    render(
+      <form onSubmit={submit}>
+        <label htmlFor="username">Телефон или почта</label>
+        <LoginInput
+          className="input"
+          defaultValue=""
+          autoComplete="username"
+          invalid={false}
+          describedBy="input-error"
+          countryLabel="Страна и код набора"
+          lengthMessage={(range, dial) => `После +${dial} должно быть цифр: ${range}`}
+        />
+        <button type="submit">Продолжить</button>
+      </form>,
+    );
+    const input = screen.getByLabelText("Телефон или почта");
+
+    await userEvent.type(input, "89990000001");
+    // Набранное не пропадает: видно всё, включая первую 8.
+    expect(input).toHaveValue("(899) 900-00-001");
+    // Пока набирают — не ругаемся.
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Продолжить" }));
+    expect(submit).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toHaveTextContent("После +7 должно быть цифр: 10");
+
+    // Убрали лишнюю цифру — форма уходит.
+    await userEvent.type(input, "{Backspace}{Backspace}");
+    await userEvent.clear(input);
+    await userEvent.type(input, "9990000001");
+    await userEvent.click(screen.getByRole("button", { name: "Продолжить" }));
+    expect(submit).toHaveBeenCalledTimes(1);
   });
 
   it("почта с цифры: выбор страны исчезает, всё набранное остаётся, фокус не теряется", async () => {

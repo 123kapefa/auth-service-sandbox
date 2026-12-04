@@ -16,7 +16,7 @@ describe("страница входа", () => {
     );
     expect(screen.getByRole("button", { name: "Показать" })).toBeInTheDocument();
 
-    await userEvent.type(login, "89990000001");
+    await userEvent.type(login, "9990000001");
     expect(login).toHaveValue("(999) 000-00-01");
     expect(screen.getByRole("combobox", { name: "Страна и код набора" })).toHaveValue("RU");
   });
@@ -484,7 +484,7 @@ describe("«Забыли пароль?»", () => {
     );
     const login = await screen.findByLabelText("Телефон или почта");
 
-    await userEvent.type(login, "8 999 000-00-05");
+    await userEvent.type(login, "999 000-00-05");
     expect(login).toHaveValue("(999) 000-00-05");
     expect(container.querySelector<HTMLInputElement>('input[name="username"]')?.value).toBe(
       "79990000005",
@@ -567,7 +567,7 @@ describe("смена номера", () => {
     expect(screen.getByRole("button", { name: "Получить код" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Отмена" })).toHaveAttribute("name", "cancel-aia");
 
-    await userEvent.type(phone, "89990000002");
+    await userEvent.type(phone, "9990000002");
     expect(phone).toHaveValue("(999) 000-00-02");
     // На сервер — цифры с кодом страны; режима почты нет: буква в поле не попадает.
     await userEvent.type(phone, "x");

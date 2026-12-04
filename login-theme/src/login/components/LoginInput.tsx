@@ -13,6 +13,7 @@ export function LoginInput({
   invalid,
   describedBy,
   countryLabel,
+  lengthMessage,
 }: {
   className: string;
   defaultValue: string;
@@ -20,6 +21,7 @@ export function LoginInput({
   invalid: boolean;
   describedBy: string;
   countryLabel: string;
+  lengthMessage: (range: string, dial: string) => string;
 }) {
   return (
     <PhoneInput
@@ -31,6 +33,7 @@ export function LoginInput({
       invalid={invalid}
       describedBy={describedBy}
       countryLabel={countryLabel}
+      lengthMessage={lengthMessage}
       textAllowed
     />
   );
