@@ -23,7 +23,7 @@
     их csproj); сам сервис — Docker-образ.
   -->
   <PropertyGroup>
-    <VersionPrefix>0.1.0</VersionPrefix>
+    <VersionPrefix>0.2.0</VersionPrefix>
     <IsPackable>false</IsPackable>
     <Authors>Platform Auth</Authors>
     <PackageProjectUrl>https://github.com/123kapefa/auth-service-sandbox</PackageProjectUrl>

@@ -75,6 +75,9 @@ services:
       # Проверка паролей по базам утечек (Have I Been Pwned, k-анонимность: наружу уходят только 5 символов хеша). По умолчанию —
       # настоящий сервис; off — выключено (закрытая сеть, без внешнего вызова); свой адрес — зеркало сервиса.
       KC_SPI_PASSWORD_POLICY__PLATFORM_PWNED__API_URL: ${AUTH_PWNED_API_URL:-https://api.pwnedpasswords.com}
+      # Куча Java: по умолчанию Keycloak берёт 70 % памяти контейнера или машины, на небольшом сервере с другими
+      # службами этого много. Малый проект — 1 ГБ хватает; нагрузка выше — увеличьте AUTH_KEYCLOAK_HEAP.
+      JAVA_OPTS_KC_HEAP: ${AUTH_KEYCLOAK_HEAP:--Xms512m -Xmx1g}
       KC_BOOTSTRAP_ADMIN_USERNAME: ${AUTH_KEYCLOAK_ADMIN:-admin}
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${AUTH_KEYCLOAK_ADMIN_PASSWORD:?нужен AUTH_KEYCLOAK_ADMIN_PASSWORD}
     healthcheck:
