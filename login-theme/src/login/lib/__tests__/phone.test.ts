@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatLogin, nextLogin, toLogin } from "../phone";
+import { formatLogin, initialLoginField, nextLogin, toLogin, typeLogin } from "../phone";
 
 describe("formatLogin — как видно в поле", () => {
   it("российский номер — +7 и маска по мере набора", () => {
@@ -59,5 +59,48 @@ describe("nextLogin — правка поля", () => {
 
   it("почта — без маски", () => {
     expect(nextLogin("user@mail.r", "user@mail.ru")).toBe("user@mail.ru");
+  });
+});
+
+describe("formatLogin в поле «телефон или почта» (ambiguous)", () => {
+  it("с 7, 8, 9 или «+» — маска, как и раньше", () => {
+    expect(formatLogin("9", true)).toBe("+7 (9");
+    expect(formatLogin("89990000001", true)).toBe("+7 (999) 000-00-01");
+    expect(formatLogin("+375291234567", true)).toBe("+375291234567");
+    expect(formatLogin("+", true)).toBe("+");
+  });
+
+  it("с другой цифры — не трогаем: это может быть почта, а иностранный номер набирают с «+»", () => {
+    expect(formatLogin("1", true)).toBe("1");
+    expect(formatLogin("123", true)).toBe("123");
+    expect(formatLogin("123kapefa@gmail.com", true)).toBe("123kapefa@gmail.com");
+  });
+});
+
+describe("typeLogin — набор в поле «телефон или почта»", () => {
+  const type = (keys: string) => {
+    let state = initialLoginField("");
+    for (const key of keys) {
+      state = typeLogin(state, state.value + key);
+    }
+    return state;
+  };
+
+  it("почта с цифры 1–6 — без «+»", () => {
+    expect(type("123kapefa@gmail.com").value).toBe("123kapefa@gmail.com");
+  });
+
+  it("почта, которая начинается с 9 или 8: после буквы возвращается то, что набрали, а не «+7 (9»", () => {
+    expect(type("9abc@mail.ru").value).toBe("9abc@mail.ru");
+    expect(type("89kapefa@mail.ru").value).toBe("89kapefa@mail.ru");
+  });
+
+  it("номер набирается с маской", () => {
+    expect(type("9990000001").value).toBe("+7 (999) 000-00-01");
+    expect(type("89990000001").value).toBe("+7 (999) 000-00-01");
+  });
+
+  it("иностранный номер: «+» и цифры", () => {
+    expect(type("+375291234567").value).toBe("+375291234567");
   });
 });
