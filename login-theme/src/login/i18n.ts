@@ -35,6 +35,9 @@ const { useI18n, ofTypeI18n: _ofTypeI18n } = i18nBuilder
       platformPhoneCurrentLabel: "Сейчас:",
       platformPhoneWhy: "Позвоним или пришлём SMS на новый номер — так убедимся, что он ваш.",
       platformPhoneNewLabel: "Новый номер телефона",
+      platformPhoneCountryLabel: "Страна и код набора",
+      platformPhoneCountry:
+        "Номера этой страны в проекте не принимаются: на них нельзя отправить код. Введите номер другой страны.",
       platformPhoneNotice:
         "После смены пришлём письмо на почту и SMS на старый номер. Менять номер можно раз в сутки.",
       platformCodeTitleCall: "Вам звонят",
@@ -279,6 +282,9 @@ const { useI18n, ofTypeI18n: _ofTypeI18n } = i18nBuilder
       platformPhoneCurrentLabel: "Now:",
       platformPhoneWhy: "We'll call or text the new number to make sure it's yours.",
       platformPhoneNewLabel: "New phone number",
+      platformPhoneCountryLabel: "Country and dialling code",
+      platformPhoneCountry:
+        "Numbers from this country are not accepted: we cannot send a code to it. Enter a number from another country.",
       platformPhoneNotice:
         "After the change we'll email you and text your old number. The number can be changed once a day.",
       platformCodeTitleCall: "Incoming call",

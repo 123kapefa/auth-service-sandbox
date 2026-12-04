@@ -3429,6 +3429,210 @@
         ]
       }
     },
+    "/auth/admin/phone-settings": {
+      "get": {
+        "tags": [
+          "Пользователи"
+        ],
+        "summary": "Поле номера: страна по умолчанию, страны проекта (по странам кодов) и таблица стран",
+        "responses": {
+          "200": {
+            "description": "Успех: данные в result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeOfPhoneSettingsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Запрос не разобран или данные не прошли проверку.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Нужен вход: токен не передан или не принят.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Недостаточно прав (причина — в коде ошибки).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Объект или адрес не найден.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Конфликт с текущим состоянием.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Слишком много запросов: повторите через время из заголовка Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Внутренняя ошибка сервера: назовите поддержке traceId.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": [ ]
+          },
+          {
+            "cookie": [ ]
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Пользователи"
+        ],
+        "summary": "Выбрать страну по умолчанию для поля номера на страницах входа",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetPhoneSettingsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Успех: данные в result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeOfPhoneSettingsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Запрос не разобран или данные не прошли проверку.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Нужен вход: токен не передан или не принят.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Недостаточно прав (причина — в коде ошибки).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Объект или адрес не найден.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Конфликт с текущим состоянием.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Слишком много запросов: повторите через время из заголовка Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Внутренняя ошибка сервера: назовите поддержке traceId.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": [ ]
+          },
+          {
+            "cookie": [ ]
+          }
+        ]
+      }
+    },
     "/auth/admin/pwned-password-settings": {
       "get": {
         "tags": [
@@ -12255,6 +12459,32 @@
           }
         }
       },
+      "EnvelopeOfPhoneSettingsResponse": {
+        "required": [
+          "result",
+          "error"
+        ],
+        "type": "object",
+        "properties": {
+          "result": {
+            "$ref": "#/components/schemas/PhoneSettingsResponse"
+          },
+          "error": {
+            "$ref": "#/components/schemas/Error"
+          },
+          "isError": {
+            "type": "boolean"
+          },
+          "timeGenerated": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "traceId": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
       "EnvelopeOfProfileResponse": {
         "required": [
           "result",
@@ -13218,6 +13448,50 @@
           }
         }
       },
+      "PhoneCountryResponse": {
+        "required": [
+          "code",
+          "name",
+          "dial"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "dial": {
+            "type": "string"
+          }
+        }
+      },
+      "PhoneSettingsResponse": {
+        "required": [
+          "defaultCountry",
+          "countries",
+          "catalog"
+        ],
+        "type": "object",
+        "properties": {
+          "defaultCountry": {
+            "type": "string"
+          },
+          "countries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PhoneCountryResponse"
+            }
+          },
+          "catalog": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PhoneCountryResponse"
+            }
+          }
+        }
+      },
       "ProfileResponse": {
         "required": [
           "id",
@@ -13798,6 +14072,18 @@
         "type": "object",
         "properties": {
           "level": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "SetPhoneSettingsRequest": {
+        "required": [
+          "defaultCountry"
+        ],
+        "type": "object",
+        "properties": {
+          "defaultCountry": {
             "type": "string",
             "nullable": true
           }

@@ -94,6 +94,9 @@ public sealed class AuthServiceWebFactory : WebApplicationFactory<Program>
     public FakeProjectAdminSecondFactor SecondFactor { get; } = new();
     public FakeProjectPwnedPasswords PwnedPasswords { get; } = new();
 
+    /// <summary>Поле номера проекта (страна по умолчанию) в памяти вместо плагина Keycloak.</summary>
+    public FakeProjectPhone Phone { get; } = new();
+
     /// <summary>Уведомления человеку в памяти вместо плагина Keycloak.</summary>
     public FakeAccountNotices Notices { get; } = new();
 
@@ -258,6 +261,8 @@ public sealed class AuthServiceWebFactory : WebApplicationFactory<Program>
             services.AddSingleton<IProjectAdminSecondFactor>(SecondFactor);
             services.RemoveAll<IProjectPwnedPasswords>();
             services.AddSingleton<IProjectPwnedPasswords>(PwnedPasswords);
+            services.RemoveAll<IProjectPhone>();
+            services.AddSingleton<IProjectPhone>(Phone);
             services.RemoveAll<IAccountNotices>();
             services.AddSingleton<IAccountNotices>(Notices);
             // Ключи шифрования — в памяти: база в тестах недоступна.

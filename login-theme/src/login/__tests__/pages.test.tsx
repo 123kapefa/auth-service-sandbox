@@ -5,7 +5,7 @@ import KcPage from "../KcPage";
 import { getKcContextMock } from "../mocks";
 
 describe("страница входа", () => {
-  it("«Телефон или почта», пароль, «Войти по коду», «Показать» — и номер с маской +7", async () => {
+  it("«Телефон или почта», пароль, «Войти по коду», «Показать» — и номер с маской, код страны отдельно", async () => {
     render(<KcPage kcContext={getKcContextMock({ pageId: "login.ftl", overrides: {} })} />);
 
     const login = await screen.findByLabelText("Телефон или почта");
@@ -17,7 +17,8 @@ describe("страница входа", () => {
     expect(screen.getByRole("button", { name: "Показать" })).toBeInTheDocument();
 
     await userEvent.type(login, "89990000001");
-    expect(login).toHaveValue("+7 (999) 000-00-01");
+    expect(login).toHaveValue("(999) 000-00-01");
+    expect(screen.getByRole("combobox", { name: "Страна и код набора" })).toHaveValue("RU");
   });
 
   it("на сервер уходит логин: номер цифрами с 7, почта как есть", async () => {
@@ -57,7 +58,7 @@ describe("страница входа", () => {
     );
 
     const login = await screen.findByLabelText("Телефон или почта");
-    expect(login).toHaveValue("+7 (999) 000-00-01");
+    expect(login).toHaveValue("(999) 000-00-01");
     expect(login).toHaveAttribute("aria-invalid", "true");
     expect(screen.getByLabelText("Пароль")).toHaveAttribute("aria-invalid", "true");
     expect(screen.getAllByRole("alert")).toHaveLength(1);
@@ -484,7 +485,7 @@ describe("«Забыли пароль?»", () => {
     const login = await screen.findByLabelText("Телефон или почта");
 
     await userEvent.type(login, "8 999 000-00-05");
-    expect(login).toHaveValue("+7 (999) 000-00-05");
+    expect(login).toHaveValue("(999) 000-00-05");
     expect(container.querySelector<HTMLInputElement>('input[name="username"]')?.value).toBe(
       "79990000005",
     );
@@ -562,12 +563,18 @@ describe("смена номера", () => {
     expect(await screen.findByText("Новый номер")).toBeInTheDocument();
     expect(screen.getByText("+7 (999) 000-00-01")).toBeInTheDocument();
     const phone = screen.getByLabelText("Новый номер телефона");
-    expect(phone).toHaveAttribute("name", "phone");
+    expect(phone).toHaveAttribute("inputmode", "numeric");
     expect(screen.getByRole("button", { name: "Получить код" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Отмена" })).toHaveAttribute("name", "cancel-aia");
 
     await userEvent.type(phone, "89990000002");
-    expect(phone).toHaveValue("+7 (999) 000-00-02");
+    expect(phone).toHaveValue("(999) 000-00-02");
+    // На сервер — цифры с кодом страны; режима почты нет: буква в поле не попадает.
+    await userEvent.type(phone, "x");
+    expect(phone).toHaveValue("(999) 000-00-02");
+    expect(document.querySelector<HTMLInputElement>('input[name="phone"]')?.value).toBe(
+      "79990000002",
+    );
   });
 
   it("меняли меньше суток назад — без поля, с причиной", async () => {

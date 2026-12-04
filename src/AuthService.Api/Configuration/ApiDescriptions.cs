@@ -140,6 +140,8 @@ internal static class ApiDescriptions
         ["PUT /auth/admin/second-factor-settings"] = "Включить или выключить требование второго фактора для ролей с правами управления (при следующем входе)",
         ["GET /auth/admin/pwned-password-settings"] = "Проверка паролей по базам утечек: включена ли",
         ["PUT /auth/admin/pwned-password-settings"] = "Включить или выключить проверку паролей по базам утечек (наружу уходит только короткая часть хеша)",
+        ["GET /auth/admin/phone-settings"] = "Поле номера: страна по умолчанию, страны проекта (по странам кодов) и таблица стран",
+        ["PUT /auth/admin/phone-settings"] = "Выбрать страну по умолчанию для поля номера на страницах входа",
         ["GET /auth/admin/branding"] = "Оформление проекта",
         ["PUT /auth/admin/branding"] = "Изменить оформление проекта",
         ["GET /auth/admin/apps/{clientId}/branding"] = "Оформление приложения",

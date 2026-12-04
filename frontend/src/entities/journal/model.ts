@@ -24,6 +24,7 @@ export const ACTION_LABELS: Record<string, string> = {
   ProjectConsentChanged: "Согласие: настройки изменены",
   ProjectSecondFactorChanged: "Второй фактор для администраторов: настройка изменена",
   ProjectPwnedPasswordsChanged: "Проверка паролей по базам утечек: настройка изменена",
+  ProjectPhoneChanged: "Поле номера: настройки изменены",
 };
 
 export const actionLabel = (action: string) => ACTION_LABELS[action] ?? action;

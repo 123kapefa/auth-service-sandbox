@@ -1,5 +1,6 @@
 package platform.keycloak.auth;
 
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 import jakarta.ws.rs.Consumes;
@@ -58,8 +59,12 @@ public final class BrandingResource implements RealmResourceProvider {
         ClientModel app = appId != null
             ? BrandingResolver.app(realm, appId)
             : BrandingResolver.app(session, realm, clientId, tabId);
+        // Поле номера на странице входа (страна по умолчанию и разрешённые страны) — тем же ответом: страница делает один запрос до показа.
+        Map<String, Object> body = new LinkedHashMap<>(BrandingResolver.effective(realm, app));
+        body.put("phone", PhoneSettings.pageView(
+            realm.getAttribute(PhoneSettings.ATTRIBUTE_DEFAULT_COUNTRY), PhoneSettingsResource.codeCountries(session, realm)));
         // no-cache: сохранили в админке — следующая страница входа уже с новым оформлением.
-        return Response.ok(BrandingResolver.effective(realm, app)).header("Cache-Control", "no-cache").build();
+        return Response.ok(body).header("Cache-Control", "no-cache").build();
     }
 
     @PUT

@@ -19,6 +19,9 @@ public sealed class FakeProjectCodes : IProjectCodes
 
     public Error? Failure { get; set; }
 
+    /// <summary>Что вернёт чтение настроек (плагин кодов недоступен).</summary>
+    public Error? ReadFailure { get; set; }
+
     private static ProjectCodeUsage Empty { get; } =
         new(new DateOnly(2026, 10, 7), "Europe/Moscow", 0, 100_000, 80, Exhausted: false, new(0, 0), new(0, 0), new(0, 0), 0, 0, null);
 
@@ -28,10 +31,13 @@ public sealed class FakeProjectCodes : IProjectCodes
         Usage = Empty;
         Saves = 0;
         Failure = null;
+        ReadFailure = null;
     }
 
     public Task<Result<ProjectCodes, Error>> GetAsync(CancellationToken cancellationToken) =>
-        Task.FromResult(Result.Success<ProjectCodes, Error>(new ProjectCodes(Current, Server)));
+        Task.FromResult(ReadFailure is null
+            ? Result.Success<ProjectCodes, Error>(new ProjectCodes(Current, Server))
+            : Result.Failure<ProjectCodes, Error>(ReadFailure));
 
     public Task<Result<ProjectCodes, Error>> SetAsync(ProjectCodeSettings settings, CancellationToken cancellationToken)
     {

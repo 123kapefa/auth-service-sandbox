@@ -1,8 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
+import { phoneSettingsQueries } from "@/entities/phone-settings";
 import { pwnedPasswordSettingsQueries } from "@/entities/pwned-password-settings";
 import { signInSettingsQueries } from "@/entities/sign-in-settings";
 import { AdminSecondFactorCard } from "@/features/admin-second-factor-edit";
 import { CodeSettingsEditor } from "@/features/code-settings-edit";
+import { PhoneSettingsCard } from "@/features/phone-settings-edit";
 import { ProjectMethodsCard } from "@/features/project-sign-in-edit";
 import { PwnedPasswordCard } from "@/features/pwned-password-edit";
 import { getErrorMessage } from "@/shared/api";
@@ -19,6 +21,7 @@ export function SignInSettingsPage() {
   const codes = useQuery(signInSettingsQueries.codes());
   const secondFactor = useQuery(signInSettingsQueries.secondFactor());
   const pwned = useQuery(pwnedPasswordSettingsQueries.settings());
+  const phone = useQuery(phoneSettingsQueries.settings());
 
   return (
     <div className="grid gap-4">
@@ -63,6 +66,15 @@ export function SignInSettingsPage() {
           settings={codes.data}
           methods={methods.data}
         />
+      )}
+      {phone.isPending ? (
+        <Loading />
+      ) : phone.isError ? (
+        <ErrorState
+          message={getErrorMessage(phone.error, "Не удалось загрузить настройки поля номера")}
+        />
+      ) : (
+        <PhoneSettingsCard settings={phone.data} />
       )}
       {pwned.isPending ? (
         <Loading />

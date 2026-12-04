@@ -17,6 +17,7 @@ using AuthService.Core.Features.Admin.UseCases.SetRole;
 using AuthService.Core.Features.Admin.UseCases.Subscriptions;
 using AuthService.Core.Features.Admin.UseCases.Consent;
 using AuthService.Core.Features.Admin.UseCases.SecondFactorSettings;
+using AuthService.Core.Features.Admin.UseCases.PhoneSettings;
 using AuthService.Core.Features.Admin.UseCases.PwnedPasswords;
 using AuthService.Core.Features.Admin.UseCases.SignInCodes;
 using AuthService.Core.Features.Admin.UseCases.UserCredentials;
@@ -121,6 +122,7 @@ public static class Registration
         services.AddScoped<SecondFactorSettingsHandler>();
         services.AddScoped<AdminSecondFactorRequirement>();
         services.AddScoped<PwnedPasswordSettingsHandler>();
+        services.AddScoped<PhoneSettingsHandler>();
         services.Configure<InvitationOptions>(configuration.GetSection(InvitationOptions.SECTION_NAME));
         services.AddScoped<InvitationsHandler>();
         services.AddScoped<InvitationAcceptance>();

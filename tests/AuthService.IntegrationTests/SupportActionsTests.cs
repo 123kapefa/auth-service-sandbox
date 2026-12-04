@@ -36,6 +36,7 @@ public sealed class SupportActionsTests : IClassFixture<AuthServiceWebFactory>
         factory.Notices.Reset();
         factory.Revocations.Reset();
         factory.SignIn.Reset();
+        factory.Codes.Reset();
         factory.Subscriptions.Reset();
         _keycloak.Add(TestUser.Customer, [], email: "customer@sandbox.test", emailVerified: true);
         _keycloak.Add(TestUser.AdminInAdminMode, [AuthModes.ADMIN]);
@@ -88,6 +89,43 @@ public sealed class SupportActionsTests : IClassFixture<AuthServiceWebFactory>
 
         Assert.Empty(_keycloak.UsernameChanges);
         Assert.Empty(_factory.AuditLog.Entries);
+    }
+
+    [Fact]
+    public async Task ChangePhone_WrongLengthForCountry_BadRequest_NothingChanged()
+    {
+        // Беларусь: 9 цифр после 375, здесь на одну меньше — для общих границ E.164 это ещё номер, для таблицы стран — уже нет.
+        await AssertErrorAsync(await ChangePhoneAsync("+375 29 123-45-6"), HttpStatusCode.BadRequest, "invalid.format");
+
+        Assert.Empty(_keycloak.UsernameChanges);
+    }
+
+    [Fact]
+    public async Task ChangePhone_CountryOutsideProjectCodes_Conflict_NothingChanged()
+    {
+        // По умолчанию коды проекта идут только на «7»: подтвердить белорусский номер нечем — как у человека на странице смены номера.
+        await AssertErrorAsync(await ChangePhoneAsync("+375 29 123-45-67"), HttpStatusCode.Conflict, "users.phone_country_not_allowed");
+
+        Assert.Empty(_keycloak.UsernameChanges);
+        Assert.Empty(_factory.AuditLog.Entries);
+    }
+
+    [Fact]
+    public async Task ChangePhone_CountryAddedToProjectCodes_Allowed()
+    {
+        _factory.Codes.Current = FakeProjectCodes.Default with { Countries = ["7", "375"] };
+
+        JsonElement card = await CardAsync(await ChangePhoneAsync("+375 29 123-45-67"));
+
+        Assert.Equal("+375291234567", card.GetProperty("phone").GetString());
+    }
+
+    [Fact]
+    public async Task ChangePhone_CodesPluginUnavailable_CheckSkipped()
+    {
+        _factory.Codes.ReadFailure = IdentityProviderErrors.Unavailable();
+
+        Assert.Equal(HttpStatusCode.OK, (await ChangePhoneAsync("+375 29 123-45-67")).StatusCode);
     }
 
     [Fact]

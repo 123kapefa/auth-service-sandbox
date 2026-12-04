@@ -49,6 +49,7 @@ export default function LoginResetPassword(
             autoComplete="username"
             invalid={hasError}
             describedBy="input-error-username"
+            countryLabel={msgStr("platformPhoneCountryLabel")}
           />
           {hasError && (
             <span

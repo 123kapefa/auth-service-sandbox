@@ -1,134 +1,343 @@
+import {
+  DEFAULT_PHONE_SETTINGS,
+  FALLBACK_COUNTRY,
+  PHONE_COUNTRIES,
+  type PhoneCountry,
+  type PhoneSettings,
+  countryByIso,
+} from "./countries";
+
 /**
- * Поле «Телефон или почта». Логин-телефон хранится цифрами без «+» (79990000001), а человек видит и вводит его
- * привычно: +7 (999) 000-00-01. Российский номер можно набрать как угодно — с 8, с 7 или 10 цифр без кода: в поле
- * появится +7 и маска. Окончательно номер приводит к логину сервер (8XXX → 7XXX, 10 цифр → 7XXX) — здесь только вид.
+ * Поле «Телефон или почта». Код страны — отдельный выбор слева от поля, номер форматируется сразу при вводе (страна
+ * известна точно). Режим определяет сам ввод: пока набраны только символы номера (цифры, пробел, скобки, дефис, «+») —
+ * это номер; первый же другой символ (буква, «@», точка…) — почта: выбор страны исчезает, остаётся всё, что человек набирал
+ * (без кода страны), и дальше поле обычное. Стёрли всё — снова номер. Логин-телефон хранится цифрами с кодом страны
+ * (79990000001): так уходит на сервер; почта — как набрана.
  */
 
-/** Похоже на номер: только цифры, «+», пробелы, скобки и дефисы, и есть хотя бы одна цифра. */
+/** Только символы номера. */
+const PHONE_CHARS = /^[\d\s()+-]*$/;
+/** Похоже на номер: символы номера и хотя бы одна цифра. */
 const PHONE_LIKE = /^[+\d\s()-]*\d[+\d\s()-]*$/;
 
-/** Цифры номера с кодом страны: 8XXXXXXXXXX и 10 цифр на 9 — российский номер с 7. */
-function countryDigits(digits: string, typedPlus: boolean): string {
-  if (!typedPlus && digits.startsWith("8")) {
-    return `7${digits.slice(1)}`;
-  }
+const digitsOf = (value: string) => value.replace(/\D/g, "");
 
-  if (!typedPlus && digits.startsWith("9")) {
-    return `7${digits}`;
-  }
+/** Состояние поля. */
+export type FieldState =
+  | {
+      kind: "phone";
+      iso: string;
+      /** Национальная часть: цифры без кода страны. */
+      digits: string;
+      /** Что набрано в режиме номера (с ведущей 8 и прочим): станет текстом, если дальше пойдёт почта. */
+      raw: string;
+      /** Начало международного номера «+37…», пока код страны не набран целиком; иначе пусто. */
+      pending: string;
+    }
+  | { kind: "text"; text: string; iso: string };
 
-  return digits;
+/** Как показывается поле и что допустимо в этом месте. */
+export interface FieldContext {
+  settings: PhoneSettings;
+  /** Можно ли почту (и номер вне таблицы): нет — поле только номера (смена номера). */
+  textAllowed: boolean;
 }
 
-/** +7 (999) 000-00-01 — по мере набора; другие страны — «+» и цифры. */
-function mask(digits: string): string {
-  if (!digits.startsWith("7")) {
-    return `+${digits}`;
-  }
+const allowedCountries = (settings: PhoneSettings): PhoneCountry[] =>
+  PHONE_COUNTRIES.filter((c) => settings.countries.includes(c.iso));
 
-  const rest = digits.slice(1, 11);
-  const parts = [rest.slice(0, 3), rest.slice(3, 6), rest.slice(6, 8), rest.slice(8, 10)];
-  let out = "+7";
-  if (parts[0]) {
-    out += ` (${parts[0]}${parts[0].length === 3 ? ")" : ""}`;
-  }
-
-  if (parts[1]) {
-    out += ` ${parts[1]}`;
-  }
-
-  if (parts[2]) {
-    out += `-${parts[2]}`;
-  }
-
-  if (parts[3]) {
-    out += `-${parts[3]}`;
-  }
-
-  return out;
+/** Страны для выбора: разрешённые проектом и (если в поле номер не из них, например вход по старому логину) текущая. */
+export function selectableCountries(state: FieldState, context: FieldContext): PhoneCountry[] {
+  const list = allowedCountries(context.settings);
+  const current = countryByIso(state.iso);
+  return current && !list.includes(current) && context.textAllowed ? [...list, current] : list;
 }
+
+/** Выбрана одна страна (точнее — один код набора): вместо списка — неизменяемая плашка «+7». */
+export const isSingleDial = (countries: readonly PhoneCountry[]) =>
+  new Set(countries.map((c) => c.dial)).size === 1;
+
+/** Национальная часть по маске страны: по мере набора, скобка закрывается сразу, остальные знаки — перед следующей цифрой. */
+export function formatNational(country: PhoneCountry, digits: string): string {
+  let out = "";
+  let index = 0;
+  let pending = "";
+  for (const symbol of country.mask) {
+    if (symbol !== "#") {
+      pending += symbol;
+    } else if (index < digits.length) {
+      out += pending + digits[index];
+      pending = "";
+      index += 1;
+    } else {
+      break;
+    }
+  }
+
+  // Закрывающая скобка появляется сразу, как заполнена группа: «(999)».
+  return out !== "" && index === digits.length && pending.startsWith(")") ? `${out})` : out;
+}
+
+/** Текст в поле. */
+export function fieldText(state: FieldState): string {
+  if (state.kind === "text") {
+    return state.text;
+  }
+
+  if (state.pending !== "") {
+    return state.pending;
+  }
+
+  const country = countryByIso(state.iso) ?? FALLBACK_COUNTRY;
+  return formatNational(country, state.digits);
+}
+
+/** Что уходит на сервер (скрытое поле): номер — цифры с кодом страны, почта — как набрана. */
+export function fieldLogin(state: FieldState): string {
+  if (state.kind === "text") {
+    return state.text;
+  }
+
+  if (state.pending !== "") {
+    return state.pending;
+  }
+
+  const country = countryByIso(state.iso) ?? FALLBACK_COUNTRY;
+  return state.digits === "" ? "" : `${country.dial}${state.digits}`;
+}
+
+const emptyPhone = (iso: string): FieldState => ({
+  kind: "phone",
+  iso,
+  digits: "",
+  raw: "",
+  pending: "",
+});
+
+/** Страна по началу цифр с кодом (коды набора не начинаются друг с друга); у общего «7» — приоритет у выбранной, затем у страны по умолчанию. */
+function countryByDigits(
+  digits: string,
+  pool: readonly PhoneCountry[],
+  prefer: readonly string[],
+): PhoneCountry | undefined {
+  const matches = pool.filter((c) => digits.startsWith(c.dial));
+  for (const iso of prefer) {
+    const found = matches.find((c) => c.iso === iso);
+    if (found) {
+      return found;
+    }
+  }
+
+  return matches[0];
+}
+
+/** Цифры после «+» — начало кода какой-то страны, но не весь код: ждём следующих цифр. */
+const isDialStart = (digits: string, pool: readonly PhoneCountry[]) =>
+  digits.length === 0 ||
+  pool.some((c) => c.dial.startsWith(digits) && c.dial.length > digits.length);
+
+/** Страны для разбора номера с «+»: у поля почты/логина — вся таблица (вход по старым номерам), у поля номера — разрешённые. */
+const dialPool = (context: FieldContext): PhoneCountry[] => {
+  const allowed = allowedCountries(context.settings);
+  return context.textAllowed
+    ? [...allowed, ...PHONE_COUNTRIES.filter((c) => !allowed.includes(c))]
+    : allowed;
+};
+
+const clip = (country: PhoneCountry, digits: string) => digits.slice(0, country.max);
+
+/** Ведущие 7 и 8 национальной части (привычка «8 999…»): у «длиннее нужного» — вставка с кодом, отбрасываем одну. */
+const withoutTrunk = (country: PhoneCountry, digits: string) =>
+  country.trunk && digits.length > country.max && /^[78]/.test(digits) ? digits.slice(1) : digits;
 
 /**
- * Как показать введённое: номер — с «+» и маской, почта и прочее — как есть, стёртый номер — пусто.
- * ambiguous — поле «телефон или почта»: по началу ввода нельзя понять, что это, поэтому маска включается только когда намерение ясно:
- * набрали «+» или начали с 7, 8 или 9 (российский номер). Цифры с другой цифры (1–6, 0) не трогаем — это может быть почта
- * (123kapefa@gmail.com) или номер другой страны, который набирают с «+».
+ * Номер вставлен целиком (без «+», длиннее национальной части страны): «7999…», «375291234567» — страна по самому длинному
+ * совпадающему коду из разрешённых, остальное — национальная часть. Нет совпадения — как национальная, обрезанная до длины.
  */
-export function formatLogin(value: string, ambiguous = false): string {
-  if (!PHONE_LIKE.test(value)) {
-    return value === "+" ? (ambiguous ? "+" : "") : value;
+function fromPasted(
+  country: PhoneCountry,
+  digits: string,
+  context: FieldContext,
+): { country: PhoneCountry; digits: string } {
+  const stripped = withoutTrunk(country, digits);
+  if (stripped.length <= country.max) {
+    return { country, digits: stripped };
   }
 
-  const typedPlus = value.trimStart().startsWith("+");
-  const digits = value.replace(/\D/g, "");
-  if (ambiguous && !typedPlus && !/^[789]/.test(digits)) {
-    return value;
+  const found = countryByDigits(digits, allowedCountries(context.settings), [
+    country.iso,
+    context.settings.defaultCountry,
+  ]);
+  if (found) {
+    const national = digits.slice(found.dial.length);
+    if (national.length >= found.min && national.length <= found.max) {
+      return { country: found, digits: national };
+    }
   }
 
-  return digits ? mask(countryDigits(digits, typedPlus)) : "";
+  return { country, digits: clip(country, stripped) };
 }
 
-/** Что отправить серверу: номер — только цифры (с кодом страны), почта и прочее — как есть. */
-export function toLogin(value: string): string {
-  if (!PHONE_LIKE.test(value)) {
-    return value;
+/** Поле при открытии страницы: «79990000001», «+7 (999)…», почта или пусто (страна по умолчанию). */
+export function initialField(defaultValue: string, context: FieldContext): FieldState {
+  const defaultIso = context.settings.defaultCountry;
+  const value = defaultValue.trim();
+  if (value === "") {
+    return emptyPhone(defaultIso);
   }
 
-  return countryDigits(value.replace(/\D/g, ""), value.trimStart().startsWith("+"));
-}
-
-/**
- * Новое значение поля после правки. Стёрли знак маски (скобку, пробел, дефис) — стирается и цифра перед ним, иначе
- * маска вернула бы знак на место и Backspace «застревал».
- */
-export function nextLogin(previous: string, typed: string, ambiguous = false): string {
-  const digits = (value: string) => value.replace(/\D/g, "");
-  const erasedOnlyMask =
-    typed.length < previous.length &&
-    PHONE_LIKE.test(previous) &&
-    digits(typed) === digits(previous);
-  return formatLogin(erasedOnlyMask ? typed.replace(/\d(?=\D*$)/, "") : typed, ambiguous);
-}
-
-/** Поле «телефон или почта»: что видно (value) и что человек реально набрал (raw — без «+7» и скобок, добавленных маской). */
-export interface LoginFieldState {
-  value: string;
-  raw: string;
-}
-
-export function initialLoginField(defaultValue: string): LoginFieldState {
-  const value = formatLogin(defaultValue, true);
-  return { value, raw: value };
-}
-
-/**
- * Правка поля «телефон или почта». Пока набор похож на номер — маска (см. formatLogin). Появилась буква или «@» — это почта:
- * возвращаем то, что человек набирал на самом деле, а не то, что дорисовала маска («+7 (9» + «a» → «9a», а не «+7 (9a»).
- */
-export function typeLogin(previous: LoginFieldState, typed: string): LoginFieldState {
-  const appended = typed.length > previous.value.length && typed.startsWith(previous.value);
-  const decorated = previous.raw !== previous.value;
-  if (!PHONE_LIKE.test(typed) && typed !== "+" && typed !== "") {
-    if (decorated && appended) {
-      const raw = previous.raw + typed.slice(previous.value.length);
-      return { value: raw, raw };
+  if (PHONE_LIKE.test(value)) {
+    const plus = value.startsWith("+");
+    let digits = digitsOf(value);
+    const defaults = countryByIso(defaultIso) ?? FALLBACK_COUNTRY;
+    // Российские привычки логинов: «8999…» и 10 цифр — это +7.
+    if (!plus && digits.length === 11 && digits.startsWith("8") && defaults.trunk) {
+      digits = `${defaults.dial}${digits.slice(1)}`;
+    } else if (!plus && digits.length >= defaults.min && digits.length <= defaults.max) {
+      digits = `${defaults.dial}${digits}`;
     }
 
-    return { value: typed, raw: typed };
+    const found = countryByDigits(digits, dialPool(context), [defaultIso]);
+    const national = found ? digits.slice(found.dial.length) : "";
+    if (found && national.length <= found.max && (plus || national.length >= found.min)) {
+      return { kind: "phone", iso: found.iso, digits: national, raw: national, pending: "" };
+    }
   }
 
-  const value = nextLogin(previous.value, typed, true);
-  if (value === "") {
-    return { value: "", raw: "" };
-  }
-
-  if (appended) {
-    return { value, raw: previous.raw + typed.slice(previous.value.length) };
-  }
-
-  if (typed.length < previous.value.length && decorated) {
-    return { value, raw: previous.raw.slice(0, -1) };
-  }
-
-  return { value, raw: value };
+  return context.textAllowed
+    ? { kind: "text", text: defaultValue, iso: defaultIso }
+    : emptyPhone(defaultIso);
 }
+
+/**
+ * Правка поля: что стало в поле (typed) после ввода, вставки или стирания. Номер — разбор по стране; не символ номера —
+ * почта; пусто — снова номер.
+ */
+export function typeField(previous: FieldState, typed: string, context: FieldContext): FieldState {
+  if (previous.kind === "text") {
+    return typed === "" ? emptyPhone(previous.iso) : { ...previous, text: typed };
+  }
+
+  const shown = fieldText(previous);
+  const appended = typed.length > shown.length && typed.startsWith(shown);
+  const suffix = appended ? typed.slice(shown.length) : "";
+  // Что человек набирал в режиме номера: дописали — добавляем, иначе (вставка, правка в середине) — всё, что в поле.
+  const rawAfter = appended ? previous.raw + suffix : typed;
+
+  let value = typed;
+  if (!PHONE_CHARS.test(value)) {
+    if (context.textAllowed) {
+      return { kind: "text", text: rawAfter, iso: previous.iso };
+    }
+
+    // Поле только номера: лишние символы просто не попадают в поле.
+    value = value.replace(/[^\d\s()+-]/g, "");
+  }
+
+  if (value === "") {
+    return emptyPhone(previous.iso);
+  }
+
+  const country = countryByIso(previous.iso) ?? FALLBACK_COUNTRY;
+  if (value.trimStart().startsWith("+")) {
+    return typeInternational(previous, value, rawAfter, context);
+  }
+
+  const typedDigits = digitsOf(value);
+  const rawDigits = digitsOf(previous.raw);
+  let digits: string;
+  let target = country;
+  if (value.length < shown.length) {
+    // Стёрли. Только знак маски («)», пробел, дефис) — стирается и цифра перед ним, иначе маска вернёт знак на место.
+    digits = typedDigits === previous.digits ? previous.digits.slice(0, -1) : typedDigits;
+  } else if (appended && previous.digits.length > 0) {
+    digits = previous.digits + digitsOf(suffix);
+  } else if (appended && digitsOf(suffix).length === 1) {
+    // Первая набранная цифра: 7 и 8 в начале национальной части (РФ, Казахстан) не попадают в поле, но один раз.
+    const first = digitsOf(suffix);
+    digits = country.trunk && rawDigits === "" && /^[78]$/.test(first) ? "" : first;
+  } else {
+    ({ country: target, digits } = fromPasted(country, typedDigits, context));
+  }
+
+  const kept = clip(target, digits);
+  return {
+    kind: "phone",
+    iso: target.iso,
+    digits: kept,
+    // Стёрли — «набранное» это уже просто цифры в поле: знаки маски в почту не переносим.
+    raw: value.length < shown.length ? kept : rawAfter,
+    pending: "",
+  };
+}
+
+/** Ввод с «+»: код страны набирают или вставляют целиком. */
+function typeInternational(
+  previous: FieldState,
+  value: string,
+  raw: string,
+  context: FieldContext,
+): FieldState {
+  const digits = digitsOf(value);
+  const pool = dialPool(context);
+  const found = countryByDigits(digits, pool, [previous.iso, context.settings.defaultCountry]);
+  if (found) {
+    const national = digits.slice(found.dial.length);
+    return {
+      kind: "phone",
+      iso: found.iso,
+      digits: clip(found, withoutTrunk(found, national)),
+      raw: national,
+      pending: "",
+    };
+  }
+
+  if (isDialStart(digits, pool)) {
+    return { kind: "phone", iso: previous.iso, digits: "", raw, pending: value.trim() };
+  }
+
+  // Код не из таблицы («+44…»): вход по такому номеру остаётся — как текст; у поля только номера — не принимается.
+  return context.textAllowed ? { kind: "text", text: value, iso: previous.iso } : previous;
+}
+
+/** Выбрали другую страну в списке: национальная часть остаётся, обрезается до длины новой. */
+export function chooseCountry(previous: FieldState, iso: string): FieldState {
+  const country = countryByIso(iso);
+  if (!country || previous.kind !== "phone") {
+    return previous;
+  }
+
+  return { ...previous, iso, digits: clip(country, previous.digits), pending: "" };
+}
+
+/**
+ * Номер как показать в тексте (рамка «Изменить», подсказка «Отправили SMS на …»): «+7 (999) 000-00-01»; всё, что не номер
+ * (почта), — как есть. Принимает и «79990000001», и «+79990000001», и «8 999…»; номер страны вне таблицы — «+» и цифры.
+ */
+export function formatLogin(value: string): string {
+  if (!PHONE_LIKE.test(value)) {
+    return value === "+" ? "" : value;
+  }
+
+  let digits = digitsOf(value);
+  if (!value.trimStart().startsWith("+")) {
+    if (digits.length === 11 && digits.startsWith("8")) {
+      digits = `7${digits.slice(1)}`;
+    } else if (digits.length === 10) {
+      digits = `7${digits}`;
+    }
+  }
+
+  const country = countryByDigits(digits, PHONE_COUNTRIES, []);
+  if (!country) {
+    return digits === "" ? "" : `+${digits}`;
+  }
+
+  const national = formatNational(
+    country,
+    digits.slice(country.dial.length, country.dial.length + country.max),
+  );
+  return national === "" ? `+${country.dial}` : `+${country.dial} ${national}`;
+}
+
+export { DEFAULT_PHONE_SETTINGS };

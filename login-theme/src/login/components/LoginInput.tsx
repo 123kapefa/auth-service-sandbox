@@ -1,10 +1,10 @@
-import { useState } from "react";
-import { initialLoginField, toLogin, typeLogin } from "../lib/phone";
+import { PhoneInput } from "./PhoneInput";
 
 /**
- * Поле «Телефон или почта»: номер показывается маской +7 (999) 000-00-01 (с 8 и 10 цифр — тоже +7), на сервер уходит
- * цифрами скрытым полем username; почта — как есть. Нужно везде, где Keycloak ищет пользователя по логину: Keycloak
- * не узнает «8 999 000-00-01», а логин хранится цифрами.
+ * Поле «Телефон или почта»: код страны — отдельный выбор слева, номер форматируется сразу при вводе; первый же символ не из
+ * номера (буква, «@»…) превращает поле в почту. На сервер уходит скрытое поле username: номер — цифрами с кодом страны,
+ * почта — как набрана. Нужно везде, где Keycloak ищет пользователя по логину: Keycloak не узнает «8 999 000-00-01», а логин
+ * хранится цифрами.
  */
 export function LoginInput({
   className,
@@ -12,29 +12,26 @@ export function LoginInput({
   autoComplete,
   invalid,
   describedBy,
+  countryLabel,
 }: {
   className: string;
   defaultValue: string;
   autoComplete: string;
   invalid: boolean;
   describedBy: string;
+  countryLabel: string;
 }) {
-  const [field, setField] = useState(() => initialLoginField(defaultValue));
-  const { value } = field;
   return (
-    <>
-      <input type="hidden" name="username" value={toLogin(value)} />
-      <input
-        id="username"
-        className={className}
-        value={value}
-        onChange={(event) => setField(typeLogin(field, event.target.value))}
-        type="text"
-        autoFocus
-        autoComplete={autoComplete}
-        aria-invalid={invalid || undefined}
-        aria-describedby={invalid ? describedBy : undefined}
-      />
-    </>
+    <PhoneInput
+      name="username"
+      id="username"
+      className={className}
+      defaultValue={defaultValue}
+      autoComplete={autoComplete}
+      invalid={invalid}
+      describedBy={describedBy}
+      countryLabel={countryLabel}
+      textAllowed
+    />
   );
 }

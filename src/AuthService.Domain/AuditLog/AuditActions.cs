@@ -67,6 +67,7 @@ public static class AuditActions
     public const string PROJECT_CONSENT_CHANGED = "ProjectConsentChanged";
     public const string PROJECT_SECOND_FACTOR_CHANGED = "ProjectSecondFactorChanged";
     public const string PROJECT_PWNED_PASSWORDS_CHANGED = "ProjectPwnedPasswordsChanged";
+    public const string PROJECT_PHONE_CHANGED = "ProjectPhoneChanged";
 
     /// <summary>Приглашение сотрудника (14.7): создано, отправлено заново, отозвано, принято. Объект — приглашение; токена ссылки в записи нет.</summary>
     public const string INVITATION_CREATED = "InvitationCreated";

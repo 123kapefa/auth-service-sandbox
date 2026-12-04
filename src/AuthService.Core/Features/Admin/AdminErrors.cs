@@ -60,6 +60,14 @@ public static class AdminErrors
     public static Error PhoneSame() =>
         Error.Conflict("users.phone_same", "Это уже нынешний номер пользователя.");
 
+    /// <summary>
+    /// Номер из страны, куда проект не отправляет коды (страны в «Вход и коды»): подтвердить такой номер нечем, и сам человек его не сменит тоже.
+    /// </summary>
+    public static Error PhoneCountryNotAllowed() =>
+        Error.Conflict(
+            "users.phone_country_not_allowed",
+            "Номера этой страны проект не принимает: коды на них не отправляются. Страны меняются в «Вход и коды» → страны кодов.");
+
     /// <summary>Номер уже у другого аккаунта.</summary>
     public static Error PhoneTaken() =>
         Error.Conflict("users.phone_taken", "Этот номер уже занят другим аккаунтом.");

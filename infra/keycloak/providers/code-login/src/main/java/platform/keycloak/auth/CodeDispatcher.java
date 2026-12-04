@@ -47,6 +47,11 @@ final class CodeDispatcher {
         this.clock = clock;
     }
 
+    /** Номер из страны, куда проект отправляет коды (список стран кодов проекта). */
+    boolean countryAllowed(RealmModel realm, String login) {
+        return limits.apply(realm).countryAllowed(new CodeTarget(CodeTarget.Channel.SMS, login));
+    }
+
     /** Письмо с кодом — у входа по коду (EmailCodeSender); false — не ушло. */
     interface EmailDelivery {
         boolean send(String to, String code);
