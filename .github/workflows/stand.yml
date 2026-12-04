@@ -98,6 +98,11 @@ jobs:
       - name: check-catalog-cache
         if: ${{ !cancelled() && steps.up.outcome == 'success' }}
         run: scripts/keycloak/check-catalog-cache.sh 2>&1 | tee -a stand-logs/check-catalog-cache.log
+      # Проверки выше тратят бюджет кодов и пишут в заглушку телефонии (check-new-device, check-link-by-code, check-phone-settings):
+      # check-10 начинает с писем о бюджете на свежих сутках и считает сообщения заглушки, поэтому расход и журнал сбрасываем.
+      - name: Сбросить расход кодов и журнал заглушки
+        if: ${{ !cancelled() && steps.up.outcome == 'success' }}
+        run: docker compose restart idp-stub keycloak && docker compose up -d --no-build --wait --wait-timeout 300 idp-stub keycloak
       - name: check-10
         if: ${{ !cancelled() && steps.up.outcome == 'success' }}
         run: scripts/keycloak/check-10.sh 2>&1 | tee -a stand-logs/check-10.log
