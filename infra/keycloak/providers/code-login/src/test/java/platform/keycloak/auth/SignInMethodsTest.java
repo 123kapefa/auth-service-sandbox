@@ -132,19 +132,19 @@ class SignInMethodsTest {
         AccountNoticeResource.Notice notice = new AccountNoticeResource.Notice();
         notice.event = "unlinked";
         notice.method = "esia";
-        assertTrue(AccountNoticeResource.validMethod(notice));
+        assertTrue(AccountNoticeResource.validMethod(notice, false));
         notice.method = null;
-        assertFalse(AccountNoticeResource.validMethod(notice));
+        assertFalse(AccountNoticeResource.validMethod(notice, false));
         notice.event = "disabled";
         notice.method = "esia";
-        assertFalse(AccountNoticeResource.validMethod(notice));
+        assertFalse(AccountNoticeResource.validMethod(notice, false));
         notice.method = PASSWORD;
-        assertTrue(AccountNoticeResource.validMethod(notice));
+        assertTrue(AccountNoticeResource.validMethod(notice, false));
         notice.event = "phone-changed";
         notice.method = "+7 *** ***-**-01";
-        assertTrue(AccountNoticeResource.validMethod(notice));
+        assertTrue(AccountNoticeResource.validMethod(notice, false));
         notice.method = " ";
-        assertFalse(AccountNoticeResource.validMethod(notice));
+        assertFalse(AccountNoticeResource.validMethod(notice, false));
         assertTrue(AccountNoticeResource.EVENTS.contains("phone-changed"));
     }
 }

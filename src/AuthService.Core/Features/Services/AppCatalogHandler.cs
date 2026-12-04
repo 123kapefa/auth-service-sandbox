@@ -178,7 +178,9 @@ public sealed partial class AppCatalogHandler(
         foreach (DeclaredPermission permission in permissions)
         {
             string? description = string.IsNullOrWhiteSpace(permission.Description) ? null : permission.Description.Trim();
-            var wanted = new AppRole(null, permission.Name!, description, AppRoleKinds.PERMISSION, AppRoleKinds.SOURCE_CODE, false);
+            // Подтверждение из кода (17.5): none — «не объявлено»; усиление админа (StepUpAdmin) код не трогает.
+            string? stepUp = StepUpLevels.Rank(permission.StepUp) > 0 ? StepUpLevels.Normalize(permission.StepUp) : null;
+            var wanted = new AppRole(null, permission.Name!, description, AppRoleKinds.PERMISSION, AppRoleKinds.SOURCE_CODE, false, StepUp: stepUp);
             if (!byName.TryGetValue(permission.Name!, out AppRole? found))
             {
                 UnitResult<Error> result = await identityAdmin.CreateAppRoleAsync(app, wanted, cancellationToken);
@@ -192,18 +194,31 @@ public sealed partial class AppCatalogHandler(
                     created.Add(wanted.Name);
                     await audit.RecordAsync(AuditActions.PERMISSION_CREATED, AuditActions.PERMISSION_OBJECT, Guid.Empty, wanted.Name,
                         new { app, description, source = AppRoleKinds.SOURCE_CODE }, cancellationToken, app);
+                    if (stepUp is not null)
+                    {
+                        // Право родилось сразу с подтверждением из кода — это тоже изменение защиты действия (none → уровень).
+                        await audit.RecordAsync(AuditActions.PERMISSION_STEP_UP_CHANGED, AuditActions.PERMISSION_OBJECT, Guid.Empty, wanted.Name,
+                            new { app, stepUp = new { old = StepUpLevels.NONE, @new = stepUp }, declared = stepUp, source = AppRoleKinds.SOURCE_CODE }, cancellationToken, app);
+                    }
                 }
             }
             else if (!string.Equals(found.Description, description, StringComparison.Ordinal)
-                     || !string.Equals(found.Source, AppRoleKinds.SOURCE_CODE, StringComparison.Ordinal))
+                     || !string.Equals(found.Source, AppRoleKinds.SOURCE_CODE, StringComparison.Ordinal)
+                     || !string.Equals(found.StepUp, stepUp, StringComparison.Ordinal))
             {
-                UnitResult<Error> result = await identityAdmin.UpdateAppRoleAsync(app, wanted, cancellationToken);
+                // Атрибуты права, которые код не объявляет (усиление админа, версия), остаются как были.
+                UnitResult<Error> result = await identityAdmin.UpdateAppRoleAsync(app, found with { Description = description, Source = AppRoleKinds.SOURCE_CODE, StepUp = stepUp }, cancellationToken);
                 if (result.IsFailure)
                 {
                     return result.Error;
                 }
 
                 updated.Add(wanted.Name);
+                if (!string.Equals(found.StepUp, stepUp, StringComparison.Ordinal))
+                {
+                    await audit.RecordAsync(AuditActions.PERMISSION_STEP_UP_CHANGED, AuditActions.PERMISSION_OBJECT, found.Id ?? Guid.Empty, wanted.Name,
+                        new { app, stepUp = new { old = found.EffectiveStepUp, @new = (found with { StepUp = stepUp }).EffectiveStepUp }, declared = StepUpLevels.Normalize(stepUp), source = AppRoleKinds.SOURCE_CODE }, cancellationToken, app);
+                }
             }
         }
 
@@ -307,7 +322,8 @@ public sealed class DeclareCatalogRequestValidator : AbstractValidator<DeclareCa
             .WithError(GeneralErrors.ValueIsInvalid("roles"));
         RuleForEach(request => request.Permissions)
             .Must(permission => permission?.Name is { } name && System.Text.RegularExpressions.Regex.IsMatch(name, CreatePermissionRequestValidator.NAME_PATTERN)
-                                && name.Length <= 100 && (permission.Description?.Length ?? 0) <= 255)
+                                && name.Length <= 100 && (permission.Description?.Length ?? 0) <= 255
+                                && (permission.StepUp is null || StepUpLevels.IsValid(permission.StepUp)))
             .WithError(GeneralErrors.ValueIsInvalid("permissions"));
         RuleForEach(request => request.Roles)
             .Must(role => role?.Name is { } name && System.Text.RegularExpressions.Regex.IsMatch(name, CreateRoleRequestValidator.NAME_PATTERN)

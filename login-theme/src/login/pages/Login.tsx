@@ -195,6 +195,8 @@ export default function Login(props: PageProps<Extract<KcContext, { pageId: "log
               autoComplete={passkeyOn ? "username webauthn" : "username"}
               invalid={hasError}
               describedBy="input-error"
+              countryLabel={msgStr("platformPhoneCountryLabel")}
+              lengthMessage={(range, dial) => msgStr("platformPhoneLength", range, dial)}
             />
             {errorNode}
           </div>
@@ -450,6 +452,8 @@ export default function Login(props: PageProps<Extract<KcContext, { pageId: "log
                     autoComplete={passkeyOn ? "username webauthn" : "username"}
                     invalid={hasError}
                     describedBy="input-error"
+                    countryLabel={msgStr("platformPhoneCountryLabel")}
+                    lengthMessage={(range, dial) => msgStr("platformPhoneLength", range, dial)}
                   />
                 </div>
               )}

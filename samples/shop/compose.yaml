@@ -22,6 +22,8 @@ services:
       Authentication__Authority: http://localhost:8180/realms/demo-shop
       Authentication__InternalAuthority: http://keycloak:8180/realms/demo-shop
       ConnectionStrings__Redis: redis:6379
+      # Подтверждение действий (отмена заказа): вход не старше стольких минут (по умолчанию 5). Проверка меняет его на 1.
+      StepUp__RecentMinutes: ${SHOP_STEP_UP_MINUTES:-5}
       ServiceToken__ClientSecretFile: /run/secrets/shop-orders-key
       Notifications__BaseUrl: http://shop-notifications:8080/
       AuthService__BaseUrl: http://auth-service-demo-shop:8080/

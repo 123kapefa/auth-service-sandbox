@@ -44,7 +44,7 @@ public sealed class UserRolesHandler(
     UserEvents userEvents)
 {
     /// <summary>Сколько после входа можно выдавать роли с управлением ролями без повторного входа.</summary>
-    public static readonly TimeSpan RecentLogin = TimeSpan.FromMinutes(5);
+    public static readonly TimeSpan RecentLogin = TimeSpan.FromMinutes(PlatformAuth.StepUpOptions.DEFAULT_RECENT_MINUTES);
 
     /// <summary>Права, с которыми роль раздаёт права: её выдача требует недавнего входа.</summary>
     public static IReadOnlyList<string> PrivilegedPermissions { get; } = [AuthServicePermissions.Users.MANAGE_ROLES, AuthServicePermissions.Roles.MANAGE];

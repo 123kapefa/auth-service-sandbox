@@ -90,6 +90,13 @@ public sealed class AuthServiceWebFactory : WebApplicationFactory<Program>
     /// <summary>Настройки согласия на обработку данных в памяти вместо плагина Keycloak.</summary>
     public FakeProjectConsent Consent { get; } = new();
 
+    /// <summary>Требование второго фактора для ролей с правами управления в памяти вместо плагина Keycloak.</summary>
+    public FakeProjectAdminSecondFactor SecondFactor { get; } = new();
+    public FakeProjectPwnedPasswords PwnedPasswords { get; } = new();
+
+    /// <summary>Поле номера проекта (страна по умолчанию) в памяти вместо плагина Keycloak.</summary>
+    public FakeProjectPhone Phone { get; } = new();
+
     /// <summary>Уведомления человеку в памяти вместо плагина Keycloak.</summary>
     public FakeAccountNotices Notices { get; } = new();
 
@@ -204,6 +211,8 @@ public sealed class AuthServiceWebFactory : WebApplicationFactory<Program>
         // Фоновая очистка по срокам хранения в обычных тестах выключена (иначе она бы чистила данные посреди теста); её проверяет RetentionTests, вызывая круг напрямую.
         builder.UseSetting("Retention:RunEveryMinutes", "0");
         builder.UseSetting("Retention:RunEverySeconds", "0");
+        // Ссылка «Устройства» в письме о новом устройстве строится от настроенного адреса сервиса, а не от заголовка Host запроса.
+        builder.UseSetting("Notifications:PublicBaseUrl", "https://id.example.test");
         builder.ConfigureLogging(logging => logging.AddProvider(Logs));
         builder.ConfigureTestServices(services =>
         {
@@ -248,6 +257,12 @@ public sealed class AuthServiceWebFactory : WebApplicationFactory<Program>
             services.AddSingleton<IProjectSignIn>(SignIn);
             services.RemoveAll<IProjectConsent>();
             services.AddSingleton<IProjectConsent>(Consent);
+            services.RemoveAll<IProjectAdminSecondFactor>();
+            services.AddSingleton<IProjectAdminSecondFactor>(SecondFactor);
+            services.RemoveAll<IProjectPwnedPasswords>();
+            services.AddSingleton<IProjectPwnedPasswords>(PwnedPasswords);
+            services.RemoveAll<IProjectPhone>();
+            services.AddSingleton<IProjectPhone>(Phone);
             services.RemoveAll<IAccountNotices>();
             services.AddSingleton<IAccountNotices>(Notices);
             // Ключи шифрования — в памяти: база в тестах недоступна.

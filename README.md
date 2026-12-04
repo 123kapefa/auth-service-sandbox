@@ -24,7 +24,8 @@ Keycloak отвечает за вход (пароль, почта, телефо�
 [docs/events.md](docs/events.md) и пакет `Platform.AuthService.Events`; описание публичного API — `docs/api/openapi.json` (отдаётся по `/openapi/v1.json`); единый формат ошибок —
 [docs/api-errors.md](docs/api-errors.md); TypeScript-клиент — [`packages/auth-service-client`](packages/auth-service-client/README.md); приглашение сотрудников по ссылке —
 [docs/access-and-roles.md](docs/access-and-roles.md#приглашения-сотрудников); действия поддержки за человека (смена номера, отвязка внешнего входа) — [docs/support-actions.md](docs/support-actions.md). Персональные данные (согласие при входе, выгрузка и удаление аккаунта, сроки хранения) и что согласовать с юристом —
-[docs/personal-data.md](docs/personal-data.md).
+[docs/personal-data.md](docs/personal-data.md). Усиление входа (второй фактор для администраторов, письмо о новом устройстве, проверка паролей по утечкам, привязка внешнего входа кодом, подтверждение опасных действий приложения) —
+[docs/login-hardening.md](docs/login-hardening.md).
 
 ## Структура
 
@@ -103,9 +104,9 @@ gitleaks) идёт на каждый PR сам. Те же проверки мо�
 Три параллельных задачи, у каждой свой стенд и все скрипты по одному шагу:
 
 - **Стенд: вход, админка, роли, ключи:** `check-stand`, `check-login`, `check-admin`, `check-roles`, `check-service-keys`,
-  `check-events`, `check-invitations`, `check-consent`, `check-account-deletion`, `check-retention`, `check-support-actions`, `check-realm-migrations`, `check-catalog-cache`, `check-10`.
-- **Стенд: коды, метрики, оповещения, копии:** `check-code-login`, `check-metrics`, `check-alerts`, `check-backup`.
-- **Стенд: перенос, магазин, нагрузка, трассировка:** `check-6b`, `check-shop`, `check-migration`, `check-load`, `check-rate-limits`, `check-tracing`.
+  `check-events`, `check-invitations`, `check-consent`, `check-account-deletion`, `check-retention`, `check-support-actions`, `check-admin-second-factor`, `check-new-device`, `check-link-by-code`, `check-phone-settings`, `check-realm-migrations`, `check-catalog-cache`, `check-10`.
+- **Стенд: коды, метрики, оповещения, копии:** `check-code-login`, `check-metrics`, `check-pwned-password`, `check-alerts`, `check-backup`.
+- **Стенд: перенос, магазин, нагрузка, трассировка:** `check-6b`, `check-shop`, `check-step-up`, `check-migration`, `check-load`, `check-rate-limits`, `check-tracing`.
 - **Развёртывание из образов:** `scripts/package/build-images.sh` и `check-deploy.sh` по `deploy/compose.yaml`.
 
 Упала проверка — в артефакте запуска (`stand-logs-core`, `stand-logs-ops`, `stand-logs-extra` или `deploy-logs`) вывод каждого скрипта и логи

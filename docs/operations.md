@@ -204,6 +204,19 @@ from auth.account_deletion_requests where status = 'Pending' and scheduled_at < 
   Письма по бюджету приходят один раз (без «RESOLVED»): состояние держится до полуночи.
 - `AuthCaptchaUnavailable`: SmartCaptcha не отвечает; поведение — `captcha-on-outage` (`pass` — капча считается пройденной, лимиты действуют; `reject`).
 
+### Усиление входа: письма о новом устройстве, проверка паролей
+
+Оповещений нет: смотрите метрики запросом, ориентируйтесь на жалобы людей. Описание — [login-hardening.md](login-hardening.md).
+
+- **Письма о входе с нового устройства.** `sum by (result) (increase(auth_new_device_notices_total[1d]))`. Много `failed` — не работает письмо (почта Keycloak, тема писем) или Keycloak недоступен для сервиса: в журнале сервиса `New device notice … failed`/`was not sent`, без адресов.
+  Много `no_channel` — у людей нет подтверждённой почты, а SMS не уходят (бюджет исчерпан, нет провайдера). `throttled` — человек получил сверх `Notifications:NewDeviceMaxPerDay`: частые входы с новых устройств (или перебор). Письмо без ссылки на «Устройства» — не задан `Notifications:PublicBaseUrl`, а адрес запроса не входит в `ReturnUrls:AllowedOrigins`.
+- **Проверка паролей по утечкам.** `sum by (realm, result) (increase(platform_pwned_checks_total[1h]))`. Растёт `error` — сервис проверки недоступен (сеть Keycloak до `api.pwnedpasswords.com`, лимит, блокировка), пароли принимаются без проверки; в журнале Keycloak — WARN с кодом причины
+  (`timeout`, `http_429`, `http_5xx`, `http_4xx`, `redirect`, `bad_response`, `io_error`) раз в минуту. Закрытая сеть — выключите проверку словом `off` в `AUTH_PWNED_API_URL`. Строки `Проверка паролей по базам утечек: выключена` или `ВЫКЛЮЧЕНА` в журнале Keycloak при старте — адрес `off` или опечатка.
+  Не ставится и не меняется пароль при живом сервисе проверки — политика не разбирается (откат образа без плагина): `scripts/project/remove-pwned-policy.py <проект>`.
+- **Второй фактор у админов.** Человек не может войти — смотрите его фактор в карточке («Второй фактор», «обязателен по роли»); если заперты все, аварийный выход — [login-hardening.md](login-hardening.md#второй-фактор-для-администраторов). Включение записано в журнале (`ProjectSecondFactorChanged`).
+- **Привязка внешнего входа.** Жалобы «код не приходит» — те же причины, что у входа по коду (`platform_code_refused_total`, бюджет); блокировка по аккаунту после серии неверных кодов держится и в новой сессии входа.
+- **Step-up.** 401 `auth.step_up_required` — не сбой, а штатный запрос подтверждения; растёт, если срок `StepUp:RecentMinutes` у приложения слишком мал или клиент не отправляет человека на повторный вход.
+
 ### Мониторинг сам не работает — `Watchdog`, `AuthDependencyChecksStale`
 
 - Пропал сигнал `Watchdog` у внешнего «сторожа»: упал Prometheus, Alertmanager или канал до получателя — остальные оповещения молчат. Проверьте их процессы и адрес сторожа
@@ -258,6 +271,7 @@ from auth.account_deletion_requests where status = 'Pending' and scheduled_at < 
   и безопасны к повтору; кто разбирает `AuthOutboxDead` и `AuthEventsNotQueued`, назначен ([events.md](events.md)).
 - [ ] Лимиты запросов подобраны под нагрузку и NAT ваших клиентов; сервисы-потребители понимают 429 (`Retry-After`).
 - [ ] Режимы при сбое выбраны осознанно: Redis «открыто» или «закрыто», SmartCaptcha `pass` или `reject`; дневной бюджет на коды задан.
+- [ ] Усиление входа ([login-hardening.md](login-hardening.md#чек-лист-включаем-в-боевом-проекте)): `AUTH_PWNED_API_URL` (адрес или `off` для закрытой сети) и `AUTH_PUBLIC_BASE_URL` заданы; у админов настроен второй фактор, прежде чем включать требование; оповещений на эти метрики нет — кто смотрит `auth_new_device_notices_total` и `platform_pwned_checks_total`, назначен.
 - [ ] Нагрузка на вашем железе измерена (`bench.sh`), ядра Keycloak посчитаны по пику.
 - [ ] Каждое оповещение хотя бы раз проверено: остановите Redis на стенде и убедитесь, что письмо пришло (`scripts/keycloak/check-alerts.sh` делает это за вас на стенде).
 
@@ -292,6 +306,11 @@ scripts/keycloak/check-stand.sh                                       # осно
 | смена номера и отвязка внешнего входа за человека, ключи доступа в карточке | `check-support-actions.sh`, `check-admin.sh` | [support-actions.md](support-actions.md) |
 | согласие на обработку: настройки, экран, запись, новая версия, отказ | `check-consent.sh` | [personal-data.md](personal-data.md#согласие-на-обработку) |
 | удаление аккаунта: запрос, отмена, срок, `user.deleted`, последний админ | `check-account-deletion.sh` | [personal-data.md](personal-data.md#удаление-аккаунта) |
+| второй фактор для администраторов | `check-admin-second-factor.sh` | [login-hardening.md](login-hardening.md#второй-фактор-для-администраторов) |
+| письмо о входе с нового устройства | `check-new-device.sh` | [login-hardening.md](login-hardening.md#письмо-о-входе-с-нового-устройства) |
+| проверка паролей по утечкам (заглушка `pwned-stub`) | `check-pwned-password.sh` | [login-hardening.md](login-hardening.md#проверка-паролей-по-базам-утечек) |
+| привязка внешнего входа кодом | `check-link-by-code.sh` | [login-hardening.md](login-hardening.md#привязка-внешнего-входа-кодом) |
+| step-up на примере магазина | `check-step-up.sh` | [login-hardening.md](login-hardening.md#подтверждение-действия-приложения-step-up) |
 | сроки хранения и очистка | `check-retention.sh` | [personal-data.md](personal-data.md#сколько-хранится) |
 | описание API совпадает с кодом (в CI на каждый PR) | `scripts/ci/check-openapi.sh` | [embedding-guide.md](embedding-guide.md#9-события-клиент-для-браузера-описание-api) |
 | существующий проект на сервисе входа (education-platform; вручную) | `check-education-platform.sh` | [embedding-guide.md](embedding-guide.md#пример-education-platform) |

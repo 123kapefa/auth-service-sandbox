@@ -35,6 +35,10 @@ const { useI18n, ofTypeI18n: _ofTypeI18n } = i18nBuilder
       platformPhoneCurrentLabel: "Сейчас:",
       platformPhoneWhy: "Позвоним или пришлём SMS на новый номер — так убедимся, что он ваш.",
       platformPhoneNewLabel: "Новый номер телефона",
+      platformPhoneCountryLabel: "Страна и код набора",
+      platformPhoneLength: "Проверьте номер: после +{1} должно быть цифр: {0}.",
+      platformPhoneCountry:
+        "Номера этой страны в проекте не принимаются: на них нельзя отправить код. Введите номер другой страны.",
       platformPhoneNotice:
         "После смены пришлём письмо на почту и SMS на старый номер. Менять номер можно раз в сутки.",
       platformCodeTitleCall: "Вам звонят",
@@ -65,10 +69,27 @@ const { useI18n, ofTypeI18n: _ofTypeI18n } = i18nBuilder
       platformCaptchaSend: "Прислать код",
       platformCaptchaOther: "Войти другим способом",
       doLogIn: "Войти",
+      invalidPasswordPwnedMessage: "Этот пароль найден в известных утечках — выберите другой.",
+      // Стандартное сообщение Keycloak называет логин (номер или почту) найденного аккаунта — до подтверждения личности это лишнее.
+      federatedIdentityConfirmLinkMessage:
+        "Такой аккаунт уже есть. Хотите привязать к нему этот вход?",
       platformOtpTitle: "Код из приложения",
       platformOtpText:
         "Откройте Яндекс Ключ или другое приложение-аутентификатор и введите 6 цифр.",
       platformOtpConfirm: "Подтвердить",
+      platformLinkTitle: "Подтвердите привязку",
+      platformLinkConfirm: "Привязать",
+      platformLinkHint:
+        "Такой аккаунт уже есть. Вы привязываете к нему вход через {0}. Подтвердите, что аккаунт ваш: введите код, который мы отправили на номер или почту аккаунта.",
+      platformLinkStartText:
+        "Такой аккаунт уже есть. Вы привязываете к нему вход через {0}. Чтобы подтвердить привязку, мы отправим код на {1}. Если это не вы, ничего не нажимайте — отмените привязку.",
+      platformLinkSend: "Отправить код",
+      platformLinkProviderYandex: "Яндекс ID",
+      platformLinkProviderEsia: "Госуслуги",
+      platformLinkProviderUnknown: "внешний сервис",
+      platformLinkCancel: "Отменить привязку",
+      platformLinkNoChannel:
+        "Привязать вход не получится: у аккаунта нет подтверждённой почты или номера для кода. Войдите другим способом и привяжите вход в личном кабинете.",
       platformPhoneTitle: "Смена номера",
       platformPhoneSend: "Получить код",
       platformPhoneConfirm: "Сменить номер",
@@ -100,7 +121,8 @@ const { useI18n, ofTypeI18n: _ofTypeI18n } = i18nBuilder
       platformPasswordOff: "Вход по паролю в проекте выключен. Войдите по коду или ключом доступа.",
       platformPhoneChangeOff: "Вход по телефону в проекте выключен — номер не поменять.",
       platformConsentTitle: "Согласие на обработку данных",
-      platformConsentIntro: "Чтобы продолжить, подтвердите, что вы согласны на обработку ваших персональных данных.",
+      platformConsentIntro:
+        "Чтобы продолжить, подтвердите, что вы согласны на обработку ваших персональных данных.",
       platformConsentDocument: "Документ об обработке персональных данных",
       platformConsentAgree: "Согласен",
       platformConsentDecline: "Не согласен",
@@ -109,6 +131,29 @@ const { useI18n, ofTypeI18n: _ofTypeI18n } = i18nBuilder
       platformPasskeyAddText:
         "Входите по Face ID, отпечатку или PIN этого устройства — без пароля и кода. Ключ хранится на устройстве, и его нельзя украсть вместе с номером.",
       platformPasskeyAddFailed: "Не получилось добавить ключ. Попробуйте ещё раз.",
+      platformAdminFactorTitle: "Нужен второй фактор",
+      platformAdminFactorIntro:
+        "Для вашей роли нужен второй фактор: без него войти нельзя. Выберите, чем подтверждать вход.",
+      platformAdminFactorTotp: "Приложение-аутентификатор",
+      platformAdminFactorTotpHint:
+        "Код из приложения на телефоне: Google Authenticator, 2FAS и другие.",
+      platformAdminFactorPasskey: "Ключ доступа",
+      platformAdminFactorPasskeyHint: "Face ID, отпечаток или PIN этого устройства.",
+      platformAdminFactorHasPasskey:
+        "У вас уже есть ключ доступа, но в этот раз вы вошли без него. Войдите ключом или добавьте приложение-аутентификатор.",
+      platformAdminFactorNoSkip: "Пропустить этот шаг нельзя.",
+      platformAdminFactorPasskeyText:
+        "Добавьте ключ доступа: он станет вторым фактором для вашей роли. Пропустить этот шаг нельзя.",
+      platformAdminFactorBack: "Выбрать другой способ",
+      platformAdminFactorExit: "Выйти",
+      platformAdminFactorKeyOnlyTitle: "Войдите ключом доступа",
+      platformAdminFactorKeyOnlyText:
+        "Для вашей роли вход возможен только с ключом доступа: он уже настроен, и новый способ добавить нельзя. Выйдите и войдите ключом.",
+      platformAdminFactorKeyOnlyExit: "Выйти / войти иначе",
+      platformAdminFactorAgainTitle: "Войдите заново",
+      platformAdminFactorAgainText:
+        "Для вашей роли нужен второй фактор, а эта сессия открыта без него. Мы её закрыли: войдите заново и подтвердите вход.",
+      platformAdminFactorAgainAction: "Войти заново",
       platformCodeLabelCall: "Последние 4 цифры номера",
       platformCodeCallAgain: "Позвонить ещё раз",
       platformCodeSendSms: "Прислать SMS",
@@ -238,6 +283,10 @@ const { useI18n, ofTypeI18n: _ofTypeI18n } = i18nBuilder
       platformPhoneCurrentLabel: "Now:",
       platformPhoneWhy: "We'll call or text the new number to make sure it's yours.",
       platformPhoneNewLabel: "New phone number",
+      platformPhoneCountryLabel: "Country and dialling code",
+      platformPhoneLength: "Check the number: after +{1} there should be {0} digits.",
+      platformPhoneCountry:
+        "Numbers from this country are not accepted: we cannot send a code to it. Enter a number from another country.",
       platformPhoneNotice:
         "After the change we'll email you and text your old number. The number can be changed once a day.",
       platformCodeTitleCall: "Incoming call",
@@ -268,9 +317,26 @@ const { useI18n, ofTypeI18n: _ofTypeI18n } = i18nBuilder
       platformCaptchaSend: "Send the code",
       platformCaptchaOther: "Sign in another way",
       doLogIn: "Sign in",
+      federatedIdentityConfirmLinkMessage:
+        "This account already exists. Do you want to link this sign-in to it?",
+      invalidPasswordPwnedMessage:
+        "This password appears in known data breaches - choose another one.",
       platformOtpTitle: "Code from the app",
       platformOtpText: "Open Yandex Key or another authenticator app and enter the 6 digits.",
       platformOtpConfirm: "Confirm",
+      platformLinkTitle: "Confirm linking",
+      platformLinkConfirm: "Link",
+      platformLinkHint:
+        "This account already exists. You are linking sign-in with {0} to it. Confirm the account is yours: enter the code we sent to the account's phone or email.",
+      platformLinkStartText:
+        "This account already exists. You are linking sign-in with {0} to it. To confirm, we will send a code to {1}. If this is not you, press nothing - cancel linking.",
+      platformLinkSend: "Send the code",
+      platformLinkProviderYandex: "Yandex ID",
+      platformLinkProviderEsia: "Gosuslugi",
+      platformLinkProviderUnknown: "an external service",
+      platformLinkCancel: "Cancel linking",
+      platformLinkNoChannel:
+        "Linking is not possible: the account has no confirmed email or phone for a code. Sign in another way and link it in your account.",
       platformPhoneTitle: "Change phone number",
       platformPhoneSend: "Get a code",
       platformPhoneConfirm: "Change number",
@@ -307,7 +373,8 @@ const { useI18n, ofTypeI18n: _ofTypeI18n } = i18nBuilder
       platformPhoneChangeOff:
         "Signing in by phone is turned off in this project, so the number can't be changed.",
       platformConsentTitle: "Consent to data processing",
-      platformConsentIntro: "To continue, confirm that you agree to the processing of your personal data.",
+      platformConsentIntro:
+        "To continue, confirm that you agree to the processing of your personal data.",
       platformConsentDocument: "Personal data processing document",
       platformConsentAgree: "I agree",
       platformConsentDecline: "I don't agree",
@@ -316,6 +383,29 @@ const { useI18n, ofTypeI18n: _ofTypeI18n } = i18nBuilder
       platformPasskeyAddText:
         "Sign in with Face ID, a fingerprint or this device's PIN, without a password or code. The passkey stays on your device and can't be stolen along with your number.",
       platformPasskeyAddFailed: "Couldn't add the passkey. Please try again.",
+      platformAdminFactorTitle: "A second factor is required",
+      platformAdminFactorIntro:
+        "Your role needs a second factor: you can't sign in without it. Choose how to confirm your sign-in.",
+      platformAdminFactorTotp: "Authenticator app",
+      platformAdminFactorTotpHint:
+        "A code from an app on your phone: Google Authenticator, 2FAS and others.",
+      platformAdminFactorPasskey: "Passkey",
+      platformAdminFactorPasskeyHint: "Face ID, a fingerprint or this device's PIN.",
+      platformAdminFactorHasPasskey:
+        "You already have a passkey, but you signed in without it this time. Sign in with the passkey or add an authenticator app.",
+      platformAdminFactorNoSkip: "This step can't be skipped.",
+      platformAdminFactorPasskeyText:
+        "Add a passkey: it becomes the second factor for your role. This step can't be skipped.",
+      platformAdminFactorBack: "Choose another way",
+      platformAdminFactorExit: "Sign out",
+      platformAdminFactorKeyOnlyTitle: "Sign in with your passkey",
+      platformAdminFactorKeyOnlyText:
+        "Your role can only sign in with a passkey: it is already set up, and no new way can be added. Sign out and sign in with the passkey.",
+      platformAdminFactorKeyOnlyExit: "Sign out / sign in another way",
+      platformAdminFactorAgainTitle: "Sign in again",
+      platformAdminFactorAgainText:
+        "Your role needs a second factor, and this session was opened without it. We closed it: sign in again and confirm your sign-in.",
+      platformAdminFactorAgainAction: "Sign in again",
       platformCodeLabelCall: "Last 4 digits of the number",
       platformCodeCallAgain: "Call again",
       platformCodeSendSms: "Send an SMS",

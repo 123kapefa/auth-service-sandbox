@@ -40,7 +40,7 @@ public sealed class RetentionStoreTests(InfrastructureFixture fixture) : Postgre
     {
         foreach ((string session, int days) in new[] { ("a", 200), ("b", 181), ("c", 179), ("d", 1) })
         {
-            await InScopeAsync<ILoginDeviceStore>(store => store.RecordAsync(LoginDevice.Record(session, s_user, "Firefox", Now.AddDays(-days)), CancellationToken.None));
+            await InScopeAsync<ILoginDeviceStore, bool>(store => store.RecordAsync(LoginDevice.Record(session, s_user, "Firefox", Now.AddDays(-days)), CancellationToken.None));
         }
 
         Assert.Equal(1, await InScopeAsync<ILoginDeviceStore, int>(store => store.PurgeAsync(Now.AddDays(-180), 1, CancellationToken.None))); // пачка из одного

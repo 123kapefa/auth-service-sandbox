@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Predicate;
 
 import org.junit.jupiter.api.Test;
 
@@ -14,8 +15,33 @@ class PhoneChangeRulesTest {
     private static final Instant NOW = Instant.parse("2026-10-06T12:00:00Z");
     private static final String CURRENT = "79990000001";
 
+    // Коды проекта по умолчанию — «7»: звонок и SMS только на российские номера.
+    private static final Predicate<String> RUSSIA_ONLY = login -> login.startsWith("7");
+
     private static PhoneChangeRules.Check check(String input, String changedAt, String... taken) {
-        return PhoneChangeRules.check(input, CURRENT, changedAt, NOW, Set.of(taken)::contains);
+        return PhoneChangeRules.check(input, CURRENT, changedAt, NOW, RUSSIA_ONLY, Set.of(taken)::contains);
+    }
+
+    @Test
+    void numberOfAnotherCountry_notAllowed_unlessProjectAllowsIt() {
+        assertEquals(new PhoneChangeRules.Check.CountryNotAllowed(), check("+375 29 123-45-67", null));
+        assertEquals(new PhoneChangeRules.Check.Ok("375291234567"),
+            PhoneChangeRules.check("+375 29 123-45-67", CURRENT, null, NOW, login -> true, login -> false));
+    }
+
+    @Test
+    void lengthOfNationalPart_isCheckedByCountry() {
+        // Беларусь: 9 цифр после 375 — 12 цифр всего; 11 (на цифру короче) — не номер
+        assertEquals(new PhoneChangeRules.Check.Invalid(),
+            PhoneChangeRules.check("37529123456", CURRENT, null, NOW, login -> true, login -> false));
+        assertEquals(new PhoneChangeRules.Check.Invalid(),
+            PhoneChangeRules.check("3752912345678", CURRENT, null, NOW, login -> true, login -> false));
+    }
+
+    @Test
+    void sameNumber_beforeCountryCheck() {
+        assertEquals(new PhoneChangeRules.Check.Same(),
+            PhoneChangeRules.check("79990000001", CURRENT, null, NOW, login -> false, login -> false));
     }
 
     @Test
@@ -60,6 +86,6 @@ class PhoneChangeRulesTest {
     @Test
     void noCurrentPhone_anyValidNumberOk() {
         assertEquals(new PhoneChangeRules.Check.Ok("79990000001"),
-            PhoneChangeRules.check("79990000001", null, null, NOW, login -> false));
+            PhoneChangeRules.check("79990000001", null, null, NOW, login -> true, login -> false));
     }
 }

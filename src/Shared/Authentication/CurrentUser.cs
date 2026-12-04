@@ -32,6 +32,12 @@ public sealed class CurrentUser(IHttpContextAccessor httpContextAccessor, IPermi
             ? DateTimeOffset.FromUnixTimeSeconds(seconds)
             : null;
 
+    /// <summary>Когда человек последний раз подтвердил себя вторым фактором (claim mfa_at). null — в сессии фактора не было.</summary>
+    public DateTimeOffset? SecondFactorAt =>
+        long.TryParse(Principal.FindFirstValue(AuthClaims.MFA_AT), NumberStyles.Integer, CultureInfo.InvariantCulture, out long seconds) && seconds > 0
+            ? DateTimeOffset.FromUnixTimeSeconds(seconds)
+            : null;
+
     public IReadOnlyList<string> AvailableModes => [.. Principal.FindAll(AuthClaims.AVAILABLE_ROLES).Select(claim => claim.Value)];
 
     public IReadOnlySet<string> Permissions => _permissions ??= permissionResolver.GetPermissions(Principal);

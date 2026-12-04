@@ -21,6 +21,11 @@ type Props = PageProps<Extract<KcContext, { pageId: "platform-code-login.ftl" }>
 };
 
 /** Секунды → 0:42. */
+/** Маску адреса сервер рисует звёздочками, а они стоят у верхней линии строки и «ползут» вверх — на экране показываем точки по центру. */
+function dots(masked: string): string {
+  return masked.replace(/\*/g, "•");
+}
+
 function clock(seconds: number): string {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
@@ -35,6 +40,9 @@ function clock(seconds: number): string {
  * код, блокировка, код истёк, рано) — сообщением Keycloak в каркасе. Тот же экран — у смены номера (UpdatePhone).
  */
 export default function CodeLogin(props: Props) {
+  if (props.kcContext.codeLink === "true" && props.kcContext.codeLinkStart === "true") {
+    return <LinkStart {...props} />;
+  }
   if (props.kcContext.captchaStep === "true" && props.kcContext.captchaSiteKey) {
     return <CaptchaStep {...props} />;
   }
@@ -42,27 +50,18 @@ export default function CodeLogin(props: Props) {
 }
 
 function CodeStep(props: Props) {
-  const {
-    kcContext,
-    i18n,
-    doUseDefaultCss,
-    Template,
-    classes,
-    title,
-    submitLabel,
-    footer,
-    changeName,
-  } = props;
+  const { kcContext, i18n, doUseDefaultCss, Template, classes, changeName } = props;
   const { kcClsx } = getKcClsx({ doUseDefaultCss, classes });
-  const {
-    url,
-    codeChannel,
-    codeDelivery,
-    codeSmsAvailable,
-    codeTarget,
-    codeResendAfter,
-    codeLength,
-  } = kcContext;
+  // Подтверждение привязки внешнего входа (17.4): свой заголовок, кнопка и «Отменить»; адрес уже выбран аккаунтом — «Изменить» нет.
+  const link = kcContext.codeLink === "true";
+  const title = props.title ?? (link ? i18n.msg("platformLinkTitle") : undefined);
+  const submitLabel = props.submitLabel ?? (link ? i18n.msgStr("platformLinkConfirm") : undefined);
+  const footer =
+    props.footer ??
+    (link ? <LinkCancel href={kcContext.url.loginRestartFlowUrl} i18n={i18n} /> : undefined);
+  const { url, codeChannel, codeDelivery, codeSmsAvailable, codeResendAfter, codeLength } =
+    kcContext;
+  const codeTarget = dots(kcContext.codeTarget);
   const { msg, msgStr } = i18n;
   const delivery = codeDelivery ?? (codeChannel === "EMAIL" ? "EMAIL" : "SMS");
   const call = delivery === "CALL";
@@ -130,10 +129,15 @@ function CodeStep(props: Props) {
       headerNode={heading}
     >
       <div className="grid gap-4">
+        {link && (
+          <p id="platform-link-hint" className="text-sm leading-relaxed">
+            {msg("platformLinkHint", providerName(i18n, kcContext.codeLinkProvider))}
+          </p>
+        )}
         <LoginBox
           login={codeTarget}
           label={msgStr("platformLoginChange")}
-          href={changeName ? undefined : url.loginRestartFlowUrl}
+          href={changeName || link ? undefined : url.loginRestartFlowUrl}
           formId={changeName ? "platform-code-change-form" : undefined}
           name={changeName}
         />
@@ -260,9 +264,15 @@ function CodeStep(props: Props) {
 
 /** «Проверка»: код не ушёл без капчи. Капча — в форме отправки, ответ уходит полем smart-token. */
 function CaptchaStep(props: Props) {
-  const { kcContext, i18n, doUseDefaultCss, Template, classes, title, footer, changeName } = props;
+  const { kcContext, i18n, doUseDefaultCss, Template, classes, changeName } = props;
   const { kcClsx } = getKcClsx({ doUseDefaultCss, classes });
-  const { url, codeChannel, codeDelivery, codeTarget, captchaSiteKey } = kcContext;
+  const link = kcContext.codeLink === "true";
+  const title = props.title ?? (link ? i18n.msg("platformLinkTitle") : undefined);
+  const footer =
+    props.footer ??
+    (link ? <LinkCancel href={kcContext.url.loginRestartFlowUrl} i18n={i18n} /> : undefined);
+  const { url, codeChannel, codeDelivery, captchaSiteKey } = kcContext;
+  const codeTarget = dots(kcContext.codeTarget);
   const { msg, msgStr, currentLanguage } = i18n;
   const delivery = codeDelivery ?? (codeChannel === "EMAIL" ? "EMAIL" : "SMS");
   const [token, setToken] = useState("");
@@ -288,7 +298,7 @@ function CaptchaStep(props: Props) {
         <LoginBox
           login={codeTarget}
           label={msgStr("platformLoginChange")}
-          href={changeName ? undefined : url.loginRestartFlowUrl}
+          href={changeName || link ? undefined : url.loginRestartFlowUrl}
           formId={changeName ? "platform-code-change-form" : undefined}
           name={changeName}
         />
@@ -335,5 +345,83 @@ function CaptchaStep(props: Props) {
         />
       )}
     </Template>
+  );
+}
+
+/** Имя внешнего сервиса по alias из контекста входа: только известные («Яндекс ID», «Госуслуги»), иначе общее слово. */
+function providerName(i18n: I18n, alias: string | undefined): string {
+  switch (alias) {
+    case "yandex":
+      return i18n.msgStr("platformLinkProviderYandex");
+    case "esia":
+      return i18n.msgStr("platformLinkProviderEsia");
+    default:
+      return i18n.msgStr("platformLinkProviderUnknown");
+  }
+}
+
+/**
+ * Первый экран привязки внешнего входа (17.4): код ещё не отправлен — «мы отправим код на ****», он уходит только по кнопке
+ * «Отправить код» (открытая ссылка сама не шлёт коды владельцу аккаунта). Рядом — «Отменить привязку».
+ */
+function LinkStart(props: Props) {
+  const { kcContext, i18n, doUseDefaultCss, Template, classes } = props;
+  const { kcClsx } = getKcClsx({ doUseDefaultCss, classes });
+  const { url, codeLinkProvider } = kcContext;
+  const codeTarget = dots(kcContext.codeTarget);
+  const { msg, msgStr } = i18n;
+  const { submitting, markSubmitting } = useSubmitting();
+
+  return (
+    <Template
+      kcContext={kcContext}
+      i18n={i18n}
+      doUseDefaultCss={doUseDefaultCss}
+      classes={classes}
+      headerNode={msg("platformLinkTitle")}
+    >
+      <div className="grid gap-4">
+        <p id="platform-link-start-text" className="text-sm leading-relaxed">
+          {msg("platformLinkStartText", providerName(i18n, codeLinkProvider), codeTarget)}
+        </p>
+        <LoginBox login={codeTarget} label={msgStr("platformLoginChange")} href={undefined} />
+        <form
+          id="platform-link-start-form"
+          className={kcClsx("kcFormClass")}
+          action={url.loginAction}
+          method="post"
+          noValidate
+          onSubmit={markSubmitting}
+        >
+          <div className={kcClsx("kcFormButtonsClass")}>
+            <button
+              id="platform-link-send"
+              name="linkSend"
+              type="submit"
+              disabled={submitting}
+              className={kcClsx("kcButtonClass", "kcButtonPrimaryClass")}
+            >
+              {msgStr("platformLinkSend")}
+            </button>
+          </div>
+        </form>
+      </div>
+      <LinkCancel href={url.loginRestartFlowUrl} i18n={i18n} />
+    </Template>
+  );
+}
+
+/** «Отменить привязку»: начать вход заново, ничего не привязав. */
+function LinkCancel({ href, i18n }: { href: string; i18n: I18n }) {
+  return (
+    <p className="mt-4 text-center text-sm">
+      <a
+        id="platform-link-cancel"
+        href={href}
+        className="underline underline-offset-4 hover:text-muted-foreground"
+      >
+        {i18n.msg("platformLinkCancel")}
+      </a>
+    </p>
   );
 }

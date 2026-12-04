@@ -16,7 +16,7 @@ namespace AuthService.Core.Features.Admin.UseCases.UserPhone;
 
 /// <summary>
 /// Смена номера за человека (16.2): поддержка делает то, что человек делает сам на странице Keycloak (действие platform-update-phone), по тем же правилам:
-/// номер настоящий (E.164, PhoneNumbers), другой, не занят другим аккаунтом, не чаще раза в сутки. Вместо кода на новый номер — подтверждение админа
+/// номер настоящий (E.164, длина по стране — PhoneNumbers и PhoneCountries), из страны, куда проект отправляет коды, другой, не занят другим аккаунтом, не чаще раза в сутки. Вместо кода на новый номер — подтверждение админа
 /// (повторный ввод в окне) и недавний вход: смена номера — это смена логина и адреса кодов, украденная сессия админа не должна уводить чужие аккаунты.
 /// Сам себе номер менять нельзя — для этого кабинет. Сотруднику (у кого есть роли в приложении) — тоже: подконтрольный номер на служебном аккаунте — это
 /// вход под ним по коду; сотрудник меняет номер сам, а «за него» — процедура вне сервиса (консоль Keycloak). Менеджер и админ видят в этом действии только покупателей.
@@ -35,6 +35,7 @@ namespace AuthService.Core.Features.Admin.UseCases.UserPhone;
 /// </summary>
 public sealed partial class ChangePhoneHandler(
     IIdentityAdmin identityAdmin,
+    IProjectCodes projectCodes,
     IValidator<ChangePhoneRequest> validator,
     AdminTargets targets,
     AccessRevoker revoker,
@@ -112,6 +113,14 @@ public sealed partial class ChangePhoneHandler(
         if (string.Equals(login, previous, StringComparison.Ordinal))
         {
             return AdminErrors.PhoneSame();
+        }
+
+        // Страна — по странам кодов проекта, как у плагина (PhoneChangeRules): номер, на который код не уйдёт, не подтвердить. Плагин кодов недоступен — проверку пропускаем:
+        // это защита от ошибки админа, не от обхода, а смена всё равно упрётся в Keycloak.
+        Result<ProjectCodes, Error> codes = await projectCodes.GetAsync(cancellationToken);
+        if (codes.IsSuccess && !PhoneCountries.CodeCountryAllowed(login, codes.Value.Settings.Countries))
+        {
+            return AdminErrors.PhoneCountryNotAllowed();
         }
 
         Result<IReadOnlyList<IdentityUser>, Error> owners = await identityAdmin.FindUsersByPhoneAsync(login, cancellationToken);

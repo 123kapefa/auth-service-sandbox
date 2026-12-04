@@ -30,6 +30,9 @@ import org.keycloak.representations.IDToken;
  * сервисы отличают сервис от человека. Права сервиса в других приложениях проекта (orders → notifications.send) —
  * в app_permissions по приложениям, а сами приложения — в aud: токен по ключу адресован только тем сервисам, куда
  * сервису можно, и каждый видит только свои права.
+ * step_up (17.5) — объект «право → уровень подтверждения» только для прав активного режима с уровнем recent или
+ * second-factor (максимум из объявленного кодом и выставленного админом); mfa_at — когда человек последний раз
+ * подтвердил себя вторым фактором (секунды Unix; нет — фактора в сессии не было). Токен ключа сервиса их не получает.
  */
 public final class AppRolesMapper extends AbstractOIDCProtocolMapper
     implements OIDCAccessTokenMapper, UserInfoTokenMapper, TokenIntrospectionTokenMapper {
@@ -43,6 +46,8 @@ public final class AppRolesMapper extends AbstractOIDCProtocolMapper
     static final String SERVICE_CLIENT = "client_id";
     static final String ACTIVE_MODE = "active_mode";
     static final String APP_PERMISSIONS = "app_permissions";
+    static final String STEP_UP = "step_up";
+    static final String MFA_AT = "mfa_at";
 
     private static final List<ProviderConfigProperty> CONFIG = new ArrayList<>();
 
@@ -123,7 +128,17 @@ public final class AppRolesMapper extends AbstractOIDCProtocolMapper
                 token.getOtherClaims().put(ACTIVE_MODE, activeMode);
             }
         }
-        token.getOtherClaims().put("permissions", AppRoles.permissionsOf(client, user, activeMode));
+        List<String> permissions = AppRoles.permissionsOf(client, user, activeMode);
+        token.getOtherClaims().put("permissions", permissions);
+        // Step-up (17.5): уровень подтверждения прав с защитой и время последнего второго фактора — сервис проверяет без похода в каталог.
+        Map<String, String> stepUp = AppRoles.stepUpOf(client, permissions);
+        if (!stepUp.isEmpty()) {
+            token.getOtherClaims().put(STEP_UP, stepUp);
+        }
+        long mfaAt = SecondFactorAt.lastAt(session.getContext().getRealm(), userSession);
+        if (mfaAt > 0) {
+            token.getOtherClaims().put(MFA_AT, mfaAt);
+        }
         putVersion(token, ACCESS_VERSION, user.getFirstAttribute(ACCESS_VERSION));
         putVersion(token, MODE_VERSION, AppRoles.versionOf(client, user, activeMode));
     }

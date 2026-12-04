@@ -37,6 +37,9 @@ public static class DependencyInjectionExtensions
         services.AddHttpClient<IProjectCodes, KeycloakCodes>();
         services.AddHttpClient<IProjectSignIn, KeycloakSignIn>();
         services.AddHttpClient<IProjectConsent, KeycloakConsent>();
+        services.AddHttpClient<IProjectAdminSecondFactor, KeycloakAdminSecondFactor>();
+        services.AddHttpClient<IProjectPwnedPasswords, KeycloakPwnedPasswords>();
+        services.AddHttpClient<IProjectPhone, KeycloakPhoneSettings>();
         services.AddHttpClient<IAccountNotices, KeycloakAccountNotices>();
 
         // Discovery кэшируется и сам обновляется; адрес — тот же, по которому сервис берёт ключи для проверки токенов.

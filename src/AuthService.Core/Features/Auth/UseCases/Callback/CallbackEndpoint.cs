@@ -2,6 +2,7 @@ using AuthService.Contracts.Auth;
 using AuthService.Core.Features.Auth.Cookies;
 using AuthService.Core.Features.Auth.ReturnUrls;
 using AuthService.Core.Features.Invitations;
+using AuthService.Core.Features.NewDeviceNotices;
 using AuthService.Core.Features.Phone;
 using AuthService.Core.Features.Security;
 using AuthService.Core.Features.SignInMethods;
@@ -19,7 +20,7 @@ namespace AuthService.Core.Features.Auth.UseCases.Callback;
 /// <summary>
 /// GET /auth/callback?code&amp;state — возврат со страницы входа: cookie с токенами и редирект на return_to.
 /// kc_action_status — итог действия с учётной записью (смена пароля, почты): уходит в return_to как action_status.
-/// Браузер, с которого вошли, записывается к сессии — для раздела «Устройства» кабинета. Вернулись после смены номера —
+/// Браузер, с которого вошли, записывается к сессии — для раздела «Устройства» кабинета; с нового устройства человеку уходит уведомление (в фоне, 17.2). Вернулись после смены номера —
 /// запись в журнал; после удаления своих учётных данных — снять выключенные способы входа, которые без них не действуют.
 /// Вход, который сервис не узнал (метка входа истекла через 10 минут, вход начат во второй вкладке, открыта старая
 /// страница Keycloak), — не ошибка для человека: Keycloak его уже впустил, поэтому браузер уходит на страницу по
@@ -69,6 +70,7 @@ public sealed class CallbackEndpoint : IEndpoint
         [FromServices] LoginStateStore loginState,
         [FromServices] AuthCookieWriter cookies,
         [FromServices] LoginDeviceRecorder devices,
+        [FromServices] NewDeviceNoticeDispatcher newDeviceNotices,
         [FromServices] PhoneChangeRecorder phoneChanges,
         [FromServices] SignInMethodsHandler signInMethods,
         [FromServices] ReturnUrlValidator returnUrls,
@@ -94,7 +96,14 @@ public sealed class CallbackEndpoint : IEndpoint
             return new EndpointResult<LoginCompleted>(completed);
         }
 
-        await devices.RecordAsync(completed.Value.Tokens.AccessToken, httpContext.Request.Headers.UserAgent.ToString(), cancellationToken);
+        string userAgent = httpContext.Request.Headers.UserAgent.ToString();
+        if (await devices.RecordAsync(completed.Value.Tokens.AccessToken, userAgent, cancellationToken) is { } recorded)
+        {
+            // Уведомление о новом устройстве (17.2) — в фоне: вход его не ждёт и от его сбоя не зависит.
+            newDeviceNotices.Schedule(
+                recorded.UserId, recorded.SessionId, userAgent, MaskedAddress.Of(httpContext.Connection.RemoteIpAddress), newDeviceNotices.DevicesLink(httpContext.Request));
+        }
+
         if (string.Equals(saved?.Action, UPDATE_PHONE, StringComparison.Ordinal) && string.Equals(actionStatus, "success", StringComparison.Ordinal))
         {
             await phoneChanges.RecordAsync(completed.Value.Tokens.AccessToken, cancellationToken);

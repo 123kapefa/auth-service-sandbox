@@ -120,6 +120,9 @@ keycloak:
   command: [start]
   # SmartCaptcha недоступна (5xx, таймаут): pass — капча считается пройденной (лимиты действуют), reject — не пройденной.
   captchaOnOutage: pass
+  # Проверка паролей по базам утечек (Have I Been Pwned, k-анонимность: наружу — только 5 символов хеша): адрес сервиса или off
+  # (закрытая сеть, без внешнего вызова). Недоступный сервис пароль не блокирует.
+  pwnedApiUrl: https://api.pwnedpasswords.com
   admin: admin
   # X-Forwarded-* принимаются только от Ingress-контроллера: сети подов кластера.
   trustedProxies: [10.0.0.0/8]

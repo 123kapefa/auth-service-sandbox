@@ -160,6 +160,8 @@ public sealed class InfrastructureFixture : IAsyncLifetime
         ["KC_HTTP_PORT"] = KEYCLOAK_PORT.ToString(System.Globalization.CultureInfo.InvariantCulture),
         ["SANDBOX_BFF_CLIENT_SECRET"] = BFF_SECRET,
         ["LEGACY_IMPORT_CLIENT_SECRET"] = "infrastructure-tests-legacy-secret",
+        // Тестовые пароли realm и тестов (Test1234! и подобные) есть в настоящих утечках; интернета тестам не нужно: проверка по утечкам выключена.
+        ["KC_SPI_PASSWORD_POLICY__PLATFORM_PWNED__API_URL"] = "off",
         ["ESIA_CLIENT_ID"] = "SANDBOX",
         ["ESIA_AUTHORIZATION_URL"] = "http://idp-stub.invalid/esia/aas/oauth2/v2/ac",
         ["ESIA_TOKEN_URL"] = "http://idp-stub.invalid/esia/aas/oauth2/v3/te",

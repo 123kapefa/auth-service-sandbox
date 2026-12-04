@@ -72,6 +72,9 @@ services:
       # Телефония: адрес провайдера звонков и SMS (с ключом). Пусто — телефонии нет: коды по номеру не отправляются
       # (код входа в лог не пишется), вход по коду на почту работает.
       KC_SPI_AUTHENTICATOR__PLATFORM_CODE_LOGIN__PHONE_PROVIDER_URL: ${AUTH_PHONE_PROVIDER_URL:-}
+      # Проверка паролей по базам утечек (Have I Been Pwned, k-анонимность: наружу уходят только 5 символов хеша). По умолчанию —
+      # настоящий сервис; off — выключено (закрытая сеть, без внешнего вызова); свой адрес — зеркало сервиса.
+      KC_SPI_PASSWORD_POLICY__PLATFORM_PWNED__API_URL: ${AUTH_PWNED_API_URL:-https://api.pwnedpasswords.com}
       KC_BOOTSTRAP_ADMIN_USERNAME: ${AUTH_KEYCLOAK_ADMIN:-admin}
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${AUTH_KEYCLOAK_ADMIN_PASSWORD:?нужен AUTH_KEYCLOAK_ADMIN_PASSWORD}
     healthcheck:
@@ -219,6 +222,8 @@ services:
       Cookies__Domain: ${AUTH_COOKIES_DOMAIN:-}
       ReturnUrls__AllowedOrigins__0: ${AUTH_RETURN_ORIGIN:?нужен AUTH_RETURN_ORIGIN — адрес приложения проекта}
       ReturnUrls__Default: ${AUTH_RETURN_DEFAULT:-/account/}
+      # Публичный адрес сервиса входа: от него ссылка «Устройства» в письме о входе с нового устройства. Пусто — адрес запроса, если он в AUTH_RETURN_ORIGIN; иначе письмо без ссылки.
+      Notifications__PublicBaseUrl: ${AUTH_PUBLIC_BASE_URL:-}
     depends_on:
       auth-redis:
         condition: service_healthy

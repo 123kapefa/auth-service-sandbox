@@ -80,12 +80,29 @@ jobs:
       - name: check-support-actions
         if: ${{ !cancelled() && steps.up.outcome == 'success' }}
         run: scripts/keycloak/check-support-actions.sh 2>&1 | tee -a stand-logs/check-support-actions.log
+      - name: check-admin-second-factor
+        if: ${{ !cancelled() && steps.up.outcome == 'success' }}
+        run: scripts/keycloak/check-admin-second-factor.sh 2>&1 | tee -a stand-logs/check-admin-second-factor.log
+      - name: check-new-device
+        if: ${{ !cancelled() && steps.up.outcome == 'success' }}
+        run: scripts/keycloak/check-new-device.sh 2>&1 | tee -a stand-logs/check-new-device.log
+      - name: check-link-by-code
+        if: ${{ !cancelled() && steps.up.outcome == 'success' }}
+        run: scripts/keycloak/check-link-by-code.sh 2>&1 | tee -a stand-logs/check-link-by-code.log
+      - name: check-phone-settings
+        if: ${{ !cancelled() && steps.up.outcome == 'success' }}
+        run: scripts/keycloak/check-phone-settings.sh 2>&1 | tee -a stand-logs/check-phone-settings.log
       - name: check-realm-migrations
         if: ${{ !cancelled() && steps.up.outcome == 'success' }}
         run: scripts/keycloak/check-realm-migrations.sh 2>&1 | tee -a stand-logs/check-realm-migrations.log
       - name: check-catalog-cache
         if: ${{ !cancelled() && steps.up.outcome == 'success' }}
         run: scripts/keycloak/check-catalog-cache.sh 2>&1 | tee -a stand-logs/check-catalog-cache.log
+      # Проверки выше тратят бюджет кодов и пишут в заглушку телефонии (check-new-device, check-link-by-code, check-phone-settings):
+      # check-10 начинает с писем о бюджете на свежих сутках и считает сообщения заглушки, поэтому расход и журнал сбрасываем.
+      - name: Сбросить расход кодов и журнал заглушки
+        if: ${{ !cancelled() && steps.up.outcome == 'success' }}
+        run: docker compose restart idp-stub keycloak && docker compose up -d --no-build --wait --wait-timeout 300 idp-stub keycloak
       - name: check-10
         if: ${{ !cancelled() && steps.up.outcome == 'success' }}
         run: scripts/keycloak/check-10.sh 2>&1 | tee -a stand-logs/check-10.log
@@ -112,13 +129,16 @@ jobs:
       - uses: ./.github/actions/stand-up
         id: up
 
-      # check-alerts останавливает и возвращает Redis, Postgres, Keycloak и сервис (живые сбои); check-backup разрушает базы и восстанавливает — последним.
+      # check-pwned-password на время останавливает заглушку HIBP (pwned-stub) и возвращает; check-alerts останавливает и возвращает Redis, Postgres, Keycloak и сервис (живые сбои); check-backup разрушает базы и восстанавливает — последним.
       - name: check-code-login
         if: ${{ !cancelled() && steps.up.outcome == 'success' }}
         run: scripts/keycloak/check-code-login.sh 2>&1 | tee -a stand-logs/check-code-login.log
       - name: check-metrics
         if: ${{ !cancelled() && steps.up.outcome == 'success' }}
         run: scripts/keycloak/check-metrics.sh 2>&1 | tee -a stand-logs/check-metrics.log
+      - name: check-pwned-password
+        if: ${{ !cancelled() && steps.up.outcome == 'success' }}
+        run: scripts/keycloak/check-pwned-password.sh 2>&1 | tee -a stand-logs/check-pwned-password.log
       - name: check-alerts
         if: ${{ !cancelled() && steps.up.outcome == 'success' }}
         run: scripts/keycloak/check-alerts.sh 2>&1 | tee -a stand-logs/check-alerts.log
@@ -155,6 +175,10 @@ jobs:
       - name: check-shop
         if: ${{ !cancelled() && steps.up.outcome == 'success' }}
         run: scripts/keycloak/check-shop.sh 2>&1 | tee -a stand-logs/check-shop.log
+      # Подтверждение действия (step-up) на магазине check-shop: срок «свежего» входа на время проверки — минута, «Заказы» пересоздаются и возвращаются.
+      - name: check-step-up
+        if: ${{ !cancelled() && steps.up.outcome == 'success' }}
+        run: SKIP_SETUP=1 scripts/keycloak/check-step-up.sh 2>&1 | tee -a stand-logs/check-step-up.log
       - name: check-migration
         if: ${{ !cancelled() && steps.up.outcome == 'success' }}
         run: scripts/keycloak/check-migration.sh 2>&1 | tee -a stand-logs/check-migration.log

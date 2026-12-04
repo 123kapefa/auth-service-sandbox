@@ -33,6 +33,18 @@ internal sealed partial class KeycloakAccountNotices(
     public Task<Result<string, Error>> PhoneChangedAsync(Guid userId, string maskedPhone, CancellationToken cancellationToken) =>
         SendAsync(userId, new NoticeRepresentation("phone-changed", maskedPhone), cancellationToken);
 
+    public Task<Result<string, Error>> NewDeviceAsync(Guid userId, NewDeviceNotice notice, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(notice);
+        return SendAsync(
+            userId,
+            new NoticeRepresentation("new-device", null, notice.Device, notice.At.UtcDateTime.ToString("O", System.Globalization.CultureInfo.InvariantCulture), notice.Place, notice.Link),
+            cancellationToken);
+    }
+
+    public Task<Result<string, Error>> NewDeviceNoticesOffAsync(Guid userId, CancellationToken cancellationToken) =>
+        SendAsync(userId, new NoticeRepresentation("new-device-notices-off", null), cancellationToken);
+
     private async Task<Result<string, Error>> SendAsync(Guid userId, NoticeRepresentation notice, CancellationToken cancellationToken)
     {
         Result<Uri, Error> realm = await serviceAccount.GetRealmBaseAsync(cancellationToken);
@@ -86,7 +98,11 @@ internal sealed partial class KeycloakAccountNotices(
 
     private sealed record NoticeRepresentation(
         [property: JsonPropertyName("event")] string Event,
-        [property: JsonPropertyName("method")] string? Method);
+        [property: JsonPropertyName("method")] string? Method,
+        [property: JsonPropertyName("device"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Device = null,
+        [property: JsonPropertyName("at"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? At = null,
+        [property: JsonPropertyName("place"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Place = null,
+        [property: JsonPropertyName("link"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Link = null);
 
     private sealed record SentRepresentation([property: JsonPropertyName("sent")] string? Sent);
 }

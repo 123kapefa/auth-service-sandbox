@@ -1,3 +1,5 @@
+import { type PhoneSettings, parsePhoneSettings } from "./lib/countries";
+
 /**
  * Оформление на страницах входа: название, логотип, акцент (для светлой и тёмной темы) и тема — из плагина Keycloak platform-branding
  * (GET /realms/{realm}/platform-branding): проекта (атрибуты realm) и поверх него — приложения, в которое входят
@@ -12,6 +14,8 @@ export interface Branding {
   /** Акцент в тёмной теме; null — тот же, что color. */
   colorDark: string | null;
   theme: "system" | "light" | "dark";
+  /** Поле номера: страна по умолчанию и разрешённые страны (нет ответа плагина — вся таблица, Россия). */
+  phone: PhoneSettings;
 }
 
 const isColor = (value: unknown): value is string =>
@@ -68,13 +72,14 @@ export async function loadBranding(
       return null;
     }
 
-    const body = (await response.json()) as Partial<Branding>;
+    const body = (await response.json()) as Partial<Omit<Branding, "phone">> & { phone?: unknown };
     current = {
       name: body.name ?? "",
       logo: typeof body.logo === "string" && body.logo.startsWith("data:image/") ? body.logo : null,
       color: isColor(body.color) ? body.color : null,
       colorDark: isColor(body.color) && isColor(body.colorDark) ? body.colorDark : null,
       theme: body.theme === "light" || body.theme === "dark" ? body.theme : "system",
+      phone: parsePhoneSettings(body.phone),
     };
     return current;
   } catch {

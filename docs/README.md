@@ -11,6 +11,7 @@
 | запустить у себя и попробовать | [getting-started.md](getting-started.md) |
 | подключить к своему проекту | [embedding-guide.md](embedding-guide.md) |
 | настроить способы входа и коды | [login-methods.md](login-methods.md) |
+| включить и объяснить усиление входа: второй фактор админам, письмо о новом устройстве, проверка паролей по утечкам, привязка внешнего входа кодом, подтверждение опасных действий приложения (step-up) | [login-hardening.md](login-hardening.md) |
 | управлять ролями, правами и доступом, приглашать сотрудников | [access-and-roles.md](access-and-roles.md) |
 | помочь человеку за него: сменить номер, отвязать внешний вход, посмотреть ключи и коды восстановления; когда сервис откажет | [support-actions.md](support-actions.md) |
 | узнавать об изменениях людей (блокировка, роли, доступ) без опроса: события и подписки | [events.md](events.md) |
@@ -25,9 +26,9 @@
 |---|---|
 | что смотреть, что делать по оповещениям, сколько держит сервис, чек-листы «перед боем» и «после выката» | [operations.md](operations.md) |
 | выпустить версию и поставить её (Compose, Kubernetes) | [release.md](release.md) |
-| окружения, настройки (в том числе `Events:*`, `Outbox:*`, `Invitations:*`, `Retention:*`, `AccountDeletion:*`) и что где хранится | [environments.md](environments.md) |
+| окружения, настройки (в том числе `Events:*`, `Outbox:*`, `Invitations:*`, `Notifications:*`, `Retention:*`, `AccountDeletion:*`, `StepUp:*`, адрес проверки паролей по утечкам) и что где хранится | [environments.md](environments.md) |
 | секреты | [secrets.md](secrets.md) |
-| метрики, дашборд, оповещения (в том числе очередь событий) | [monitoring.md](monitoring.md) |
+| метрики, дашборд, оповещения (в том числе очередь событий; метрики усиления входа — без оповещений) | [monitoring.md](monitoring.md) |
 | сколько входов в секунду держит сервис, что упирается первым | [load-testing.md](load-testing.md) |
 | миграции базы и настроек проектов | [migrations.md](migrations.md) |
 | Kubernetes (Helm-чарт) | [kubernetes.md](kubernetes.md) |

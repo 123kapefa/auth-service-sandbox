@@ -11,5 +11,6 @@ export {
   type ProjectMethodState,
   type ProjectSignIn,
   REGISTRATION_METHODS,
+  type SecondFactorSettings,
   TRANSITIONAL_METHODS,
 } from "./types";

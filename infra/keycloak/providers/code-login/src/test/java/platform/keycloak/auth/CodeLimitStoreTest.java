@@ -64,6 +64,43 @@ class CodeLimitStoreTest {
     }
 
     @Test
+    void linkKeys_areSeparateFromLoginKeys() {
+        CodeTarget target = CodeTarget.parse("anna@sandbox.test").orElseThrow();
+        String login = CodeLimitStore.targetKey("realm", CodeLimitStore.SHARED, target);
+        String link = CodeLimitStore.targetKey("realm", CodeLimitStore.LINK, target);
+        assertTrue(link.contains(":link:target:"));
+        assertFalse(login.contains("link:"));
+        assertFalse(login.equals(link));
+        assertFalse(CodeLimitStore.ipKey("realm", CodeLimitStore.SHARED, "10.0.0.1")
+            .equals(CodeLimitStore.ipKey("realm", CodeLimitStore.LINK, "10.0.0.1")));
+        assertFalse(CodeLimitStore.rangeKey("realm", CodeLimitStore.SHARED, "7900")
+            .equals(CodeLimitStore.rangeKey("realm", CodeLimitStore.LINK, "7900")));
+    }
+
+    @Test
+    void reserve_linkQuota_isNotSharedWithLogin() {
+        MemorySingleUseObjects memory = new MemorySingleUseObjects();
+        CodeLimitStore login = new CodeLimitStore(memory, "realm");
+        CodeLimitStore link = new CodeLimitStore(memory, "realm", CodeLimitStore.LINK);
+        CodeTarget target = CodeTarget.parse("anna@sandbox.test").orElseThrow();
+        // Тот, кто управляет внешним аккаунтом, выбирает квоту входа по коду на эту почту целиком...
+        for (int i = 0; i < POLICY.targetPerHour(); i++) {
+            assertNull(login.reserve(target, "10.0.0." + i, null, POLICY, NOW));
+        }
+        assertNotNull(login.reserve(target, "10.0.1.1", null, POLICY, NOW));
+        // ...но привязка владельца не страдает, и наоборот: её квота своя.
+        assertNull(link.reserve(target, "10.0.1.1", null, POLICY, NOW));
+        for (int i = 1; i < POLICY.targetPerHour(); i++) {
+            assertNull(link.reserve(target, "10.0.2." + i, null, POLICY, NOW));
+        }
+        assertNotNull(link.reserve(target, "10.0.2.99", null, POLICY, NOW));
+        // История отправок (капча, паузы) — тоже раздельная.
+        link.recordSend(target, "10.0.3.1", null, null, 0, 0, TODAY, NOW, spent -> 0);
+        assertEquals(0, login.usage(target, "10.0.3.1", null, TODAY).target().sentAt().size());
+        assertEquals(1, link.usage(target, "10.0.3.1", null, TODAY).target().sentAt().size());
+    }
+
+    @Test
     void reserve_refusal_tellsWhichLimitAndWhenFree() {
         CodeTarget target = CodeTarget.parse("+79001234567").orElseThrow();
         for (int i = 0; i < POLICY.targetPerHour(); i++) {

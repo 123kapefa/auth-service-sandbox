@@ -13,6 +13,11 @@
  *   auth.logout();
  * Токены — в sessionStorage вкладки (storage — другое хранилище), в API приложения — заголовком Authorization.
  * 401 с access_changed (роли или режим изменились) и истёкший токен лечатся одинаково — обновлением по refresh-токену.
+ * Подтверждение действия (step-up): 401 с кодом auth.step_up_required — это не истёкший токен, он не обновляется и запрос не
+ * повторяется; ответ возвращается как есть, а страница узнаёт о нём через onStepUpRequired({level, maxAgeSeconds}):
+ *   PlatformLogin.create({ …, onStepUpRequired: function (needed) { показать «Подтвердите вход» } });
+ *   auth.confirmStepUp();   // повторный вход (prompt=login): Keycloak заново спросит пароль и второй фактор, если он настроен
+ * После возврата со страницы входа (handleRedirect) действие повторяют.
  */
 (function (global) {
   "use strict";
@@ -22,6 +27,14 @@
       .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
   };
   var random = function () { return b64url(crypto.getRandomValues(new Uint8Array(32))); };
+
+  // Тело ошибки 401 auth.step_up_required: error.messages[0].code и error.details = { level, maxAgeSeconds }.
+  var stepUpOf = function (body) {
+    var error = body && body.error;
+    var code = error && error.messages && error.messages[0] && error.messages[0].code;
+    return code === "auth.step_up_required" && error.details
+      ? { level: error.details.level, maxAgeSeconds: error.details.maxAgeSeconds } : null;
+  };
 
   function create(options) {
     if (!options || !options.authority || !options.clientId) {
@@ -99,9 +112,23 @@
         var tokens = read("tokens");
         return send(tokens).then(function (response) {
           if (response.status !== 401 || !tokens) return response;
-          return refresh().then(function (fresh) { return fresh ? send(fresh) : response; });
+          // Нужно подтвердить вход: токен в порядке, обновление не поможет — отдаём ответ как есть.
+          return response.clone().json().catch(function () { return null; }).then(function (body) {
+            var needed = stepUpOf(body);
+            if (needed) {
+              if (options.onStepUpRequired) options.onStepUpRequired(needed);
+              return response;
+            }
+            return refresh().then(function (fresh) { return fresh ? send(fresh) : response; });
+          });
         });
       },
+
+      /** Что требует 401 auth.step_up_required из тела ответа ({level, maxAgeSeconds}) или null — для своих запросов без fetch. */
+      stepUpOf: stepUpOf,
+
+      /** Подтвердить вход для действия: войти заново (Keycloak спросит пароль и второй фактор, если он настроен); вернётся на эту страницу. */
+      confirmStepUp: function () { return this.login({ prompt: "login" }); },
 
       /** Выйти: завершить сессию на сервере входа и вернуться на страницу. */
       logout: function () {

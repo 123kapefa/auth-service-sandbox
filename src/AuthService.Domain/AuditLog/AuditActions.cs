@@ -41,6 +41,9 @@ public static class AuditActions
     public const string PERMISSION_CREATED = "PermissionCreated";
     public const string PERMISSION_DELETED = "PermissionDeleted";
 
+    /// <summary>Уровень подтверждения действия (step-up, 17.5) права изменён: админом проекта или кодом приложения. В записи — старый и новый итоговый уровень.</summary>
+    public const string PERMISSION_STEP_UP_CHANGED = "PermissionStepUpChanged";
+
     public const string ROLE_CREATED = "RoleCreated";
     public const string ROLE_UPDATED = "RoleUpdated";
     public const string ROLE_DELETED = "RoleDeleted";
@@ -62,6 +65,9 @@ public static class AuditActions
     public const string PROJECT_CODES_CHANGED = "ProjectCodesChanged";
     public const string PROJECT_SIGN_IN_CHANGED = "ProjectSignInChanged";
     public const string PROJECT_CONSENT_CHANGED = "ProjectConsentChanged";
+    public const string PROJECT_SECOND_FACTOR_CHANGED = "ProjectSecondFactorChanged";
+    public const string PROJECT_PWNED_PASSWORDS_CHANGED = "ProjectPwnedPasswordsChanged";
+    public const string PROJECT_PHONE_CHANGED = "ProjectPhoneChanged";
 
     /// <summary>Приглашение сотрудника (14.7): создано, отправлено заново, отозвано, принято. Объект — приглашение; токена ссылки в записи нет.</summary>
     public const string INVITATION_CREATED = "InvitationCreated";

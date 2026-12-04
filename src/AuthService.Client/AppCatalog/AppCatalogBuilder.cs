@@ -41,8 +41,23 @@ public sealed partial class AppCatalogBuilder
     /// Удалили право из кода — в сервисе входа оно остаётся (может входить в роли) и попадает в лог как «осиротевшее»:
     /// убрать его из ролей и удалить — решение админа.
     /// </remarks>
-    public AppCatalogBuilder Permission(string name, string description)
+    public AppCatalogBuilder Permission(string name, string description) => Permission(name, description, StepUpLevels.NONE);
+
+    /// <summary>
+    /// Право с подтверждением действия (step-up, ADR 0031): <see cref="StepUpLevels.RECENT"/> — перед действием человек должен был войти
+    /// не раньше N минут назад (StepUp:RecentMinutes, по умолчанию 5), <see cref="StepUpLevels.SECOND_FACTOR"/> — то же и со вторым
+    /// фактором. Проверяет пакет Platform.Authentication: RequirePermissions(право) сам отвечает 401 <c>auth.step_up_required</c>,
+    /// а клиент (TypeScript, React) отправляет человека подтвердить вход и возвращает обратно. Это минимум, который объявило
+    /// приложение: админ проекта может его только усилить, снять из админки нельзя.
+    /// </summary>
+    public AppCatalogBuilder Permission(string name, string description, string stepUp)
     {
+        ArgumentNullException.ThrowIfNull(stepUp);
+        if (!StepUpLevels.IsValid(stepUp))
+        {
+            throw new ArgumentException($"Подтверждение «{stepUp}» неизвестно: {StepUpLevels.NONE}, {StepUpLevels.RECENT} или {StepUpLevels.SECOND_FACTOR}.", nameof(stepUp));
+        }
+
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         if (!PermissionName().IsMatch(name))
         {
@@ -54,7 +69,30 @@ public sealed partial class AppCatalogBuilder
             throw new ArgumentException($"Право «{name}» объявлено дважды.", nameof(name));
         }
 
-        _permissions.Add(new DeclaredPermission(name, description));
+        _permissions.Add(new DeclaredPermission(name, description, string.Equals(stepUp, StepUpLevels.NONE, StringComparison.Ordinal) ? null : stepUp));
+        return this;
+    }
+
+    /// <summary>
+    /// Уже объявленному праву — требование подтверждения (то же, что третий параметр <see cref="Permission(string, string, string)"/>):
+    /// <c>.Permission(CANCEL, "Отмена заказа").RequireStepUp(CANCEL, StepUpLevels.RECENT)</c>.
+    /// </summary>
+    public AppCatalogBuilder RequireStepUp(string permission, string level)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(permission);
+        ArgumentNullException.ThrowIfNull(level);
+        if (!StepUpLevels.IsValid(level))
+        {
+            throw new ArgumentException($"Подтверждение «{level}» неизвестно: {StepUpLevels.NONE}, {StepUpLevels.RECENT} или {StepUpLevels.SECOND_FACTOR}.", nameof(level));
+        }
+
+        int index = _permissions.FindIndex(declared => string.Equals(declared.Name, permission, StringComparison.Ordinal));
+        if (index < 0)
+        {
+            throw new ArgumentException($"Право «{permission}» не объявлено — сначала Permission(...).", nameof(permission));
+        }
+
+        _permissions[index] = _permissions[index] with { StepUp = string.Equals(level, StepUpLevels.NONE, StringComparison.Ordinal) ? null : level };
         return this;
     }
 

@@ -60,6 +60,14 @@ public static class AdminErrors
     public static Error PhoneSame() =>
         Error.Conflict("users.phone_same", "Это уже нынешний номер пользователя.");
 
+    /// <summary>
+    /// Номер из страны, куда проект не отправляет коды (страны в «Вход и коды»): подтвердить такой номер нечем, и сам человек его не сменит тоже.
+    /// </summary>
+    public static Error PhoneCountryNotAllowed() =>
+        Error.Conflict(
+            "users.phone_country_not_allowed",
+            "Номера этой страны проект не принимает: коды на них не отправляются. Страны меняются в «Вход и коды» → страны кодов.");
+
     /// <summary>Номер уже у другого аккаунта.</summary>
     public static Error PhoneTaken() =>
         Error.Conflict("users.phone_taken", "Этот номер уже занят другим аккаунтом.");
@@ -83,6 +91,10 @@ public static class AdminErrors
     /// <summary>Системное право объявлено кодом сервиса — его проверяет код; удалить нельзя.</summary>
     public static Error SystemPermission(string name) =>
         Error.Conflict("permissions.system", $"Право «{name}» объявлено кодом сервиса — удалить нельзя.");
+
+    /// <summary>Усиление подтверждения ниже того, что объявило приложение: админ может только усилить (17.5).</summary>
+    public static Error StepUpBelowDeclared(string name, string declared) =>
+        Error.Conflict("apps.step_up_below_declared", $"Для права «{name}» приложение требует подтверждение «{declared}» — ниже опустить нельзя, можно только усилить.", "level");
 
     /// <summary>Это роль, а не право.</summary>
     public static Error NotPermission(string name) =>

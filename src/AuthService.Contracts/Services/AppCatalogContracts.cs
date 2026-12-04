@@ -10,7 +10,40 @@ public sealed record DeclareCatalogRequest(IReadOnlyList<DeclaredPermission>? Pe
 
 /// <param name="Name">Имя права: части через точку, строчная латиница (orders.view).</param>
 /// <param name="Description">Что даёт право — так его видит админ.</param>
-public sealed record DeclaredPermission(string? Name, string? Description);
+/// <param name="StepUp">
+/// Минимальное подтверждение для действия (17.5): none (по умолчанию), recent — повторный вход не старше N минут,
+/// second-factor — то же и второй фактор (<see cref="StepUpLevels"/>). Админ проекта может только усилить, не ослабить.
+/// </param>
+public sealed record DeclaredPermission(string? Name, string? Description, string? StepUp = null);
+
+/// <summary>
+/// Уровни подтверждения действия (step-up, ADR 0031) — значения в каталоге, в админке и в claim step_up токена.
+/// </summary>
+public static class StepUpLevels
+{
+    /// <summary>Подтверждение не требуется.</summary>
+    public const string NONE = "none";
+
+    /// <summary>Повторный вход не старше N минут (StepUp:RecentMinutes, по умолчанию 5).</summary>
+    public const string RECENT = "recent";
+
+    /// <summary>Повторный вход не старше N минут и второй фактор в этом входе.</summary>
+    public const string SECOND_FACTOR = "second-factor";
+
+    private static readonly string[] _order = [NONE, RECENT, SECOND_FACTOR];
+
+    /// <summary>Допустимое значение: none, recent, second-factor.</summary>
+    public static bool IsValid(string? level) => level is not null && Array.IndexOf(_order, level) >= 0;
+
+    /// <summary>Порядок строгости: none &lt; recent &lt; second-factor; пусто и неизвестное — как none.</summary>
+    public static int Rank(string? level) => Math.Max(Array.IndexOf(_order, level), 0);
+
+    /// <summary>Пусто или неизвестное — none.</summary>
+    public static string Normalize(string? level) => _order[Rank(level)];
+
+    /// <summary>Строже из двух уровней.</summary>
+    public static string Max(string? first, string? second) => Rank(first) >= Rank(second) ? Normalize(first) : Normalize(second);
+}
 
 /// <param name="Name">Имя роли (режима): строчная латиница, цифры, дефис (customer, manager).</param>
 /// <param name="Description">Кто это — так роль видит админ.</param>

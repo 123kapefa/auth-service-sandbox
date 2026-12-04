@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { phoneSettingsQueries } from "@/entities/phone-settings";
 import {
   type CodeSettingsChanges,
   signInSettingsApi,
@@ -14,6 +15,8 @@ export function useSaveCodeSettings() {
     onSuccess: async (saved) => {
       queryClient.setQueryData(signInSettingsQueries.codes().queryKey, saved);
       await queryClient.invalidateQueries({ queryKey: signInSettingsQueries.usage().queryKey });
+      // Страны поля номера — это страны кодов: после их смены список в «Телефоне» устарел.
+      await queryClient.invalidateQueries({ queryKey: phoneSettingsQueries.all() });
       notifyDone("Настройки кодов сохранены");
     },
     onError: (error) => notifyError("сохранение настроек кодов", error),

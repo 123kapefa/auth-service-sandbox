@@ -14,8 +14,22 @@ describe("AppRolesPage", () => {
       { name: "logist", description: null, builtin: false, permissions: [] },
     ]);
     queryClient.setQueryData(appCatalogQueries.permissions("").queryKey, [
-      { name: "roles.manage", description: null, source: "code" },
-      { name: "orders.export", description: null, source: "admin" },
+      {
+        name: "roles.manage",
+        description: null,
+        source: "code",
+        stepUp: "none",
+        stepUpDeclared: "none",
+        stepUpAdmin: "none",
+      },
+      {
+        name: "orders.export",
+        description: null,
+        source: "admin",
+        stepUp: "recent",
+        stepUpDeclared: "none",
+        stepUpAdmin: "none",
+      },
     ]);
 
     renderWithProviders(
@@ -38,5 +52,45 @@ describe("AppRolesPage", () => {
       within(item("orders.export")).getByRole("button", { name: "Удалить" }),
     ).toBeInTheDocument();
     expect(within(item("без прав")).getByText("logist")).toBeInTheDocument();
+  });
+
+  it("у права с подтверждением — метка уровня и список «Подтверждение»", () => {
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(appCatalogQueries.roles("").queryKey, [
+      { name: "admin", description: "Админ", builtin: true, permissions: ["roles.manage"] },
+    ]);
+    queryClient.setQueryData(appCatalogQueries.permissions("").queryKey, [
+      {
+        name: "roles.manage",
+        description: null,
+        source: "code",
+        stepUp: "none",
+        stepUpDeclared: "none",
+        stepUpAdmin: "none",
+      },
+      {
+        name: "orders.cancel",
+        description: null,
+        source: "code",
+        stepUp: "second-factor",
+        stepUpDeclared: "recent",
+        stepUpAdmin: "second-factor",
+      },
+    ]);
+
+    renderWithProviders(
+      <Routes>
+        <Route path="*" element={<AppRolesPage />} />
+      </Routes>,
+      queryClient,
+    );
+
+    const cancel = screen.getAllByText("orders.cancel")[0]?.closest("li") as HTMLElement;
+    expect(within(cancel).getByText("второй фактор")).toBeInTheDocument();
+    expect(within(cancel).getByLabelText("Подтверждение")).toHaveValue("second-factor");
+    // «Не усиливать» снимает только усиление админа — объявленное приложением остаётся, поэтому пункт доступен.
+    expect(within(cancel).getByRole("option", { name: "Не усиливать" })).toBeEnabled();
+    expect(within(cancel).getByText(/Задано приложением: свежий вход/)).toBeInTheDocument();
+    expect(within(cancel).getByText(/Усилено админом: второй фактор/)).toBeInTheDocument();
   });
 });

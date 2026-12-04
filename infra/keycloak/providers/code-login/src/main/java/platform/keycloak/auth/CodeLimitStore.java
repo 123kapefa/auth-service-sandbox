@@ -29,18 +29,37 @@ final class CodeLimitStore {
     // Бюджет хранится двое суток: вчерашний расход ещё виден до утра (метрики, 10.7).
     private static final long BUDGET_KEEP_SECONDS = Duration.ofDays(2).toSeconds();
 
+    /** Общее пространство лимитов: вход по коду и смена номера. */
+    static final String SHARED = "";
+    /**
+     * Свои лимиты у подтверждения привязки внешнего входа (17.4): ни номер/почта, ни IP не делят квоту с обычным входом по
+     * коду. Иначе тот, кто управляет внешним аккаунтом, выбирал бы квоту владельца (и наоборот). Бюджет SMS — общий.
+     */
+    static final String LINK = "link:";
+
     private final SingleUseObjectProvider store;
     private final AtomicSlots slots;
     private final String realmId;
+    private final String scope;
 
     CodeLimitStore(KeycloakSession session, RealmModel realm) {
-        this(session.singleUseObjects(), realm.getId());
+        this(session.singleUseObjects(), realm.getId(), SHARED);
+    }
+
+    /** @param scope пространство лимитов по номеру, IP и диапазону: SHARED или LINK; бюджет и расход — всегда общие */
+    CodeLimitStore(KeycloakSession session, RealmModel realm, String scope) {
+        this(session.singleUseObjects(), realm.getId(), scope);
     }
 
     CodeLimitStore(SingleUseObjectProvider store, String realmId) {
+        this(store, realmId, SHARED);
+    }
+
+    CodeLimitStore(SingleUseObjectProvider store, String realmId, String scope) {
         this.store = store;
         this.slots = new AtomicSlots(store);
         this.realmId = realmId;
+        this.scope = scope;
     }
 
     /**
@@ -254,16 +273,29 @@ final class CodeLimitStore {
         store.put(key, keep.toSeconds(), next.toNotes());
     }
 
+    // Ключи лимитов (в тестах — напрямую): у привязки (LINK) — с префиксом «link:», отдельно от обычного входа.
+    static String targetKey(String realmId, String scope, CodeTarget target) {
+        return PREFIX + realmId + ":" + scope + "target:" + target.channel() + ":" + target.value();
+    }
+
+    static String ipKey(String realmId, String scope, String ip) {
+        return PREFIX + realmId + ":" + scope + "ip:" + ip;
+    }
+
+    static String rangeKey(String realmId, String scope, String range) {
+        return PREFIX + realmId + ":" + scope + "range:" + range;
+    }
+
     private String targetKey(CodeTarget target) {
-        return PREFIX + realmId + ":target:" + target.channel() + ":" + target.value();
+        return targetKey(realmId, scope, target);
     }
 
     private String ipKey(String ip) {
-        return PREFIX + realmId + ":ip:" + ip;
+        return ipKey(realmId, scope, ip);
     }
 
     private String rangeKey(String range) {
-        return PREFIX + realmId + ":range:" + range;
+        return rangeKey(realmId, scope, range);
     }
 
     private String spendKey(LocalDate day, CodeDelivery delivery) {

@@ -47,7 +47,7 @@ public sealed record DataExportIncluded(string Section, string Description);
 /// <param name="Reason">Почему.</param>
 public sealed record DataExportExcluded(string Item, string Reason);
 
-/// <summary>Профиль: что человек указал и когда учётная запись создана и использовалась.</summary>
+/// <summary>Профиль: что человек указал и когда учётная запись создана и использовалась. NewDeviceNotices — настройка уведомлений о входе с нового устройства (17.2).</summary>
 public sealed record DataExportProfile(
     string Login,
     string? Phone,
@@ -60,7 +60,8 @@ public sealed record DataExportProfile(
     bool Blocked,
     string? BlockReason,
     DateTimeOffset? BlockedAt,
-    string? ActiveMode);
+    string? ActiveMode,
+    bool NewDeviceNotices = true);
 
 /// <summary>Способы входа: что включено и какие ключи подключены — только тип, подпись и дата.</summary>
 /// <param name="Methods">Пароль, код на телефон, код на почту: есть ли и включён ли.</param>

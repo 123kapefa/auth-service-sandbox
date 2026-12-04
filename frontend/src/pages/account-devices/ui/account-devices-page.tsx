@@ -5,6 +5,7 @@ import {
   deviceName,
   loginErrorLabel,
 } from "@/entities/account-devices";
+import { NewDeviceNoticesCard } from "@/features/account-notifications";
 import {
   LogoutEverywhereButton,
   LogoutOthersButton,
@@ -42,6 +43,8 @@ export function AccountDevicesPage() {
           </ul>
         )}
       </Card>
+
+      <NewDeviceNoticesCard />
 
       <LoginHistory />
     </div>

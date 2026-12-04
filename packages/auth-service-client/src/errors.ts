@@ -1,4 +1,4 @@
-import type { ApiErrorBehavior, ApiErrorMessage, ApiErrorType } from "./types.js";
+import type { ApiErrorBehavior, ApiErrorMessage, ApiErrorType, StepUpRequired } from "./types.js";
 
 /** Коды, на которые клиент реагирует сам. */
 export const ErrorCodes = {
@@ -8,6 +8,8 @@ export const ErrorCodes = {
   accessChanged: "auth.access_changed",
   rateLimited: "auth.rate_limited",
   csrfHeaderRequired: "auth.csrf_header_required",
+  /** Действие требует свежего подтверждения: обновлять токен бесполезно, нужен повторный вход (`stepUp`). */
+  stepUpRequired: "auth.step_up_required",
 } as const;
 
 export interface AuthServiceErrorInit {
@@ -20,6 +22,8 @@ export interface AuthServiceErrorInit {
   retryAfterSeconds?: number | null;
   /** Ответ пришёл с `WWW-Authenticate: …access_changed` — токен надо обновить и повторить запрос. */
   accessChanged?: boolean;
+  /** Тело `error.details` (как есть). */
+  details?: Record<string, unknown> | null;
   cause?: unknown;
 }
 
@@ -38,6 +42,8 @@ export class AuthServiceError extends Error {
   readonly traceId: string | null;
   readonly retryAfterSeconds: number | null;
   readonly accessChanged: boolean;
+  /** Данные ошибки (`error.details`); у `auth.step_up_required` — см. `stepUp`. */
+  readonly details: Record<string, unknown> | null;
 
   constructor(init: AuthServiceErrorInit) {
     const first = init.messages[0];
@@ -52,6 +58,23 @@ export class AuthServiceError extends Error {
     this.traceId = init.traceId ?? null;
     this.retryAfterSeconds = init.retryAfterSeconds ?? null;
     this.accessChanged = init.accessChanged ?? false;
+    this.details = init.details ?? null;
+  }
+
+  /**
+   * Что требует сервис, если это 401 `auth.step_up_required` (подтвердите вход: `level`, `maxAgeSeconds`); иначе null.
+   * Повторный вход — `client.loginUrl({ returnTo, reauth: true, level })`.
+   */
+  get stepUp(): StepUpRequired | null {
+    if (this.code !== ErrorCodes.stepUpRequired) {
+      return null;
+    }
+
+    const level = this.details?.level;
+    const maxAgeSeconds = this.details?.maxAgeSeconds;
+    return level === "recent" || level === "second-factor"
+      ? { level, maxAgeSeconds: typeof maxAgeSeconds === "number" ? maxAgeSeconds : 0 }
+      : null;
   }
 
   /** Повтор того же запроса позже может помочь. */
@@ -165,7 +188,8 @@ export function errorFromResponse(response: Response, body: unknown, now: () => 
         : isTransientStatus(response.status)
           ? "Transient"
           : "Permanent";
-    return new AuthServiceError({ status: response.status, messages, type, behavior, traceId, retryAfterSeconds, accessChanged });
+    const details = isRecord(error.details) ? error.details : null;
+    return new AuthServiceError({ status: response.status, messages, type, behavior, traceId, retryAfterSeconds, accessChanged, details });
   }
 
   return new AuthServiceError({

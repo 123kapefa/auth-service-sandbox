@@ -5,7 +5,7 @@ import KcPage from "../KcPage";
 import { getKcContextMock } from "../mocks";
 
 describe("страница входа", () => {
-  it("«Телефон или почта», пароль, «Войти по коду», «Показать» — и номер с маской +7", async () => {
+  it("«Телефон или почта», пароль, «Войти по коду», «Показать» — и номер с маской, код страны отдельно", async () => {
     render(<KcPage kcContext={getKcContextMock({ pageId: "login.ftl", overrides: {} })} />);
 
     const login = await screen.findByLabelText("Телефон или почта");
@@ -16,8 +16,9 @@ describe("страница входа", () => {
     );
     expect(screen.getByRole("button", { name: "Показать" })).toBeInTheDocument();
 
-    await userEvent.type(login, "89990000001");
-    expect(login).toHaveValue("+7 (999) 000-00-01");
+    await userEvent.type(login, "9990000001");
+    expect(login).toHaveValue("(999) 000-00-01");
+    expect(screen.getByRole("combobox", { name: "Страна и код набора" })).toHaveValue("RU");
   });
 
   it("на сервер уходит логин: номер цифрами с 7, почта как есть", async () => {
@@ -57,7 +58,7 @@ describe("страница входа", () => {
     );
 
     const login = await screen.findByLabelText("Телефон или почта");
-    expect(login).toHaveValue("+7 (999) 000-00-01");
+    expect(login).toHaveValue("(999) 000-00-01");
     expect(login).toHaveAttribute("aria-invalid", "true");
     expect(screen.getByLabelText("Пароль")).toHaveAttribute("aria-invalid", "true");
     expect(screen.getAllByRole("alert")).toHaveLength(1);
@@ -211,7 +212,7 @@ describe("вход по коду", () => {
 
     await waitFor(() =>
       expect(
-        screen.getByText("Отправили SMS с 6 цифрами на +7 999 *** ** 01."),
+        screen.getByText("Отправили SMS с 6 цифрами на +7 999 ••• •• 01."),
       ).toBeInTheDocument(),
     );
     expect(screen.getByRole("heading", { name: "Код из SMS" })).toBeInTheDocument();
@@ -377,6 +378,103 @@ describe("капча перед кодом", () => {
   });
 });
 
+describe("подтверждение привязки внешнего входа кодом", () => {
+  it("заголовок, пояснение, адрес скрыт частично без «Изменить», «Привязать» и «Отменить привязку»", async () => {
+    render(
+      <KcPage
+        kcContext={getKcContextMock({
+          pageId: "platform-code-login.ftl",
+          overrides: {
+            codeLink: "true",
+            codeLinkProvider: "yandex",
+            codeChannel: "EMAIL",
+            codeDelivery: "EMAIL",
+            codeTarget: "a***@sandbox.test",
+          },
+        })}
+      />,
+    );
+
+    expect(
+      await screen.findByRole("heading", { name: "Подтвердите привязку" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Такой аккаунт уже есть/)).toBeInTheDocument();
+    // К чему привязывают — из контекста входа (alias), а не из профиля.
+    expect(screen.getByText(/Вы привязываете к нему вход через Яндекс ID/)).toBeInTheDocument();
+    expect(
+      screen.getByText("a•••@sandbox.test", { selector: "#platform-login-display" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Изменить" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Привязать" })).toBeDisabled();
+    expect(screen.getByRole("link", { name: "Отменить привязку" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Выбрать другой способ" })).toBeNull();
+  });
+
+  it("первый экран привязки: «мы отправим код на ****», кнопка «Отправить код» и «Отменить привязку»; поля кода нет", async () => {
+    const { container } = render(
+      <KcPage
+        kcContext={getKcContextMock({
+          pageId: "platform-code-login.ftl",
+          overrides: {
+            codeLink: "true",
+            codeLinkStart: "true",
+            codeLinkProvider: "esia",
+            codeChannel: "EMAIL",
+            codeDelivery: "EMAIL",
+            codeTarget: "a***@sandbox.test",
+          },
+        })}
+      />,
+    );
+
+    expect(
+      await screen.findByRole("heading", { name: "Подтвердите привязку" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /Вы привязываете к нему вход через Госуслуги.*отправим код на a•••@sandbox\.test/,
+      ),
+    ).toBeInTheDocument();
+    const send = screen.getByRole("button", { name: "Отправить код" });
+    expect(send).toBeEnabled();
+    expect(send).toHaveAttribute("name", "linkSend");
+    expect(container.querySelector('input[name="code"]')).toBeNull();
+    expect(screen.getByRole("link", { name: "Отменить привязку" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Изменить" })).toBeNull();
+  });
+
+  it("неизвестный сервис в контексте — общее слово, а не подставленный текст", async () => {
+    render(
+      <KcPage
+        kcContext={getKcContextMock({
+          pageId: "platform-code-login.ftl",
+          overrides: {
+            codeLink: "true",
+            codeLinkStart: "true",
+            codeLinkProvider: "<b>evil</b>",
+            codeChannel: "SMS",
+            codeDelivery: "SMS",
+            codeTarget: "+7 999 *** ** 01",
+          },
+        })}
+      />,
+    );
+
+    expect(await screen.findByText(/через внешний сервис/)).toBeInTheDocument();
+    expect(screen.queryByText(/evil/)).toBeNull();
+  });
+
+  it("обычный вход по коду — без привязки: «Изменить» и «Выбрать другой способ» на месте", async () => {
+    render(
+      <KcPage kcContext={getKcContextMock({ pageId: "platform-code-login.ftl", overrides: {} })} />,
+    );
+
+    expect(await screen.findByRole("link", { name: "Изменить" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Выбрать другой способ" })).toBeInTheDocument();
+    expect(screen.queryByText(/Такой аккаунт уже есть/)).toBeNull();
+  });
+});
+
 describe("«Забыли пароль?»", () => {
   it("номер — той же маской, на сервер уходит цифрами с 7", async () => {
     const { container } = render(
@@ -386,8 +484,8 @@ describe("«Забыли пароль?»", () => {
     );
     const login = await screen.findByLabelText("Телефон или почта");
 
-    await userEvent.type(login, "8 999 000-00-05");
-    expect(login).toHaveValue("+7 (999) 000-00-05");
+    await userEvent.type(login, "999 000-00-05");
+    expect(login).toHaveValue("(999) 000-00-05");
     expect(container.querySelector<HTMLInputElement>('input[name="username"]')?.value).toBe(
       "79990000005",
     );
@@ -465,12 +563,18 @@ describe("смена номера", () => {
     expect(await screen.findByText("Новый номер")).toBeInTheDocument();
     expect(screen.getByText("+7 (999) 000-00-01")).toBeInTheDocument();
     const phone = screen.getByLabelText("Новый номер телефона");
-    expect(phone).toHaveAttribute("name", "phone");
+    expect(phone).toHaveAttribute("inputmode", "numeric");
     expect(screen.getByRole("button", { name: "Получить код" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Отмена" })).toHaveAttribute("name", "cancel-aia");
 
-    await userEvent.type(phone, "89990000002");
-    expect(phone).toHaveValue("+7 (999) 000-00-02");
+    await userEvent.type(phone, "9990000002");
+    expect(phone).toHaveValue("(999) 000-00-02");
+    // На сервер — цифры с кодом страны; режима почты нет: буква в поле не попадает.
+    await userEvent.type(phone, "x");
+    expect(phone).toHaveValue("(999) 000-00-02");
+    expect(document.querySelector<HTMLInputElement>('input[name="phone"]')?.value).toBe(
+      "79990000002",
+    );
   });
 
   it("меняли меньше суток назад — без поля, с причиной", async () => {
@@ -634,5 +738,90 @@ describe("согласие на обработку данных", () => {
     expect(await screen.findByText("Согласие на обработку данных")).toBeInTheDocument();
     expect(screen.queryByText("Мы обрабатываем данные для входа.")).not.toBeInTheDocument();
     expect(document.getElementById("platform-consent-link")).toBeNull();
+  });
+});
+
+describe("второй фактор для ролей с правами управления", () => {
+  const page = (overrides: Record<string, unknown> = {}) => (
+    <KcPage
+      kcContext={getKcContextMock({ pageId: "platform-admin-second-factor.ftl", overrides })}
+    />
+  );
+
+  it("выбор: приложение-аутентификатор или ключ доступа, «Не сейчас» нет", async () => {
+    render(page());
+
+    expect(await screen.findByText("Нужен второй фактор")).toBeInTheDocument();
+    expect(screen.getByText(/Для вашей роли нужен второй фактор/)).toBeInTheDocument();
+    const totp = screen.getByRole("button", { name: "Приложение-аутентификатор" });
+    expect(totp).toHaveAttribute("name", "choice");
+    expect(totp).toHaveAttribute("value", "totp");
+    expect(screen.getByRole("button", { name: "Ключ доступа" })).toHaveAttribute(
+      "value",
+      "passkey",
+    );
+    expect(screen.queryByRole("button", { name: "Не сейчас" })).not.toBeInTheDocument();
+    expect(document.getElementById("platform-admin-factor-has-passkey")).toBeNull();
+  });
+
+  it("ключи выключены в проекте — только приложение; ключ уже есть — подсказка", async () => {
+    render(page({ adminFactorPasskeyAvailable: "false", adminFactorHasPasskey: "true" }));
+
+    expect(
+      await screen.findByRole("button", { name: "Приложение-аутентификатор" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Ключ доступа" })).not.toBeInTheDocument();
+    expect(document.getElementById("platform-admin-factor-has-passkey")).toBeInTheDocument();
+  });
+
+  it("выбор: есть ссылка «Выйти» — перезапуск входа", async () => {
+    render(page());
+
+    // href — url.loginRestartFlowUrl из kcContext (в макете «#»)
+    const exit = await screen.findByRole("link", { name: "Выйти" });
+    expect(exit).toHaveAttribute("href");
+  });
+
+  it("есть только ключ, вошли без него: «войдите ключом», кнопок настройки нет, есть «Выйти / войти иначе»", async () => {
+    render(page({ adminFactorMode: "key-only", adminFactorHasPasskey: "true" }));
+
+    expect(await screen.findByText("Войдите ключом доступа")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Приложение-аутентификатор" }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Ключ доступа" })).not.toBeInTheDocument();
+    expect(document.querySelector("form[method='post']")).toBeNull();
+    expect(screen.getByRole("link", { name: "Выйти / войти иначе" })).toHaveAttribute("href");
+  });
+
+  it("открытая сессия без второго фактора: «войдите заново», без настройки", async () => {
+    render(page({ adminFactorMode: "sign-in-again" }));
+
+    expect(await screen.findByText("Войдите заново")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Приложение-аутентификатор" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Войти заново" })).toBeInTheDocument();
+  });
+
+  it("добавление ключа в этом требовании — без «Не сейчас» и «Отмены», с «Выбрать другой способ»", async () => {
+    render(
+      <KcPage
+        kcContext={getKcContextMock({
+          pageId: "webauthn-register.ftl",
+          overrides: { platformAdminSecondFactor: "true", isAppInitiatedAction: false },
+        })}
+      />,
+    );
+
+    expect(
+      await screen.findByRole("button", { name: "Добавить ключ доступа" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Не сейчас" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Отмена" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Выбрать другой способ" })).toHaveAttribute(
+      "name",
+      "back",
+    );
   });
 });

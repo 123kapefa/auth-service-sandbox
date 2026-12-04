@@ -14,8 +14,22 @@ vi.mock("@/entities/app-catalog", async (original) => {
 });
 
 const permissions: AppPermission[] = [
-  { name: "orders.view", description: "Заказы", source: "code" },
-  { name: "orders.export", description: null, source: "admin" },
+  {
+    name: "orders.view",
+    description: "Заказы",
+    source: "code",
+    stepUp: "none",
+    stepUpDeclared: "none",
+    stepUpAdmin: "none",
+  },
+  {
+    name: "orders.export",
+    description: null,
+    source: "admin",
+    stepUp: "none",
+    stepUpDeclared: "none",
+    stepUpAdmin: "none",
+  },
 ];
 const role: AppRole = {
   name: "logist",

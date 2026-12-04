@@ -12,6 +12,7 @@ import java.util.Optional;
 import java.util.function.Function;
 
 import org.jboss.logging.Logger;
+import org.keycloak.forms.login.LoginFormsProvider;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.RealmModel;
 
@@ -44,6 +45,11 @@ final class CodeDispatcher {
         this.metrics = metrics;
         this.phone = phone;
         this.clock = clock;
+    }
+
+    /** Номер из страны, куда проект отправляет коды (список стран кодов проекта). */
+    boolean countryAllowed(RealmModel realm, String login) {
+        return limits.apply(realm).countryAllowed(new CodeTarget(CodeTarget.Channel.SMS, login));
     }
 
     /** Письмо с кодом — у входа по коду (EmailCodeSender); false — не ушло. */
@@ -92,7 +98,7 @@ final class CodeDispatcher {
         CodeTarget target = request.target();
         CodeState current = request.store().load(target);
         CodeLimits limits = this.limits.apply(realm);
-        CodeLimitStore limitStore = new CodeLimitStore(request.session(), realm);
+        CodeLimitStore limitStore = new CodeLimitStore(request.session(), realm, request.store().limitScope());
         Instant now = clock.instant();
         LocalDate today = LocalDate.ofInstant(now, limits.policy().zone());
         String range = limits.range(target);
@@ -167,6 +173,33 @@ final class CodeDispatcher {
         };
     }
 
+    /**
+     * Что показать на экране кода после отправки: сообщение (пауза, блокировка, отказ защиты) и капча. Одинаково для
+     * входа, смены номера и подтверждения привязки.
+     */
+    static void present(LoginFormsProvider form, Outcome outcome, boolean smsRequested) {
+        switch (outcome) {
+            case Outcome.Sent ignored -> {
+                // экран кода без сообщения
+            }
+            case Outcome.TooEarly early -> form.setInfo("platformCodeTooEarly", early.retryAfter());
+            case Outcome.Locked locked -> form.setError("platformCodeLocked", locked.retryAfter());
+            case Outcome.Refused refused -> {
+                if (refused.captcha()) {
+                    // Код не ушёл: экран «Проверка» — капча и та же отправка ещё раз.
+                    form.setAttribute("captchaRequired", "true");
+                    form.setAttribute("captchaStep", "true");
+                    if (smsRequested) {
+                        // Просили SMS, а код ещё по звонку: после капчи — снова «Прислать SMS», а не второй звонок.
+                        form.setAttribute("codeDelivery", CodeDelivery.SMS.name());
+                    }
+                }
+                form.setError(refused.message(), refused.parameters());
+            }
+            case Outcome.Failed ignored -> form.setError("platformCodeSendFailed");
+        }
+    }
+
     /** Проверка введённого кода (сохраняет новое состояние, кроме «нет кода» и «заблокирован»). */
     CodeRules.VerifyResult verify(CodeStore store, CodeTarget target, String input) {
         CodeState current = store.load(target);
@@ -187,6 +220,12 @@ final class CodeDispatcher {
     /** Атрибуты экрана кода: канал, куда, пауза, длина кода, «Прислать SMS», капча. */
     Map<String, String> screen(KeycloakSession session, RealmModel realm, String ip, CodeTarget target, CodeState state,
                                String shownTarget) {
+        return screen(session, realm, ip, target, state, shownTarget, CodeLimitStore.SHARED);
+    }
+
+    /** @param limitScope пространство лимитов, по которым экран решает про капчу (CodeStore.limitScope) */
+    Map<String, String> screen(KeycloakSession session, RealmModel realm, String ip, CodeTarget target, CodeState state,
+                               String shownTarget, String limitScope) {
         Instant now = clock.instant();
         long resendAfter = state.resendAllowedAt() == null || !now.isBefore(state.resendAllowedAt())
             ? 0
@@ -196,7 +235,7 @@ final class CodeDispatcher {
         CodeLimits limits = this.limits.apply(realm);
         // Кода ещё не было (капча до первой отправки) — как он уйдёт: на телефон обычно звонком.
         CodeDelivery delivery = state.delivery() != null ? state.delivery() : choose(target, limits, false);
-        CodeLimitStore limitStore = new CodeLimitStore(session, realm);
+        CodeLimitStore limitStore = new CodeLimitStore(session, realm, limitScope);
         CodeLimits.Usage usage = limitStore.usage(target, ip, limits.range(target),
             LocalDate.ofInstant(now, limits.policy().zone()));
 

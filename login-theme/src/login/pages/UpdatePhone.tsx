@@ -1,10 +1,10 @@
 import { kcSanitize } from "keycloakify/lib/kcSanitize";
 import { getKcClsx } from "keycloakify/login/lib/kcClsx";
 import type { PageProps } from "keycloakify/login/pages/PageProps";
-import { useState } from "react";
 import type { I18n } from "../i18n";
 import type { KcContext } from "../KcContext";
-import { formatLogin, nextLogin } from "../lib/phone";
+import { PhoneInput } from "../components/PhoneInput";
+import { formatLogin } from "../lib/phone";
 import { useSubmitting } from "../lib/use-submitting";
 import CodeLogin from "./CodeLogin";
 
@@ -43,7 +43,6 @@ function PhoneStep(props: Props) {
   const { url, phoneCurrent, phoneNextAllowed } = kcContext;
   const { msg, msgStr } = i18n;
   const { submitting, markSubmitting } = useSubmitting();
-  const [value, setValue] = useState("");
   const blocked = phoneNextAllowed !== undefined;
   const error = kcContext.message?.type === "error" ? kcContext.message.summary : undefined;
 
@@ -78,18 +77,17 @@ function PhoneStep(props: Props) {
             <label htmlFor="phone" className={kcClsx("kcLabelClass")}>
               {msg("platformPhoneNewLabel")}
             </label>
-            <input
-              id="phone"
+            <PhoneInput
               name="phone"
-              type="tel"
+              id="phone"
               className={kcClsx("kcInputClass")}
-              value={value}
-              onChange={(event) => setValue(nextLogin(value, event.target.value))}
-              onBlur={() => setValue(formatLogin(value))}
-              autoComplete="tel"
-              autoFocus
-              aria-invalid={error ? true : undefined}
-              aria-describedby={error ? "input-error" : undefined}
+              defaultValue=""
+              autoComplete="tel-national"
+              invalid={error !== undefined}
+              describedBy="input-error"
+              countryLabel={msgStr("platformPhoneCountryLabel")}
+              lengthMessage={(range, dial) => msgStr("platformPhoneLength", range, dial)}
+              textAllowed={false}
             />
           </div>
         )}

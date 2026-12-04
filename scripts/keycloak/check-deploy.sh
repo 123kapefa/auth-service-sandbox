@@ -38,6 +38,8 @@ AUTH_KEYCLOAK_PORT=18180
 AUTH_SERVICE_PORT=18080
 AUTH_KEYCLOAK_ADMIN=admin
 AUTH_KEYCLOAK_ADMIN_PASSWORD=check-admin-password
+# Тестовые пароли проверки (Test1234!) есть в настоящих утечках, а проверке интернет не нужен: проверка паролей по утечкам выключена.
+AUTH_PWNED_API_URL=off
 AUTH_KEYCLOAK_DB_PASSWORD=check-keycloak-db
 AUTH_DB_PASSWORD=check-auth-db
 AUTH_REALM=$REALM

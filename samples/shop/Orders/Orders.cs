@@ -5,12 +5,15 @@ namespace Orders;
 /// <summary>
 /// Права «Заказов» — одни и те же константы и в проверках (RequirePermissions), и в объявлении каталога
 /// (AddAppCatalog в Program.cs): при старте сервис сам заводит их в сервисе входа, руками в админке ничего не нужно.
-/// Роль = набор прав: customer — свои заказы, manager — все заказы и статусы.
+/// Роль = набор прав: customer — свои заказы (и отмена), manager — все заказы и статусы.
 /// </summary>
 internal static class OrderPermissions
 {
     public const string VIEW = "orders.view";
     public const string CREATE = "orders.create";
+
+    /// <summary>Отменить свой заказ — опасное действие: перед ним человек подтверждает вход (step-up, объявлено в каталоге).</summary>
+    public const string CANCEL = "orders.cancel";
     public const string MANAGE = "orders.manage";
 }
 

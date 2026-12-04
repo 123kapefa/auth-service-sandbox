@@ -356,3 +356,78 @@ describe("logout", () => {
     await expect(client.logout()).rejects.toMatchObject({ status: 500, code: "server.error" });
   });
 });
+
+describe("подтверждение действия (step-up)", () => {
+  const stepUpReply = (level = "recent") =>
+    json(
+      {
+        result: null,
+        error: {
+          messages: [{ code: "auth.step_up_required", message: "Подтвердите вход", invalidField: null }],
+          type: "AUTHENTICATION",
+          behavior: "Permanent",
+          details: { level, maxAgeSeconds: 300 },
+        },
+        isError: true,
+        traceId: "trace-1",
+      },
+      401,
+      { "WWW-Authenticate": 'Bearer error="insufficient_user_authentication", max_age="300"' },
+    );
+
+  it("401 auth.step_up_required: токен не обновляется, запрос не повторяется, вызван onStepUpRequired", async () => {
+    const onStepUpRequired = vi.fn();
+    const { client, fetchMock } = setup([stepUpReply("second-factor")], { onStepUpRequired });
+
+    const error = await client.request("/api/orders/1/cancel", { method: "POST" }).catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(AuthServiceError);
+    expect((error as AuthServiceError).code).toBe("auth.step_up_required");
+    expect((error as AuthServiceError).stepUp).toEqual({ level: "second-factor", maxAgeSeconds: 300 });
+    expect(fetchMock).toHaveBeenCalledTimes(1); // ни refresh, ни повтор
+    expect(onStepUpRequired).toHaveBeenCalledWith({ level: "second-factor", maxAgeSeconds: 300 }, error);
+  });
+
+  it("не считает это концом сессии: onSessionExpired не вызывается", async () => {
+    const onSessionExpired = vi.fn();
+    const { client } = setup([stepUpReply()], { onSessionExpired });
+
+    await expect(client.request("/api/orders/1/cancel", { method: "POST" })).rejects.toBeInstanceOf(AuthServiceError);
+
+    expect(onSessionExpired).not.toHaveBeenCalled();
+  });
+
+  it("подписчики (React-обвязка) получают запрос, отписка работает", async () => {
+    const { client } = setup([stepUpReply(), stepUpReply()]);
+    const listener = vi.fn();
+    const unsubscribe = client.subscribeStepUp(listener);
+
+    await client.request("/x").catch(() => undefined);
+    unsubscribe();
+    await client.request("/x").catch(() => undefined);
+
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+
+  it("обычный 401 по-прежнему обновляет токен и повторяет запрос", async () => {
+    const { client, fetchMock } = setup([fail(401, "auth.token_expired", "AUTHENTICATION"), ok(refreshed), ok({ done: true })]);
+
+    await expect(client.request("/x")).resolves.toEqual({ done: true });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it("loginUrl: reauth и level уходят в адрес входа", () => {
+    const { client } = setup([]);
+    expect(client.loginUrl({ returnTo: "https://shop.example.com/orders", reauth: true, level: "second-factor" })).toBe(
+      "https://auth.example.com/auth/login?return_to=https%3A%2F%2Fshop.example.com%2Forders&reauth=true&level=second-factor",
+    );
+    // level без reauth: подтверждение всегда повторный вход
+    expect(client.loginUrl({ level: "recent" })).toBe("https://auth.example.com/auth/login?reauth=true&level=recent");
+  });
+
+  it("stepUp у других ошибок — null", async () => {
+    const { client } = setup([fail(403, "auth.permission_missing", "AUTHORIZATION")]);
+    const error = (await client.request("/x").catch((caught: unknown) => caught)) as AuthServiceError;
+    expect(error.stepUp).toBeNull();
+  });
+});

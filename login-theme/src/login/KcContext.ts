@@ -29,6 +29,12 @@ type CodeScreen = {
   captchaStep?: string;
   /** Ключ клиента Яндекс SmartCaptcha (нет — капча не настроена; sandbox-stub — галочка заглушки стенда). */
   captchaSiteKey?: string;
+  /** "true" — подтверждение привязки внешнего входа (Яндекс ID, Госуслуги) кодом, а не вход (17.4). */
+  codeLink?: string;
+  /** "true" — первый экран привязки: «мы отправим код на ****» с кнопкой «Отправить код»; код ещё не отправлен. */
+  codeLinkStart?: string;
+  /** Alias внешнего сервиса из контекста входа (yandex, esia); пусто — сервис неизвестен. Имя берёт тема. */
+  codeLinkProvider?: string;
 };
 
 export type KcContextExtensionPerPage = {
@@ -66,6 +72,18 @@ export type KcContextExtensionPerPage = {
     /** Версия документа, с которой соглашаются. */
     consentVersion: string;
   };
+  /** Второй фактор для ролей с правами управления (действие platform-admin-second-factor, 17.1): выбор способа. */
+  "platform-admin-second-factor.ftl": {
+    /**
+     * Что показать: setup — выбор способа (фактора у человека нет); key-only — «войдите ключом» (ключ есть, вошли без него);
+     * sign-in-again — «войдите заново» (открытая сессия без отметки второго фактора). В последних двух настройки нет.
+     */
+    adminFactorMode: "setup" | "key-only" | "sign-in-again";
+    /** "true" — ключи доступа включены в проекте (иначе — только приложение-аутентификатор). */
+    adminFactorPasskeyAvailable: string;
+    /** "true" — у человека уже есть ключ доступа, но в этом входе он не предъявлен. */
+    adminFactorHasPasskey: string;
+  };
   /** Регистрация ключа доступа; platformPasskeyOffer "true" — это предложение после входа по коду (10.6). */
   "webauthn-register.ftl": PasskeyOffer;
   "webauthn-error.ftl": PasskeyOffer;
@@ -76,6 +94,8 @@ type PasskeyOffer = {
   platformPasskeyOffer?: string;
   /** Способ входа в переходном периоде проекта (10.7): «phone:2026-11-05» — предложение при каждом входе. */
   platformSignInTransition?: string;
+  /** "true" — страница показана внутри требования второго фактора (platform-admin-second-factor): без «Не сейчас» и «Отмены». */
+  platformAdminSecondFactor?: string;
 };
 
 export type KcContext = ExtendKcContext<KcContextExtension, KcContextExtensionPerPage>;

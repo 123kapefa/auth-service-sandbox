@@ -207,6 +207,7 @@ public sealed record UserChanges(bool? Enabled, IReadOnlyDictionary<string, stri
 /// <param name="ConsentVersion">Версия согласия на обработку данных (атрибут platform.consent.version, пишет плагин).</param>
 /// <param name="ConsentAt">Когда согласился (platform.consent.at).</param>
 /// <param name="ConsentChannel">Способ входа, при котором согласился (platform.consent.channel).</param>
+/// <param name="NewDeviceNoticesOff">Человек выключил уведомления о входе с нового устройства (атрибут new_device_notices = off, 17.2); по умолчанию включены.</param>
 public sealed record IdentityUser(
     Guid Id,
     string Username,
@@ -224,7 +225,8 @@ public sealed record IdentityUser(
     string? PreviousPhone = null,
     string? ConsentVersion = null,
     DateTimeOffset? ConsentAt = null,
-    string? ConsentChannel = null);
+    string? ConsentChannel = null,
+    bool NewDeviceNoticesOff = false);
 
 /// <summary>Сессия пользователя на сервере входа.</summary>
 /// <param name="Id">Id сессии (claim sid в токенах этой сессии).</param>
@@ -296,7 +298,14 @@ public static class LoginEventTypes
 /// <param name="Source">Откуда право: code (константа в коде сервиса) или admin (создано в админке).</param>
 /// <param name="Builtin">Встроенная роль — защищена от удаления.</param>
 /// <param name="Version">Версия состава роли (меняется с составом) — в токене mode_version; null — не менялась.</param>
-public sealed record AppRole(Guid? Id, string Name, string? Description, string Kind, string? Source, bool Builtin, long? Version = null);
+/// <param name="StepUp">Право: подтверждение, объявленное кодом приложения (StepUpLevels); null — не объявлено.</param>
+/// <param name="StepUpAdmin">Право: подтверждение, выставленное админом проекта (усиление); null — не выставлено.</param>
+public sealed record AppRole(
+    Guid? Id, string Name, string? Description, string Kind, string? Source, bool Builtin, long? Version = null, string? StepUp = null, string? StepUpAdmin = null)
+{
+    /// <summary>Итоговый уровень права: максимум из объявленного кодом и выставленного админом.</summary>
+    public string EffectiveStepUp => AuthService.Contracts.Services.StepUpLevels.Max(StepUp, StepUpAdmin);
+}
 
 /// <summary>Атрибуты ролей клиента приложения в Keycloak.</summary>
 public static class AppRoleKinds
@@ -305,6 +314,12 @@ public static class AppRoleKinds
     public const string ATTRIBUTE_SOURCE = "source";
     public const string ATTRIBUTE_BUILTIN = "builtin";
     public const string ATTRIBUTE_VERSION = "version";
+
+    /// <summary>Право: подтверждение, объявленное кодом приложения (none, recent, second-factor).</summary>
+    public const string ATTRIBUTE_STEP_UP = "stepUp";
+
+    /// <summary>Право: подтверждение, выставленное админом проекта; итог — максимум из двух (читает плагин входа).</summary>
+    public const string ATTRIBUTE_STEP_UP_ADMIN = "stepUpAdmin";
 
     public const string ROLE = "role";
     public const string PERMISSION = "permission";
@@ -382,6 +397,14 @@ public static class UserAttributes
 
     public const string CONSENT_AT = "platform.consent.at";
     public const string CONSENT_CHANNEL = "platform.consent.channel";
+
+    /// <summary>
+    /// Уведомления о входе с нового устройства (17.2): значение <see cref="NEW_DEVICE_NOTICES_OFF"/> — человек выключил их в кабинете; атрибута нет — включены.
+    /// Пишет только сервис, из кабинета (PUT /me/notifications).
+    /// </summary>
+    public const string NEW_DEVICE_NOTICES = "new_device_notices";
+
+    public const string NEW_DEVICE_NOTICES_OFF = "off";
 
     /// <summary>Версия доступа: меняется со сменой ролей — в токене access_version.</summary>
     public const string ACCESS_VERSION = "access_version";

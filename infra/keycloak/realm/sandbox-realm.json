@@ -3,7 +3,7 @@
   "enabled": true,
   "displayName": "Auth Sandbox",
   "attributes": {
-    "platform.realmVersion": "8"
+    "platform.realmVersion": "11"
   },
   "sslRequired": "none",
   "registrationAllowed": false,
@@ -17,7 +17,7 @@
   "waitIncrementSeconds": 60,
   "maxFailureWaitSeconds": 900,
   "maxDeltaTimeSeconds": 43200,
-  "passwordPolicy": "length(8) and maxLength(128) and notUsername",
+  "passwordPolicy": "length(8) and maxLength(128) and notUsername and platformPwned(on)",
   "browserSecurityHeaders": {
     "contentSecurityPolicyReportOnly": "",
     "xContentTypeOptions": "nosniff",
@@ -299,7 +299,7 @@
     },
     {
       "alias": "platform link existing",
-      "description": "Учётная запись уже есть: «Привязать?» и пароль от неё (2FA — после, в platform after external login)",
+      "description": "Учётная запись уже есть: «Привязать?» и подтверждение, что она ваша: пароль, а у кого пароля нет — код на её почту или номер (2FA — после, в platform after external login)",
       "providerId": "basic-flow",
       "topLevel": false,
       "builtIn": false,
@@ -316,7 +316,7 @@
           "requirement": "REQUIRED",
           "userSetupAllowed": false,
           "priority": 20,
-          "authenticator": "platform-link-password"
+          "authenticator": "platform-link-confirm"
         }
       ]
     },
@@ -547,6 +547,15 @@
       "enabled": true,
       "defaultAction": false,
       "priority": 160,
+      "config": {}
+    },
+    {
+      "alias": "platform-admin-second-factor",
+      "name": "Sandbox: второй фактор для ролей с правами управления",
+      "providerId": "platform-admin-second-factor",
+      "enabled": true,
+      "defaultAction": false,
+      "priority": 170,
       "config": {}
     },
     {

@@ -7,6 +7,7 @@ import {
   loadBranding,
   textOn,
 } from "../branding";
+import { DEFAULT_PHONE_SETTINGS } from "../lib/countries";
 
 describe("оформление проекта на страницах входа", () => {
   afterEach(() => vi.unstubAllGlobals());
@@ -46,7 +47,14 @@ describe("оформление проекта на страницах входа
         .replaceAll("{ ", "{");
 
     applyBranding(
-      { name: "Магазин", logo: null, color: "#1f3a93", colorDark: "#7aa7ff", theme: "dark" },
+      {
+        name: "Магазин",
+        logo: null,
+        color: "#1f3a93",
+        colorDark: "#7aa7ff",
+        theme: "dark",
+        phone: DEFAULT_PHONE_SETTINGS,
+      },
       root,
     );
     expect(root.dataset.theme).toBe("dark");
@@ -57,7 +65,14 @@ describe("оформление проекта на страницах входа
     document.adoptedStyleSheets = [];
 
     applyBranding(
-      { name: "Магазин", logo: null, color: null, colorDark: null, theme: "system" },
+      {
+        name: "Магазин",
+        logo: null,
+        color: null,
+        colorDark: null,
+        theme: "system",
+        phone: DEFAULT_PHONE_SETTINGS,
+      },
       root,
     );
     expect(root.dataset.theme).toBeUndefined();
@@ -84,6 +99,7 @@ describe("оформление проекта на страницах входа
             color: "red",
             colorDark: "#7aa7ff",
             theme: "neon",
+            phone: { defaultCountry: "XX", countries: ["??"] },
           }),
         ),
       ),
@@ -96,6 +112,8 @@ describe("оформление проекта на страницах входа
       // Тёмный без основного не берётся: страница целиком серая.
       colorDark: null,
       theme: "system",
+      // Нет настроек поля номера — вся таблица стран и Россия: как раньше.
+      phone: DEFAULT_PHONE_SETTINGS,
     });
     expect(getBranding()?.name).toBe("Магазин");
   });

@@ -23,6 +23,14 @@ public sealed class LoginDevice
 
     public DateTimeOffset CreatedAt { get; private set; }
 
+    /// <summary>
+    /// Когда по этому входу отправлено уведомление о новом устройстве (17.2); null — не отправлялось. По числу таких отметок за сутки считается
+    /// ограничение частоты писем человеку. Только время: ни адреса, ни номера здесь нет.
+    /// </summary>
+    public DateTimeOffset? NoticeSentAt { get; private set; }
+
+    public void MarkNoticeSent(DateTimeOffset at) => NoticeSentAt = at;
+
     public static LoginDevice Record(string sessionId, Guid userId, string? userAgent, DateTimeOffset createdAt)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);

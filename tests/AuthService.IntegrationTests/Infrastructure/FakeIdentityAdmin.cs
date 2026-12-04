@@ -93,6 +93,13 @@ public sealed class FakeIdentityAdmin : IIdentityAdmin
             []);
     }
 
+    /// <summary>Когда аккаунт создан (по умолчанию — только что): «дремлющий» аккаунт — создан давно.</summary>
+    public void SetCreatedAt(TestUser user, DateTimeOffset createdAt)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+        _accounts[user.Id] = _accounts[user.Id] with { User = _accounts[user.Id].User with { CreatedAt = createdAt } };
+    }
+
     /// <summary>Учётка сервиса проекта (клиент с ключом доступа) — как service-account-… в Keycloak.</summary>
     public void AddServiceAccount(Guid id, string clientId) =>
         _accounts[id] = new Account(
@@ -127,6 +134,13 @@ public sealed class FakeIdentityAdmin : IIdentityAdmin
     {
         ArgumentNullException.ThrowIfNull(user);
         _accounts[user.Id] = _accounts[user.Id] with { User = _accounts[user.Id].User with { Email = email } };
+    }
+
+    /// <summary>Почта пользователя подтверждена или нет.</summary>
+    public void SetEmailVerified(TestUser user, bool verified)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+        _accounts[user.Id] = _accounts[user.Id] with { User = _accounts[user.Id].User with { EmailVerified = verified } };
     }
 
     /// <summary>Привязать пользователю внешний вход (yandex, esia).</summary>
@@ -169,8 +183,12 @@ public sealed class FakeIdentityAdmin : IIdentityAdmin
     /// <summary>Что вернёт запись пользователя с новым логином (UpdateUserAsync) вместо успеха — например, 409 от Keycloak.</summary>
     public Error? UsernameUpdateFailure { get; set; }
 
+    /// <summary>Запись роли с новой версией токенов (AccessChanges.RoleChangedAsync) отвечает ошибкой; обычная запись роли проходит.</summary>
+    public bool RoleVersionBumpFails { get; set; }
+
     public void Reset()
     {
+        RoleVersionBumpFails = false;
         LogoutFailure = null;
         UsernameUpdateFailure = null;
         _accounts.Clear();
@@ -396,6 +414,7 @@ public sealed class FakeIdentityAdmin : IIdentityAdmin
                 "active_mode" => user with { ActiveMode = value },
                 UserAttributes.DISABLED_SIGN_IN_METHODS => user with { DisabledSignInMethods = value },
                 "phone" => user with { Phone = value },
+                UserAttributes.NEW_DEVICE_NOTICES => user with { NewDeviceNoticesOff = string.Equals(value, UserAttributes.NEW_DEVICE_NOTICES_OFF, StringComparison.Ordinal) },
                 UserAttributes.PHONE_CHANGED_AT => user with { PhoneChangedAt = value is null ? null : DateTimeOffset.Parse(value, CultureInfo.InvariantCulture) },
                 UserAttributes.PHONE_PREVIOUS => user with { PreviousPhone = value },
                 _ when name.StartsWith(UserAttributes.APP_MODE_PREFIX, StringComparison.Ordinal) => user with
@@ -513,6 +532,11 @@ public sealed class FakeIdentityAdmin : IIdentityAdmin
     {
         ArgumentNullException.ThrowIfNull(role);
         ConcurrentDictionary<string, AppRole> roles = _appRoles[clientId];
+        if (RoleVersionBumpFails && roles.TryGetValue(role.Name, out AppRole? current) && current.Version != role.Version)
+        {
+            return Task.FromResult(UnitResult.Failure(IdentityProviderErrors.Unavailable()));
+        }
+
         roles[role.Name] = role with { Id = roles.TryGetValue(role.Name, out AppRole? old) ? old.Id : Guid.NewGuid() };
         return Task.FromResult(UnitResult.Success<Error>());
     }

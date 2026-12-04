@@ -133,6 +133,7 @@ public final class UpdatePhoneAction implements RequiredActionProvider {
                 case PhoneChangeRules.Check.TooOften often -> tooOften(form, often.nextAllowed());
                 case PhoneChangeRules.Check.Invalid ignored -> form.setError("platformPhoneInvalid");
                 case PhoneChangeRules.Check.Same ignored -> form.setError("platformPhoneSame");
+                case PhoneChangeRules.Check.CountryNotAllowed ignored -> form.setError("platformPhoneCountry");
                 case PhoneChangeRules.Check.Taken ignored -> form.setError("platformPhoneTaken");
                 case PhoneChangeRules.Check.Ok ignored -> throw new IllegalStateException("Ok — не ошибка");
             }
@@ -148,7 +149,7 @@ public final class UpdatePhoneAction implements RequiredActionProvider {
         RealmModel realm = context.getRealm();
         return PhoneChangeRules.check(input, AccountNotices.phone(user),
             user.getFirstAttribute(PhoneChangeRules.CHANGED_AT), clock.instant(),
-            login -> taken(session, realm, user, login));
+            login -> codes.countryAllowed(realm, login), login -> taken(session, realm, user, login));
     }
 
     // Занят: логин другого аккаунта или его атрибут phone.
@@ -197,7 +198,11 @@ public final class UpdatePhoneAction implements RequiredActionProvider {
         if (!(check instanceof PhoneChangeRules.Check.Ok)) {
             context.getAuthenticationSession().removeAuthNote(NOTE_TARGET);
             LoginFormsProvider form = phoneForm(context);
-            form.setError(check instanceof PhoneChangeRules.Check.Taken ? "platformPhoneTaken" : "platformPhoneInvalid");
+            form.setError(switch (check) {
+                case PhoneChangeRules.Check.Taken ignored -> "platformPhoneTaken";
+                case PhoneChangeRules.Check.CountryNotAllowed ignored -> "platformPhoneCountry";
+                default -> "platformPhoneInvalid";
+            });
             context.challenge(form.createForm(FORM));
             return;
         }

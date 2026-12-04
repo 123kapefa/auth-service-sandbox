@@ -48,6 +48,30 @@ YANDEX_PEOPLE = {
     "otp": {"id": "1130000004", "login": "otp.yandex", "first_name": "С", "last_name": "Двухфакторной",
             "default_email": "otp.yandex@sandbox.test", "emails": ["otp.yandex@sandbox.test"],
             "default_phone": {"id": 4, "number": "+79990000006"}},
+    # 17.4: аккаунты без пароля (check-link-by-code.sh создаёт их сам): привязка — код на номер или почту аккаунта, а не пароль.
+    # По номеру аккаунта 79990000121 (только телефон):
+    "nopass": {"id": "1130000021", "login": "nopass.yandex", "first_name": "Без", "last_name": "Пароля",
+               "default_email": "nopass.yandex@sandbox.test", "emails": ["nopass.yandex@sandbox.test"],
+               "default_phone": {"id": 21, "number": "+79990000121"}},
+    # По подтверждённой почте аккаунта (телефона у аккаунта нет; в профиле Яндекса — без телефона):
+    "nopassmail": {"id": "1130000022", "login": "nopassmail.yandex", "first_name": "Только", "last_name": "Почта",
+                   "default_email": "nopass.mail@sandbox.test", "emails": ["nopass.mail@sandbox.test"]},
+    # По почте аккаунта, у которого почта не подтверждена и номера нет: подтвердить нечем.
+    "nochannel": {"id": "1130000023", "login": "nochannel.yandex", "first_name": "Нечем", "last_name": "Подтвердить",
+                  "default_email": "nochannel@sandbox.test", "emails": ["nochannel@sandbox.test"]},
+    # Номер аккаунта 79990000122 — только для проверки блокировки неверных кодов привязки.
+    "locked": {"id": "1130000024", "login": "locked.yandex", "first_name": "Не", "last_name": "Подобрал",
+               "default_email": "locked.yandex@sandbox.test", "emails": ["locked.yandex@sandbox.test"],
+               "default_phone": {"id": 22, "number": "+79990000122"}},
+    # Аккаунт 79990000123: и номер, и подтверждённая почта nopass.both@sandbox.test; в профиле Яндекса — тот же номер, но ДРУГАЯ почта.
+    # Код привязки обязан уйти на почту аккаунта, а не на почту из профиля (её контролирует тот, кто управляет внешним аккаунтом).
+    "profilemail": {"id": "1130000025", "login": "profilemail.yandex", "first_name": "Чужая", "last_name": "Почта",
+                    "default_email": "nopass.profile@sandbox.test", "emails": ["nopass.profile@sandbox.test"],
+                    "default_phone": {"id": 23, "number": "+79990000123"}},
+    # Аккаунт 79990000124 отключён: код привязки не должен уходить.
+    "disabled": {"id": "1130000026", "login": "disabled.yandex", "first_name": "Отключён", "last_name": "Аккаунт",
+                 "default_email": "disabled.yandex@sandbox.test", "emails": ["disabled.yandex@sandbox.test"],
+                 "default_phone": {"id": 24, "number": "+79990000124"}},
     "nophone": {"id": "1130000003", "login": "nophone.yandex", "first_name": "Без", "last_name": "Телефона",
                 "default_email": "nophone.yandex@sandbox.test", "emails": ["nophone.yandex@sandbox.test"]},
 }
@@ -55,6 +79,10 @@ ESIA_PEOPLE = {
     "new": {"oid": "1000000101", "person": {"firstName": "Мария", "lastName": "Госуслугова", "middleName": "Ивановна", "trusted": True},
             "contacts": [{"type": "MBT", "value": "+7(999)0000102", "vrfStu": "VERIFIED"},
                          {"type": "EML", "value": "maria.esia@sandbox.test", "vrfStu": "VERIFIED"}]},
+    # Госуслуги, 17.4: номер аккаунта без пароля 79990000125 (check-link-by-code.sh); почта в профиле ЕСИА не совпадает с почтой аккаунта.
+    "nopass": {"oid": "1000000121", "person": {"firstName": "Без", "lastName": "ПароляГу", "trusted": True},
+               "contacts": [{"type": "MBT", "value": "+7(999)0000125", "vrfStu": "VERIFIED"},
+                            {"type": "EML", "value": "esia.profile@sandbox.test", "vrfStu": "VERIFIED"}]},
     # Номер существующего покупателя, но не подтверждён в ЕСИА: привязки по нему быть не должно.
     "unverified": {"oid": "1000000102", "person": {"firstName": "Пётр", "lastName": "Неподтверждённый", "trusted": False},
                    "contacts": [{"type": "MBT", "value": "+7(999)0000001", "vrfStu": "NOT_VERIFIED"}]},

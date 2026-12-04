@@ -19,6 +19,7 @@ namespace AuthService.Contracts.Admin;
 /// <param name="DeletionScheduledAt">Человек запросил удаление аккаунта: когда он будет удалён; null — не запрашивал.</param>
 /// <param name="Passkeys">Ключи доступа человека: только подписи и даты (ни публичных ключей, ни Id, ни секретов); нет ключей — пустой список.</param>
 /// <param name="RecoveryCodes">Набор кодов восстановления: когда создан и сколько кодов осталось; null — набора нет.</param>
+/// <param name="SecondFactorRequired">Второй фактор обязателен по роли: проект включил требование (second-factor-settings), а у человека есть роль с правами управления (users.roles.manage, roles.manage). Есть ли фактор, видно по HasTwoFactor и Passkeys.</param>
 public sealed record UserDetailResponse(
     Guid Id,
     string Username,
@@ -37,7 +38,8 @@ public sealed record UserDetailResponse(
     UserConsentResponse? Consent = null,
     DateTimeOffset? DeletionScheduledAt = null,
     IReadOnlyList<UserPasskeyResponse>? Passkeys = null,
-    UserRecoveryCodesResponse? RecoveryCodes = null);
+    UserRecoveryCodesResponse? RecoveryCodes = null,
+    bool SecondFactorRequired = false);
 
 /// <summary>Ключ доступа человека в карточке: подпись, которую дал он сам («MacBook»), и когда добавлен.</summary>
 public sealed record UserPasskeyResponse(string? Label, DateTimeOffset CreatedAt);

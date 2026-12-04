@@ -16,7 +16,9 @@ import java.util.concurrent.ConcurrentHashMap;
  *   <li>platform_code_refused_total{realm,reason} — не отправлено: limit, captcha, country, budget,
  *       failed (провайдер не смог), method-disabled;</li>
  *   <li>platform_code_budget_alerts_total{realm,percent} — оповещения о расходе (80, 100);</li>
- *   <li>platform_code_captcha_unavailable_total{realm} — сервис капчи недоступен, капча считалась пройденной.</li>
+ *   <li>platform_code_captcha_unavailable_total{realm} — сервис капчи недоступен, капча считалась пройденной;</li>
+ *   <li>platform_pwned_checks_total{realm,result} — проверки паролей по базам утечек: checked_clean, checked_pwned,
+ *       error (сервис недоступен — пароль принят без проверки).</li>
  * </ul>
  * Оповещение о падении доли введённых — правило Prometheus.
  */
@@ -24,6 +26,9 @@ final class CodeMetrics {
 
     /** Причины отказа в отправке кода (platform_code_refused_total{reason}). */
     private static final String[] REFUSED_REASONS = {"limit", "captcha", "country", "budget", "failed", "method-disabled", "no_phone"};
+
+    /** Итоги проверки пароля по базам утечек (platform_pwned_checks_total{result}). */
+    private static final String[] PWNED_RESULTS = {"checked_clean", "checked_pwned", "error"};
 
     private final MeterRegistry registry;
     private final Set<String> registered = ConcurrentHashMap.newKeySet();
@@ -58,6 +63,9 @@ final class CodeMetrics {
         counter("platform_code_budget_alerts", realm, "percent", "80");
         counter("platform_code_budget_alerts", realm, "percent", "100");
         Counter.builder("platform_code_captcha_unavailable").tag("realm", realm).register(registry);
+        for (String result : PWNED_RESULTS) {
+            counter("platform_pwned_checks", realm, "result", result);
+        }
     }
 
     void sent(String realm, CodeDelivery channel, long cost) {
@@ -86,6 +94,11 @@ final class CodeMetrics {
     void captchaUnavailable(String realm) {
         register(realm);
         Counter.builder("platform_code_captcha_unavailable").tag("realm", realm).register(registry).increment();
+    }
+
+    void pwnedCheck(String realm, String result) {
+        register(realm);
+        counter("platform_pwned_checks", realm, "result", result).increment();
     }
 
     private Counter counter(String name, String realm, String tag, String value) {

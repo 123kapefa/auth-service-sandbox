@@ -22,7 +22,7 @@
 |---|---|---|
 | Keycloak 26.4 и его БД | `compose.yaml`, `infra/keycloak/` | пользователи, пароли, сессии, токены, 2FA, ключи доступа; realm — один проект |
 | Realm как код | `infra/keycloak/realm/sandbox-realm.json`, шаблон нового проекта | воспроизводимые настройки; импорт только в пустую БД, старым стендам — мигратор |
-| Плагин Keycloak (Java) | `infra/keycloak/providers/code-login` | вход по коду, форма входа с нормализацией номера, BCrypt, доступ к приложению, маппер ролей, оформление, внешние провайдеры (Яндекс ID, Госуслуги), лимиты и бюджет кодов, способы входа, смена номера |
+| Плагин Keycloak (Java) | `infra/keycloak/providers/code-login` | вход по коду, форма входа с нормализацией номера, BCrypt, доступ к приложению, маппер ролей, оформление, внешние провайдеры (Яндекс ID, Госуслуги), лимиты и бюджет кодов, способы входа, смена номера, второй фактор для админов, письма о новом устройстве, проверка паролей по утечкам, привязка внешнего входа кодом, `step_up`/`mfa_at` в токене |
 | Тема входа и писем | `login-theme/` (Keycloakify, React + FreeMarker) | страницы входа и письма в стиле проекта; собирается в jar внутри образа Keycloak |
 | Сервис входа | `src/AuthService.*` (.NET) | BFF (вход, cookie, refresh, выход), режимы, API админки и кабинета, ключи сервисов, журнал, очередь событий и вебхуки, приглашения |
 | Админка и кабинет | `frontend/` (React, FSD) | свой интерфейс вместо консоли Keycloak; попадает в образ сервиса |
@@ -62,8 +62,9 @@ Access-токен — 15 минут, подпись RS256, проверка по
 | `access_version`, `mode_version` | версии доступа пользователя и роли режима (умный рефреш) |
 | `phone`, `auth_time` | телефон; время входа (для «недавнего входа») |
 | `app_permissions` | у токена сервиса по ключу: права в приложениях |
+| `step_up`, `mfa_at` | подтверждение действий ([ADR 0031](adr/0031-step-up-per-app.md)): `step_up` — «право → уровень» (`recent`, `second-factor`) для прав активного режима с уровнем выше `none`; `mfa_at` — когда человек последний раз подтвердил второй фактор (секунды Unix, нет — фактора в сессии не было). У токена сервиса по ключу их нет |
 
-Маппер `platform-app-roles` (плагин) кладёт `role`, `available_roles`, `permissions` и версии. Стандартный маппер
+Маппер `platform-app-roles` (плагин) кладёт `role`, `available_roles`, `permissions`, `step_up`, `mfa_at` и версии. Стандартный маппер
 добавил бы и права, потому что роли составные. Свои client scopes realm отключают встроенные, поэтому `sub` даёт
 scope `openid-min`.
 
@@ -169,9 +170,24 @@ Back-channel logout: Keycloak сообщает сервису о сессиях,
   аутентификатора пароль и телефон не выключить, хотя бы один способ остаётся. Проект задаёт рамки (`platform.sign-in.*`),
   переходный период и обязательную 2FA. Настройки проекта — атрибуты realm (`platform.codes.*`, `platform.sign-in.*`),
   доступ к ним — ресурсы realm `platform-codes`, `platform-sign-in`.
-- Внешний вход (Яндекс ID, Госуслуги/ЕСИА) — свои провайдеры в плагине; привязка к существующему аккаунту — паролем
-  (`platform-link-password`). `syncMode: IMPORT`: данные после первого входа не обновляются.
+- Внешний вход (Яндекс ID, Госуслуги/ЕСИА) — свои провайдеры в плагине; привязка к существующему аккаунту — шаг `platform-link-confirm`
+  ([ADR 0032](adr/0032-link-external-login.md)): пароль (`LinkPasswordForm`), а у кого пароля нет — код на подтверждённую почту или номер аккаунта (`LinkCodeStep`, свои коды `CodeStore.LINK` и свои лимиты `CodeLimitStore.LINK`). `syncMode: IMPORT`: данные после первого входа не обновляются.
 - Телефония и капча — за интерфейсами; на стенде — заглушка `idp-stub`.
+
+## Усиление входа
+
+Пять защит ([login-hardening.md](../login-hardening.md)); состояние хранит Keycloak, сервис входа даёт админке и кабинету путь к нему.
+
+- **Второй фактор для ролей с правами управления** (`AdminSecondFactorRules`, действие `platform-admin-second-factor` в плагине). Включается атрибутом realm `platform.mfa.admin-required`; ресурс realm `platform-admin-mfa`, право роли Keycloak `manage-sign-in`
+  у служебной учётки сервиса (`SecondFactorSettingsHandler`, `KeycloakAdminSecondFactor`). Список пяти прав задан дважды — `AdminSecondFactorRules.PRIVILEGED_PERMISSIONS` и `AdminSecondFactorRequirement.PrivilegedPermissions`; совпадение держит тест `AdminSecondFactorPermissionsTests`.
+  Условный шаг «код из приложения» — штатный, он включается наличием приложения у человека; действие добавляет только настройку фактора и экраны «войдите ключом» и «войдите заново». Отметка в сессии единого входа — `platform.admin-second-factor.passed`.
+- **Уведомление о входе с нового устройства** (`Features/NewDeviceNotices`). Вызывается из `/auth/callback` после записи устройства (`LoginDeviceRecorder`), в фоне (`NewDeviceNoticeDispatcher`, срок 30 с), решение — `NewDeviceNotifier`; письмо или SMS шлёт ресурс плагина `platform-account-notice`
+  (событие `new-device`, `new-device-notices-off`, `linked`). Отпечаток — `NewDeviceFingerprint` («браузер · система»), счёт суток — по `login_devices.notice_sent_at`, настройка человека — атрибут пользователя `new_device_notices`.
+- **Проверка паролей по утечкам** — политика паролей realm `platformPwned` (`PwnedPasswordPolicyProvider`, `PwnedPasswords`: k-анонимность, таймаут 2 с, пауза 60 с, кэш 10 минут); переключатель — ресурс `platform-pwned` (`PwnedSettingsResource`, сервис — `PwnedPasswordSettingsHandler`). Адрес — настройка SPI `api-url`.
+- **Привязка внешнего входа кодом** — см. выше, ADR 0032. Миграция 0011 заменяет шаг во вложенном сценарии.
+- **Step-up** ([ADR 0031](adr/0031-step-up-per-app.md)). Уровень права — два атрибута роли клиента: `stepUp` (из `AddAppCatalog`) и `stepUpAdmin` (админ через `PUT …/permissions/{name}/step-up`); итог — максимум (`StepUpRules.effective` в плагине, `AppRole.EffectiveStepUp` в сервисе).
+  Маппер кладёт в токен `step_up` и `mfa_at` (`SecondFactorAt`: шаги `authenticators-completed` и заметка сессии `platform.second-factor.at`); пакет проверки токенов (`StepUp`, `StepUpRequirementHandler`, `PlatformAuthorizationResultHandler`) отвечает 401 `auth.step_up_required`.
+  `GET /auth/login?level=…` — вход заново (`LoginHandler`) и проверка «фактор настроен».
 
 ## Оформление
 
