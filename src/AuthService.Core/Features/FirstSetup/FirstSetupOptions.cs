@@ -10,6 +10,12 @@ public sealed class FirstSetupOptions
     /// <summary>Выпускать ли одноразовый код, когда в проекте нет админа. false — первичной настройки нет (первого админа создаёт scripts/project/add-admin.py).</summary>
     public bool Enabled { get; init; } = true;
 
+    /// <summary>
+    /// Выпускать код и в проекте, где уже есть люди, но нет админа с прямой ролью admin. По умолчанию — нет: такой проект — скорее установка, где админы получают роль
+    /// через группу или составную роль, и уводить всех на страницу настройки при входе нельзя; первого админа тогда создаёт add-admin.py. Включают на стенде.
+    /// </summary>
+    public bool AllowWithExistingPeople { get; init; }
+
     /// <summary>Сколько часов действует код с выпуска (с каждого старта сервиса).</summary>
     public int CodeLifetimeHours { get; init; } = 24;
 

@@ -22,4 +22,16 @@ public static class ProjectAdmins
         Result<IReadOnlyList<IdentityUser>, Error> admins = await identityAdmin.GetRoleUsersAsync(clientId, ADMIN_ROLE, 0, 1, cancellationToken);
         return admins.IsFailure ? admins.Error : admins.Value.Count > 0;
     }
+
+    /// <summary>
+    /// Есть ли в проекте хоть один человек (служебные учётки в этот список не попадают). «Свежий» проект после установки пуст; проект с людьми, но без админа с прямой ролью —
+    /// обычно установка, где админы получают роль через группу или составную роль: такой проект первичная настройка не трогает.
+    /// </summary>
+    public static async Task<Result<bool, Error>> AnyPeopleAsync(IIdentityAdmin identityAdmin, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(identityAdmin);
+
+        Result<IReadOnlyList<IdentityUser>, Error> people = await identityAdmin.SearchUsersAsync(null, 0, 1, cancellationToken);
+        return people.IsFailure ? people.Error : people.Value.Count > 0;
+    }
 }

@@ -48,6 +48,9 @@ public sealed class FakeIdentityAdmin : IIdentityAdmin
     /// <summary>Список людей с ролью приложения не читается (Keycloak не ответил): первичная настройка при старте повторяет попытку.</summary>
     public bool RoleUsersUnavailable { get; set; }
 
+    /// <summary>Поиск людей не отвечает (проверка «в проекте есть люди» при старте первичной настройки).</summary>
+    public bool PeopleSearchUnavailable { get; set; }
+
     /// <summary>Настройки хранения событий входа realm (как в песочнице: включено, 30 дней).</summary>
     public LoginEventsSettings LoginEventsSettings { get; set; } = new(true, 2592000);
 
@@ -214,6 +217,7 @@ public sealed class FakeIdentityAdmin : IIdentityAdmin
         AdminEvents.Clear();
         EventsUnavailable = false;
         RoleUsersUnavailable = false;
+        PeopleSearchUnavailable = false;
         CreateUnavailable = false;
         SetPasswordThrows = false;
         Passwords.Clear();
@@ -234,6 +238,11 @@ public sealed class FakeIdentityAdmin : IIdentityAdmin
     public Task<Result<IReadOnlyList<IdentityUser>, Error>> SearchUsersAsync(string? search, int first, int max, CancellationToken cancellationToken)
     {
         Searches.Add((search, first, max));
+        if (PeopleSearchUnavailable)
+        {
+            return Task.FromResult(Result.Failure<IReadOnlyList<IdentityUser>, Error>(IdentityProviderErrors.Unavailable()));
+        }
+
         IReadOnlyList<IdentityUser> users =
         [
             .. _accounts.Values

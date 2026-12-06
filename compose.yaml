@@ -81,6 +81,8 @@ services:
       RateLimiting__Invite__PermitLimit: ${AUTH_RATE_LIMIT_INVITE:-100000}
       RateLimiting__AccountDeletion__PermitLimit: ${AUTH_RATE_LIMIT_ACCOUNT_DELETION:-100000}
       RateLimiting__FirstSetup__PermitLimit: ${AUTH_RATE_LIMIT_FIRST_SETUP:-100000}
+      # В песочнице люди уже есть (тестовые пользователи), а проверка первичной настройки оставляет проект без админов: код выпускаем и при людях.
+      FirstSetup__AllowWithExistingPeople: ${AUTH_FIRST_SETUP_ALLOW_WITH_PEOPLE:-true}
       RateLimiting__Services__PermitLimit: ${AUTH_RATE_LIMIT_SERVICES:-100000}
       RateLimiting__ServicesAnonymous__PermitLimit: ${AUTH_RATE_LIMIT_SERVICES_ANONYMOUS:-100000}
       # События для подписчиков (14.2). В бою вебхуки — только https и только публичные адреса (по умолчанию). Стенд проверяет доставку на приёмник

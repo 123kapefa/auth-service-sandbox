@@ -69,6 +69,42 @@ public sealed class FirstSetupInitializerTests : IDisposable
     }
 
     [Fact]
+    public async Task PeopleButNoDirectAdmin_NoCodeIssued_SetupClosed_WithAHint()
+    {
+        // Установка, где админы получают роль через группу: людей много, админа с прямой ролью нет — вход уводить на настройку нельзя.
+        _keycloak.Add(TestUser.Customer, []);
+        await _store.IssueAsync(FirstSetupState.Hash("OLD"), s_now, TimeSpan.FromHours(24), CancellationToken.None);
+
+        Assert.True(await Create().RunOnceAsync(CancellationToken.None));
+
+        Assert.True(_store.IsClosed);
+        Assert.Equal(FirstSetupAttempt.Closed, await _store.TryAttemptAsync(FirstSetupState.Hash("OLD"), s_now, 20, CancellationToken.None));
+        Assert.DoesNotContain(Messages(), message => message.Contains("ПЕРВИЧНАЯ НАСТРОЙКА", StringComparison.Ordinal));
+        Assert.Contains(Messages(), message => message.Contains("add-admin.py", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task PeopleButNoDirectAdmin_AllowedBySetting_CodeIsIssued()
+    {
+        _keycloak.Add(TestUser.Customer, []);
+
+        Assert.True(await Create(allowWithPeople: true).RunOnceAsync(CancellationToken.None));
+
+        Assert.False(string.IsNullOrEmpty(PrintedCode()));
+        Assert.True(await _store.IsOpenAsync(s_now, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task KeycloakUnavailableForThePeopleCheck_ReportsRetry()
+    {
+        _keycloak.PeopleSearchUnavailable = true;
+
+        Assert.False(await Create().RunOnceAsync(CancellationToken.None));
+
+        Assert.False(_store.HasCode);
+    }
+
+    [Fact]
     public async Task NoProject_NothingIssued_AndItIsNotRetried()
     {
         FirstSetupInitializer initializer = Create(audience: "missing-app");
@@ -117,7 +153,7 @@ public sealed class FirstSetupInitializerTests : IDisposable
         return message[from..(from + 31)];
     }
 
-    private FirstSetupInitializer Create(bool enabled = true, string audience = AUDIENCE)
+    private FirstSetupInitializer Create(bool enabled = true, string audience = AUDIENCE, bool allowWithPeople = false)
     {
         ServiceCollection services = new();
         services.AddSingleton<IIdentityAdmin>(_keycloak);
@@ -129,7 +165,7 @@ public sealed class FirstSetupInitializerTests : IDisposable
         ILoggerFactory loggers = LoggerFactory.Create(builder => builder.AddProvider(_logs).SetMinimumLevel(LogLevel.Trace));
         return new FirstSetupInitializer(
             services.BuildServiceProvider().GetRequiredService<IServiceScopeFactory>(),
-            Options.Create(new FirstSetupOptions { Enabled = enabled }),
+            Options.Create(new FirstSetupOptions { Enabled = enabled, AllowWithExistingPeople = allowWithPeople }),
             Options.Create(new JwtAuthenticationOptions { Audience = audience }),
             new FixedTime(s_now),
             loggers.CreateLogger<FirstSetupInitializer>());

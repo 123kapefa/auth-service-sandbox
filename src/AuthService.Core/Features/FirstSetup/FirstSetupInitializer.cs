@@ -93,6 +93,25 @@ public sealed partial class FirstSetupInitializer(
             return true;
         }
 
+        // Проект с людьми, но без админа с прямой ролью (админы — через группу или составную роль): настройку не включаем, иначе вход у всех уходил бы на её страницу.
+        if (!_options.AllowWithExistingPeople)
+        {
+            Result<bool, Error> people = await ProjectAdmins.AnyPeopleAsync(identityAdmin, cancellationToken);
+            if (people.IsFailure)
+            {
+                LogKeycloakUnavailable(logger, people.Error.Type);
+                return false;
+            }
+
+            if (people.Value)
+            {
+                await store.CloseAsync(now, cancellationToken);
+                gate.ForgetOpenState();
+                LogPeopleWithoutAdmin(logger);
+                return true;
+            }
+        }
+
         string code = FirstSetupState.NewCode();
         await store.IssueAsync(FirstSetupState.Hash(code), now, _options.CodeLifetime, cancellationToken);
         gate.ForgetOpenState();
@@ -105,6 +124,9 @@ public sealed partial class FirstSetupInitializer(
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Первичная настройка не нужна: в проекте уже есть админ.")]
     private static partial void LogAlreadyConfigured(ILogger logger);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Первичная настройка не включена: в проекте уже есть люди, но нет админа с прямой ролью admin (админы могут получать роль через группу). Первого админа создаёт scripts/project/add-admin.py; FirstSetup:AllowWithExistingPeople=true включит настройку и здесь.")]
+    private static partial void LogPeopleWithoutAdmin(ILogger logger);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Первичная настройка: приложения {ClientId} с ролью admin в Keycloak нет, проект не создан (scripts/project/create-project.sh).")]
     private static partial void LogNoProject(ILogger logger, string clientId);
