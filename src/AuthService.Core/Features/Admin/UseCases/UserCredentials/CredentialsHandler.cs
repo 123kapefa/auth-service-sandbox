@@ -118,5 +118,5 @@ public sealed class CredentialsHandler(
     private async Task<Result<IdentityUser, Error>> TargetAsync(RoleChangeActor actor, Guid userId, CancellationToken cancellationToken) =>
         actor.Id == userId
             ? AdminErrors.SelfCredentials()
-            : await targets.FindAsync(userId, onlyCustomers: false, cancellationToken);
+            : await targets.FindForChangeAsync(actor.Id, userId, onlyCustomers: false, cancellationToken);
 }

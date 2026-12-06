@@ -169,6 +169,13 @@ public sealed partial class AccountDeletionProcessor(
                 return false;
             }
 
+            // Владельцу защиту могли поставить после запроса (scripts/project/owner.py): такой аккаунт не удаляется, пока защита стоит.
+            if (user.OwnerProtected)
+            {
+                await BlockAsync(request, [], "owner_protected", cancellationToken);
+                return false;
+            }
+
             // Повторное правило: за время ожидания людей и роли могли поменяться. Две реплики с двумя последними админами не обгоняют друг друга: проверка и
             // удаление идут под одной блокировкой, второй увидит, что первого уже нет.
             Result<IReadOnlyList<string>, Error> apps = await lastAdmin.LastAdminOfAsync(user.Id, cancellationToken);
@@ -180,7 +187,7 @@ public sealed partial class AccountDeletionProcessor(
 
             if (apps.Value.Count > 0)
             {
-                await BlockAsync(request, apps.Value, cancellationToken);
+                await BlockAsync(request, apps.Value, "last_admin", cancellationToken);
                 return false;
             }
 
@@ -250,13 +257,13 @@ public sealed partial class AccountDeletionProcessor(
         }
     }
 
-    private async Task BlockAsync(AccountDeletionRequest request, IReadOnlyList<string> apps, CancellationToken cancellationToken)
+    private async Task BlockAsync(AccountDeletionRequest request, IReadOnlyList<string> apps, string reason, CancellationToken cancellationToken)
     {
         if (await store.TryBlockAsync(request.Id, apps, timeProvider.GetUtcNow(), cancellationToken))
         {
             AuthMetrics.AccountDeletionResult("blocked");
             await audit.RecordAsync(
-                AuditActions.ACCOUNT_DELETION_BLOCKED, request.UserId, new { reason = "last_admin", apps }, byPerson: false, cancellationToken);
+                AuditActions.ACCOUNT_DELETION_BLOCKED, request.UserId, new { reason, apps }, byPerson: false, cancellationToken);
         }
     }
 

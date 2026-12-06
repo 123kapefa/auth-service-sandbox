@@ -1015,7 +1015,8 @@ internal sealed partial class KeycloakAdminClient(
                 ? consentAt
                 : null,
             Attribute(user, UserAttributes.CONSENT_CHANNEL),
-            string.Equals(Attribute(user, UserAttributes.NEW_DEVICE_NOTICES), UserAttributes.NEW_DEVICE_NOTICES_OFF, StringComparison.Ordinal));
+            string.Equals(Attribute(user, UserAttributes.NEW_DEVICE_NOTICES), UserAttributes.NEW_DEVICE_NOTICES_OFF, StringComparison.Ordinal),
+            string.Equals(Attribute(user, UserAttributes.OWNER), UserAttributes.OWNER_PROTECTED, StringComparison.Ordinal));
 
     private static string? Attribute(UserRepresentation user, string name) =>
         user.Attributes is not null && user.Attributes.TryGetValue(name, out string[]? values) && values.Length > 0 ? values[0] : null;

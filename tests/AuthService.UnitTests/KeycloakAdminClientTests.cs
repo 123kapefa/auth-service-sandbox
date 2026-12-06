@@ -113,6 +113,15 @@ public sealed class KeycloakAdminClientTests : IDisposable
     }
 
     [Fact]
+    public async Task GetUser_OwnerMark_OnlyTheExactValueProtects()
+    {
+        Assert.False((await CreateClient().GetUserAsync(_userId, default)).Value.OwnerProtected); // у обычного человека метки нет
+
+        _keycloak.OwnerMark = true;
+        Assert.True((await CreateClient().GetUserAsync(_userId, default)).Value.OwnerProtected);
+    }
+
+    [Fact]
     public async Task CreateUser_PostsLoginEmailAndAttributes_ReturnsIdFromLocation()
     {
         Result<Guid, Error> result = await CreateClient().CreateUserAsync(
@@ -368,6 +377,9 @@ public sealed class KeycloakAdminClientTests : IDisposable
 
         public HttpStatusCode PostStatus { get; set; } = HttpStatusCode.Created;
 
+        /// <summary>В карточке пользователя есть метка защищённого владельца (атрибут platform.owner = protected).</summary>
+        public bool OwnerMark { get; set; }
+
         public string CreatedId { get; set; } = "f6d0c3a2-1b2c-4d5e-8f90-a1b2c3d4e5f6";
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -430,7 +442,7 @@ public sealed class KeycloakAdminClientTests : IDisposable
                     return Json(HttpStatusCode.OK, EVENTS);
                 }
 
-                return Json(UserStatus, UserStatus == HttpStatusCode.OK ? USER : """{"error":"User not found"}""");
+                return Json(UserStatus, UserStatus == HttpStatusCode.OK ? (OwnerMark ? USER.Replace("\"attributes\": {", "\"attributes\": { \"platform.owner\": [\"protected\"],", StringComparison.Ordinal) : USER) : """{"error":"User not found"}""");
             }
 
             if (request.Method == HttpMethod.Get)

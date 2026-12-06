@@ -226,6 +226,7 @@ public sealed record UserChanges(bool? Enabled, IReadOnlyDictionary<string, stri
 /// <param name="ConsentVersion">Версия согласия на обработку данных (атрибут platform.consent.version, пишет плагин).</param>
 /// <param name="ConsentAt">Когда согласился (platform.consent.at).</param>
 /// <param name="ConsentChannel">Способ входа, при котором согласился (platform.consent.channel).</param>
+/// <param name="OwnerProtected">Защищённый владелец проекта (атрибут platform.owner = protected): другие админы не могут менять его доступ и удалять.</param>
 /// <param name="NewDeviceNoticesOff">Человек выключил уведомления о входе с нового устройства (атрибут new_device_notices = off, 17.2); по умолчанию включены.</param>
 public sealed record IdentityUser(
     Guid Id,
@@ -245,7 +246,8 @@ public sealed record IdentityUser(
     string? ConsentVersion = null,
     DateTimeOffset? ConsentAt = null,
     string? ConsentChannel = null,
-    bool NewDeviceNoticesOff = false);
+    bool NewDeviceNoticesOff = false,
+    bool OwnerProtected = false);
 
 /// <summary>Сессия пользователя на сервере входа.</summary>
 /// <param name="Id">Id сессии (claim sid в токенах этой сессии).</param>
@@ -397,6 +399,16 @@ public static class AppRoles
 /// <summary>Атрибуты пользователя, которые ведёт сервис (кроме phone и active_mode из контракта токена).</summary>
 public static class UserAttributes
 {
+    /// <summary>
+    /// Метка защищённого владельца проекта (ADR 0035): первый админ, созданный первичной настройкой с галочкой «защитить владельца». Другие админы через сервис
+    /// не могут его удалить, заблокировать, лишить роли и сбросить ему пароль и второй фактор. Пишет только первичная настройка; снять — на сервере
+    /// (scripts/project/owner.py), из админки поставить и снять нельзя.
+    /// </summary>
+    public const string OWNER = "platform.owner";
+
+    /// <summary>Значение <see cref="OWNER"/>: владелец защищён.</summary>
+    public const string OWNER_PROTECTED = "protected";
+
     public const string RESTRICTION_REASON = "restriction_reason";
     public const string RESTRICTED_AT = "restricted_at";
 

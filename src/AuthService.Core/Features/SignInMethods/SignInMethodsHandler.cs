@@ -227,7 +227,7 @@ public sealed partial class SignInMethodsHandler(
             return AdminErrors.SelfSignIn();
         }
 
-        Result<IdentityUser, Error> target = await targets.FindAsync(userId, onlyCustomers: false, cancellationToken);
+        Result<IdentityUser, Error> target = await targets.FindForChangeAsync(admin.Id, userId, onlyCustomers: false, cancellationToken);
         if (target.IsFailure)
         {
             return target.Error;
@@ -291,7 +291,7 @@ public sealed partial class SignInMethodsHandler(
             return AdminErrors.SelfCredentials();
         }
 
-        Result<IdentityUser, Error> user = await targets.FindAsync(userId, onlyCustomers: false, cancellationToken);
+        Result<IdentityUser, Error> user = await targets.FindForChangeAsync(admin.Id, userId, onlyCustomers: false, cancellationToken);
         if (user.IsFailure)
         {
             return user.Error;

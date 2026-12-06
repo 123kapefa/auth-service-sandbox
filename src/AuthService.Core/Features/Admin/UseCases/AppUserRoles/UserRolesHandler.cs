@@ -129,6 +129,14 @@ public sealed class UserRolesHandler(
         IReadOnlyList<string> wanted = StaffRoles.Sort(names.Select(name => roles.Value.Find(name)!).Except(roles.Value.Defaults, StringComparer.Ordinal));
         string[] grant = [.. wanted.Except(roles.Value.Assigned, StringComparer.Ordinal)];
         string[] revoke = [.. roles.Value.Assigned.Except(wanted, StringComparer.Ordinal)];
+
+        // Защищённому владельцу другой админ не снимает роли сервиса входа (admin проекта): так владельца не вытеснить. Выдать роль (в том числе в новом
+        // приложении) можно: свои роли владелец менять не может, поэтому выдавать их должны другие. Роли других приложений тоже снимаются: они не дают власти над проектом.
+        if (user.Value.OwnerProtected && revoke.Length > 0 && string.Equals(clientId, authentication.Value.Audience, StringComparison.Ordinal))
+        {
+            return AdminErrors.OwnerProtected();
+        }
+
         if (grant.Length == 0 && revoke.Length == 0)
         {
             return UnitResult.Success<Error>(); // уже такие роли

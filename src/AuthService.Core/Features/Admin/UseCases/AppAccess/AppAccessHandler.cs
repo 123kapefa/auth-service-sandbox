@@ -55,7 +55,7 @@ public sealed class AppAccessHandler(
             return AdminErrors.SelfAccess();
         }
 
-        Result<IdentityUser, Error> user = await targets.FindAsync(userId, onlyCustomers, cancellationToken);
+        Result<IdentityUser, Error> user = await targets.FindForChangeAsync(callerId, userId, onlyCustomers, worsens: request.HasAccess == false, cancellationToken);
         if (user.IsFailure)
         {
             return user.Error;

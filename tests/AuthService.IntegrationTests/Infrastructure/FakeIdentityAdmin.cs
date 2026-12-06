@@ -85,12 +85,13 @@ public sealed class FakeIdentityAdmin : IIdentityAdmin
         bool enabled = true,
         bool hasPassword = true,
         string? email = null,
-        bool emailVerified = false)
+        bool emailVerified = false,
+        bool ownerProtected = false)
     {
         ArgumentNullException.ThrowIfNull(user);
         _accounts[user.Id] = new Account(
             new IdentityUser(user.Id, user.Phone.TrimStart('+'), email, user.Phone, user.ActiveMode, enabled, DateTimeOffset.UtcNow,
-                EmailVerified: emailVerified),
+                EmailVerified: emailVerified, OwnerProtected: ownerProtected),
             clientRoles ?? user.Roles,
             hasPassword,
             []);
@@ -722,7 +723,8 @@ public sealed class FakeIdentityAdmin : IIdentityAdmin
         user.Attributes.TryGetValue("phone", out string? phone);
         user.Attributes.TryGetValue("active_mode", out string? mode);
         _accounts[id] = new Account(
-            new IdentityUser(id, user.Username, user.Email, phone, mode, true, DateTimeOffset.UtcNow, EmailVerified: user.EmailVerified),
+            new IdentityUser(id, user.Username, user.Email, phone, mode, true, DateTimeOffset.UtcNow, EmailVerified: user.EmailVerified,
+                OwnerProtected: user.Attributes.TryGetValue(UserAttributes.OWNER, out string? owner) && owner == UserAttributes.OWNER_PROTECTED),
             [],
             false,
             []);

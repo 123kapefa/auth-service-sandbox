@@ -38,12 +38,6 @@ public sealed partial class FirstSetupHandler(
     TimeProvider time,
     ILogger<FirstSetupHandler> logger)
 {
-    /// <summary>Метка владельца у человека в Keycloak: защита от удаления и блокировки другими админами (шаг 3 ADR 0035).</summary>
-    public const string OWNER_ATTRIBUTE = "platform.owner";
-
-    /// <summary>Значение метки: владелец защищён.</summary>
-    public const string OWNER_PROTECTED = "protected";
-
     private static readonly JsonSerializerOptions _json = new(JsonSerializerDefaults.Web);
 
     /// <summary>Настройка открыта: страницу можно показывать (проверка «админа нет» — при создании).</summary>
@@ -133,7 +127,7 @@ public sealed partial class FirstSetupHandler(
 
         if (protectOwner)
         {
-            attributes[OWNER_ATTRIBUTE] = OWNER_PROTECTED;
+            attributes[UserAttributes.OWNER] = UserAttributes.OWNER_PROTECTED;
         }
 
         string login = hasPhone ? phoneLogin : email;
