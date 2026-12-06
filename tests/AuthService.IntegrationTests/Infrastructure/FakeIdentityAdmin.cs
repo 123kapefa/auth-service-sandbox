@@ -213,6 +213,11 @@ public sealed class FakeIdentityAdmin : IIdentityAdmin
         AdminEvents.Clear();
         EventsUnavailable = false;
         RoleUsersUnavailable = false;
+        CreateUnavailable = false;
+        SetPasswordThrows = false;
+        Passwords.Clear();
+        CreatedAttributes.Clear();
+        RejectedPasswords.Clear();
         LoginEventsSettings = new LoginEventsSettings(true, 2592000);
         _sessions.Clear();
         RoleChanges.Clear();
@@ -682,6 +687,75 @@ public sealed class FakeIdentityAdmin : IIdentityAdmin
 
     /// <summary>Сколько «длится» удаление пользователя (тесту нужно, чтобы две реплики пересеклись).</summary>
     public TimeSpan DeleteDelay { get; set; }
+
+    /// <summary>Какой пароль задан человеку при создании (тесту первичной настройки: проверить, что задан и не попал куда не надо).</summary>
+    public Dictionary<Guid, string> Passwords { get; } = [];
+
+    /// <summary>Атрибуты, с которыми создан человек (<see cref="CreateUserAsync"/>).</summary>
+    public Dictionary<Guid, IReadOnlyDictionary<string, string>> CreatedAttributes { get; } = [];
+
+    /// <summary>Пароли с этим значением сервер входа отклоняет политикой проекта (утёкший, простой).</summary>
+    public HashSet<string> RejectedPasswords { get; } = [];
+
+    /// <summary>Создание человека и установка пароля падают, как при недоступном сервере входа.</summary>
+    public bool CreateUnavailable { get; set; }
+
+    /// <summary>Установка пароля бросает исключение (сбой или отмена запроса посреди создания).</summary>
+    public bool SetPasswordThrows { get; set; }
+
+    public Task<Result<Guid, Error>> CreateUserAsync(NewUser user, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+        if (CreateUnavailable)
+        {
+            return Task.FromResult(Result.Failure<Guid, Error>(IdentityProviderErrors.Unavailable()));
+        }
+
+        if (_accounts.Values.Any(account =>
+            string.Equals(account.User.Username, user.Username, StringComparison.OrdinalIgnoreCase)
+            || (user.Email is not null && string.Equals(account.User.Email, user.Email, StringComparison.OrdinalIgnoreCase))))
+        {
+            return Task.FromResult(Result.Failure<Guid, Error>(IdentityProviderErrors.UserExists()));
+        }
+
+        Guid id = Guid.CreateVersion7();
+        user.Attributes.TryGetValue("phone", out string? phone);
+        user.Attributes.TryGetValue("active_mode", out string? mode);
+        _accounts[id] = new Account(
+            new IdentityUser(id, user.Username, user.Email, phone, mode, true, DateTimeOffset.UtcNow, EmailVerified: user.EmailVerified),
+            [],
+            false,
+            []);
+        CreatedAttributes[id] = user.Attributes;
+        return Task.FromResult(Result.Success<Guid, Error>(id));
+    }
+
+    public Task<UnitResult<Error>> SetPasswordAsync(Guid userId, string password, CancellationToken cancellationToken)
+    {
+        if (SetPasswordThrows)
+        {
+            throw new InvalidOperationException("Установка пароля прервана.");
+        }
+
+        if (CreateUnavailable)
+        {
+            return Task.FromResult(UnitResult.Failure(IdentityProviderErrors.Unavailable()));
+        }
+
+        if (!_accounts.TryGetValue(userId, out Account? account))
+        {
+            return Task.FromResult(UnitResult.Failure(IdentityProviderErrors.UserNotFound()));
+        }
+
+        if (RejectedPasswords.Contains(password))
+        {
+            return Task.FromResult(UnitResult.Failure(IdentityProviderErrors.PasswordRejected()));
+        }
+
+        Passwords[userId] = password;
+        _accounts[userId] = account with { HasPassword = true };
+        return Task.FromResult(UnitResult.Success<Error>());
+    }
 
     public async Task<UnitResult<Error>> DeleteUserAsync(Guid userId, CancellationToken cancellationToken)
     {

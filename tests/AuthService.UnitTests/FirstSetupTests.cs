@@ -104,6 +104,34 @@ public sealed class FirstSetupTests
         Assert.False(validator.Validate(null, new FirstSetupOptions { MaxStartupAttempts = 0 }).Succeeded);
     }
 
+    [Theory]
+    [InlineData("ABCDE-FGHJK", "owner@example.com", null, "Correct-Horse-Battery-9", true)]
+    [InlineData("ABCDE-FGHJK", " owner@example.com ", "8 (999) 123-45-67", "Correct-Horse-Battery-9", true)]
+    [InlineData("ABCDE-FGHJK", "owner@example.com", "", "123456789012", true)] // ровно 12 знаков
+    [InlineData("", "owner@example.com", null, "Correct-Horse-Battery-9", false)]
+    [InlineData(null, "owner@example.com", null, "Correct-Horse-Battery-9", false)]
+    [InlineData("ABCDE-FGHJK", "", null, "Correct-Horse-Battery-9", false)]
+    [InlineData("ABCDE-FGHJK", "owner", null, "Correct-Horse-Battery-9", false)]
+    [InlineData("ABCDE-FGHJK", "owner@localhost", null, "Correct-Horse-Battery-9", false)]
+    [InlineData("ABCDE-FGHJK", "Имя <owner@example.com>", null, "Correct-Horse-Battery-9", false)]
+    [InlineData("ABCDE-FGHJK", "owner@example.com", "abc", "Correct-Horse-Battery-9", false)]
+    [InlineData("ABCDE-FGHJK", "owner@example.com", "12345", "Correct-Horse-Battery-9", false)]
+    [InlineData("ABCDE-FGHJK", "owner@example.com", null, "short-pass1", false)] // 11 знаков
+    [InlineData("ABCDE-FGHJK", "owner@example.com", null, "", false)]
+    [InlineData("ABCDE-FGHJK", "owner@example.com", null, null, false)]
+    public void Request_Validation(string? code, string? email, string? phone, string? password, bool valid) =>
+        Assert.Equal(valid, new FirstSetupRequestValidator().Validate(new AuthService.Contracts.Auth.FirstSetupRequest(code, email, phone, password, null)).IsValid);
+
+    [Fact]
+    public void Request_Validation_RejectsHugeValues()
+    {
+        FirstSetupRequestValidator validator = new();
+
+        Assert.False(validator.Validate(new AuthService.Contracts.Auth.FirstSetupRequest("A", "owner@example.com", null, new string('a', 129), null)).IsValid);
+        Assert.False(validator.Validate(new AuthService.Contracts.Auth.FirstSetupRequest(new string('A', 65), "owner@example.com", null, "Correct-Horse-Battery-9", null)).IsValid);
+        Assert.False(validator.Validate(new AuthService.Contracts.Auth.FirstSetupRequest("A", new string('a', 250) + "@example.com", null, "Correct-Horse-Battery-9", null)).IsValid);
+    }
+
     private static FirstSetupGate Gate(RecordingStore store, int maxAttempts = 20) =>
         new(store, Options.Create(new FirstSetupOptions { MaxAttempts = maxAttempts }), new FixedTime(s_now));
 
@@ -128,6 +156,10 @@ public sealed class FirstSetupTests
         }
 
         public Task CloseAsync(DateTimeOffset now, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task<bool> TryClaimAsync(DateTimeOffset now, CancellationToken cancellationToken) => Task.FromResult(true);
+
+        public Task ReleaseAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
         public Task<bool> IsOpenAsync(DateTimeOffset now, CancellationToken cancellationToken) => Task.FromResult(false);
     }

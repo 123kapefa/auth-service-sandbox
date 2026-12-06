@@ -59,6 +59,15 @@ internal sealed class EfFirstSetupStore(AuthDbContext db) : IFirstSetupStore
             .Where(state => state.ClosedAt == null)
             .ExecuteUpdateAsync(setters => setters.SetProperty(state => state.ClosedAt, now), cancellationToken);
 
+    public async Task<bool> TryClaimAsync(DateTimeOffset now, CancellationToken cancellationToken) =>
+        await db.FirstSetup
+            .Where(state => state.ClosedAt == null && state.ExpiresAt > now)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(state => state.ClosedAt, now), cancellationToken) == 1;
+
+    public async Task ReleaseAsync(CancellationToken cancellationToken) =>
+        await db.FirstSetup
+            .ExecuteUpdateAsync(setters => setters.SetProperty(state => state.ClosedAt, (DateTimeOffset?)null), cancellationToken);
+
     public Task<bool> IsOpenAsync(DateTimeOffset now, CancellationToken cancellationToken) =>
         db.FirstSetup.AsNoTracking().AnyAsync(state => state.ClosedAt == null && state.ExpiresAt > now, cancellationToken);
 }

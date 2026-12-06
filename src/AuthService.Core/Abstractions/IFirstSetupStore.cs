@@ -36,6 +36,15 @@ public interface IFirstSetupStore
     /// <summary>Закрыть настройку (админ создан или уже есть). Закрытая строка кода не принимает; новый выпуск откроет снова.</summary>
     Task CloseAsync(DateTimeOffset now, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Занять создание админа: открытая настройка закрывается одним обновлением, и только один из одновременных запросов получает true. Остальные видят
+    /// «закрыто». Не получилось создать админа — <see cref="ReleaseAsync"/> открывает настройку снова.
+    /// </summary>
+    Task<bool> TryClaimAsync(DateTimeOffset now, CancellationToken cancellationToken);
+
+    /// <summary>Вернуть занятую настройку (создание не удалось): снова открыта, если не просрочена. Попытки не возвращаются.</summary>
+    Task ReleaseAsync(CancellationToken cancellationToken);
+
     /// <summary>Настройка открыта: код выпущен, не закрыт и не просрочен.</summary>
     Task<bool> IsOpenAsync(DateTimeOffset now, CancellationToken cancellationToken);
 }

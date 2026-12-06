@@ -23,9 +23,6 @@ public sealed partial class FirstSetupInitializer(
     TimeProvider time,
     ILogger<FirstSetupInitializer> logger) : BackgroundService
 {
-    /// <summary>Роль админа проекта в приложении сервиса входа (то же, что выдаёт scripts/project/add-admin.py).</summary>
-    public const string ADMIN_ROLE = "admin";
-
     private readonly FirstSetupOptions _options = options.Value;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -71,7 +68,7 @@ public sealed partial class FirstSetupInitializer(
         IFirstSetupStore store = scope.ServiceProvider.GetRequiredService<IFirstSetupStore>();
         string clientId = authentication.Value.Audience;
 
-        Result<IReadOnlyList<IdentityUser>, Error> admins = await identityAdmin.GetRoleUsersAsync(clientId, ADMIN_ROLE, 0, 1, cancellationToken);
+        Result<bool, Error> admins = await ProjectAdmins.AnyAsync(identityAdmin, clientId, cancellationToken);
         if (admins.IsFailure)
         {
             if (admins.Error.Type == ErrorType.NOT_FOUND)
@@ -86,7 +83,7 @@ public sealed partial class FirstSetupInitializer(
         }
 
         DateTimeOffset now = time.GetUtcNow();
-        if (admins.Value.Count > 0)
+        if (admins.Value)
         {
             await store.CloseAsync(now, cancellationToken);
             LogAlreadyConfigured(logger);

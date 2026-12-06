@@ -835,6 +835,81 @@ internal sealed partial class KeycloakAdminClient(
     public Task<UnitResult<Error>> DeleteUserAsync(Guid userId, CancellationToken cancellationToken) =>
         SendExpectingSuccessAsync(HttpMethod.Delete, $"users/{userId}", cancellationToken);
 
+    public async Task<Result<Guid, Error>> CreateUserAsync(NewUser user, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+
+        JsonObject attributes = [];
+        foreach ((string name, string value) in user.Attributes)
+        {
+            attributes[name] = new JsonArray(value);
+        }
+
+        JsonObject body = new()
+        {
+            ["username"] = user.Username,
+            ["enabled"] = true,
+            ["emailVerified"] = user.EmailVerified,
+            ["attributes"] = attributes,
+        };
+        if (user.Email is not null)
+        {
+            body["email"] = user.Email;
+        }
+
+        Result<HttpResponseMessage, Error> response = await SendAsync(HttpMethod.Post, "users", cancellationToken, JsonContent.Create(body));
+        if (response.IsFailure)
+        {
+            return response.Error;
+        }
+
+        using HttpResponseMessage message = response.Value;
+        if (message.StatusCode == HttpStatusCode.Conflict)
+        {
+            return IdentityProviderErrors.UserExists();
+        }
+
+        if (!message.IsSuccessStatusCode)
+        {
+            return ToError(message);
+        }
+
+        // 201 Created: id — последний сегмент Location (…/users/{id}).
+        string? location = message.Headers.Location?.ToString();
+        if (location is not null && Guid.TryParse(location[(location.LastIndexOf('/') + 1)..], out Guid id))
+        {
+            return id;
+        }
+
+        LogUnexpectedResponse(logger, (int)message.StatusCode);
+        return IdentityProviderErrors.Unavailable();
+    }
+
+    public async Task<UnitResult<Error>> SetPasswordAsync(Guid userId, string password, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(password);
+
+        Result<HttpResponseMessage, Error> response = await SendAsync(
+            HttpMethod.Put,
+            $"users/{userId}/reset-password",
+            cancellationToken,
+            JsonContent.Create(new JsonObject { ["type"] = "password", ["value"] = password, ["temporary"] = false }));
+        if (response.IsFailure)
+        {
+            return response.Error;
+        }
+
+        using HttpResponseMessage message = response.Value;
+
+        // 400 — политика пароля проекта (длина, базы утечек, «не равен логину»): пароль не подошёл, сервер входа цел.
+        if (message.StatusCode == HttpStatusCode.BadRequest)
+        {
+            return IdentityProviderErrors.PasswordRejected();
+        }
+
+        return message.IsSuccessStatusCode ? UnitResult.Success<Error>() : ToError(message);
+    }
+
     private async Task<UnitResult<Error>> SendExpectingSuccessAsync(
         HttpMethod method,
         string path,

@@ -181,7 +181,26 @@ public interface IIdentityAdmin
     /// и ролями. Нет такого пользователя — NotFound (повтор после сбоя).
     /// </summary>
     Task<UnitResult<Error>> DeleteUserAsync(Guid userId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Создать человека (первичная настройка, 16.1.1): включённого, без пароля и ролей. Логин или почта уже заняты — Conflict
+    /// (<see cref="IdentityProviderErrors.UserExists"/>). Возвращает id.
+    /// </summary>
+    Task<Result<Guid, Error>> CreateUserAsync(NewUser user, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Задать постоянный пароль (не временный: человека не просят сменить его при входе). Политика пароля проекта (длина, базы утечек) применяется
+    /// сервером входа: не прошёл — Validation (<see cref="IdentityProviderErrors.PasswordRejected"/>).
+    /// </summary>
+    Task<UnitResult<Error>> SetPasswordAsync(Guid userId, string password, CancellationToken cancellationToken);
 }
+
+/// <summary>Новый человек (первичная настройка).</summary>
+/// <param name="Username">Логин: номер цифрами или почта строчными.</param>
+/// <param name="Email">Почта, если есть.</param>
+/// <param name="EmailVerified">Почта подтверждена.</param>
+/// <param name="Attributes">Атрибуты: телефон с «+» (<c>phone</c>), режим (<c>active_mode</c>), метка владельца и т. п.</param>
+public sealed record NewUser(string Username, string? Email, bool EmailVerified, IReadOnlyDictionary<string, string> Attributes);
 
 /// <summary>Что поменять у пользователя.</summary>
 /// <param name="Enabled">Включить или выключить (null — не трогать).</param>

@@ -24,6 +24,12 @@ public sealed class FirstSetupGate(IFirstSetupStore store, IOptions<FirstSetupOp
         return store.TryAttemptAsync(FirstSetupState.Hash(code), time.GetUtcNow(), options.Value.MaxAttempts, cancellationToken);
     }
 
+    /// <summary>Занять создание админа (настройка закрывается; true получает один из одновременных запросов).</summary>
+    public Task<bool> TryClaimAsync(CancellationToken cancellationToken) => store.TryClaimAsync(time.GetUtcNow(), cancellationToken);
+
+    /// <summary>Вернуть занятую настройку: создать админа не вышло, попробовать снова можно.</summary>
+    public Task ReleaseAsync(CancellationToken cancellationToken) => store.ReleaseAsync(cancellationToken);
+
     /// <summary>Закрыть настройку: админ создан.</summary>
     public Task CloseAsync(CancellationToken cancellationToken) => store.CloseAsync(time.GetUtcNow(), cancellationToken);
 }

@@ -109,6 +109,30 @@ public sealed class InMemoryFirstSetupStore : IFirstSetupStore
         return Task.CompletedTask;
     }
 
+    public Task<bool> TryClaimAsync(DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        lock (_lock)
+        {
+            if (_hash is null || _closedAt is not null || _expiresAt <= now)
+            {
+                return Task.FromResult(false);
+            }
+
+            _closedAt = now;
+            return Task.FromResult(true);
+        }
+    }
+
+    public Task ReleaseAsync(CancellationToken cancellationToken)
+    {
+        lock (_lock)
+        {
+            _closedAt = null;
+        }
+
+        return Task.CompletedTask;
+    }
+
     public Task<bool> IsOpenAsync(DateTimeOffset now, CancellationToken cancellationToken)
     {
         lock (_lock)

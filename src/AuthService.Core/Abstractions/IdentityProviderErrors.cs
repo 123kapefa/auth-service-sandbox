@@ -38,4 +38,12 @@ public static class IdentityProviderErrors
     /// </summary>
     public static Error UsernameTaken() =>
         Error.Conflict("users.phone_taken", "Этот номер уже занят другим аккаунтом.");
+
+    /// <summary>Человек с таким логином или почтой уже есть (409 при создании).</summary>
+    public static Error UserExists() =>
+        Error.Conflict("users.exists", "Человек с такой почтой или номером уже есть.");
+
+    /// <summary>Пароль не прошёл политику проекта (400 при установке пароля).</summary>
+    public static Error PasswordRejected() =>
+        Error.Validation("users.password_rejected", "Пароль не подходит политике проекта.");
 }
