@@ -76,6 +76,35 @@ public sealed class FirstSetupEndpointsTests : IClassFixture<AuthServiceWebFacto
     }
 
     [Fact]
+    public async Task AdminCreatedByAScriptAfterStart_ClosesTheSetup_LoginIsNotRedirected()
+    {
+        await IssueAsync(); // код выпущен при старте, настройка в базе открыта
+        _factory.IdentityAdmin.Add(new TestUser("админ", Guid.NewGuid(), "+79990000444", ["customer", "admin"], "admin"), ["admin"]); // add-admin.py
+        using HttpClient client = Browser();
+
+        HttpResponseMessage login = await client.GetAsync(new Uri("/auth/login?return_to=/me/", UriKind.Relative));
+
+        Assert.DoesNotContain("/setup", login.Headers.Location!.ToString(), StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(new Uri("/setup/", UriKind.Relative))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(new Uri("/auth/first-setup", UriKind.Relative))).StatusCode);
+        Assert.True(_factory.FirstSetup.IsClosed); // и в базе закрыта навсегда: код больше не примется
+    }
+
+    [Fact]
+    public async Task KeycloakDown_WhileOpen_LoginStillGoesOn_AndTheSetupDoesNotShow()
+    {
+        await IssueAsync();
+        _factory.IdentityAdmin.RoleUsersUnavailable = true;
+        using HttpClient client = Browser();
+
+        HttpResponseMessage login = await client.GetAsync(new Uri("/auth/login?return_to=/me/", UriKind.Relative));
+
+        Assert.DoesNotContain("/setup", login.Headers.Location!.ToString(), StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(new Uri("/setup/", UriKind.Relative))).StatusCode);
+        Assert.False(_factory.FirstSetup.IsClosed); // сбой не закрывает настройку: как только Keycloak ответит, она снова видна
+    }
+
+    [Fact]
     public async Task DatabaseDown_LoginStillGoesToKeycloak_NotA500()
     {
         _factory.FirstSetup.ThrowOnRead = true;

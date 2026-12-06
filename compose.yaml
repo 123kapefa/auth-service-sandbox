@@ -80,6 +80,7 @@ services:
       RateLimiting__Refresh__PermitLimit: ${AUTH_RATE_LIMIT_REFRESH:-100000}
       RateLimiting__Invite__PermitLimit: ${AUTH_RATE_LIMIT_INVITE:-100000}
       RateLimiting__AccountDeletion__PermitLimit: ${AUTH_RATE_LIMIT_ACCOUNT_DELETION:-100000}
+      RateLimiting__FirstSetup__PermitLimit: ${AUTH_RATE_LIMIT_FIRST_SETUP:-100000}
       RateLimiting__Services__PermitLimit: ${AUTH_RATE_LIMIT_SERVICES:-100000}
       RateLimiting__ServicesAnonymous__PermitLimit: ${AUTH_RATE_LIMIT_SERVICES_ANONYMOUS:-100000}
       # События для подписчиков (14.2). В бою вебхуки — только https и только публичные адреса (по умолчанию). Стенд проверяет доставку на приёмник

@@ -98,7 +98,7 @@ kubectl -n auth create secret docker-registry ghcr --docker-server=ghcr.io \
    kubectl -n auth port-forward svc/auth-keycloak 8180 &
    export KEYCLOAK_EXEC="kubectl exec -i -n auth deploy/auth-keycloak --" SECRETS_ENV=prod
    scripts/secrets/run.sh scripts/project/create-project.sh shop "Магазин" https://auth.example.com http://auth-service:8080
-   scripts/secrets/run.sh scripts/project/add-admin.py shop 79990000001 --email admin@example.com
+   scripts/secrets/run.sh scripts/project/add-admin.py shop 79990000001 --email admin@example.com   # или без него: первый админ — в браузере, см. шаг 4
    ```
 
    `create-project.sh` берёт секрет входа из `AUTH_BFF_CLIENT_SECRET` хранилища, поэтому сервис с ним уже совпадает;
@@ -106,7 +106,8 @@ kubectl -n auth create secret docker-registry ghcr --docker-server=ghcr.io \
    Разрешение на ключи сервисов — `REALM=shop scripts/keycloak/registration-token.sh` → в хранилище как
    `AUTH_REGISTRATION_TOKEN`.
 4. **Перезапустить сервис** — он сверит права с новым проектом и возьмёт разрешение на ключи:
-   `kubectl -n auth rollout restart deploy/auth-service`.
+   `kubectl -n auth rollout restart deploy/auth-service`. Если админа на шаге 3 не создавали, сервис печатает в журнал одноразовый код: откройте сервис в
+   браузере и создайте первого админа на странице «Первичная настройка» ([first-setup.md](first-setup.md)).
 5. **Проверить:** `https://auth.example.com/health/ready` → `Healthy`, вход админа в админку сервиса входа на `https://auth.example.com/admin/` (это не мастер-админка Keycloak, она снаружи закрыта).
 
 ### Новая версия

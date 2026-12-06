@@ -14986,6 +14986,10 @@
           "secondFactorRequired": {
             "type": "boolean",
             "default": false
+          },
+          "ownerProtected": {
+            "type": "boolean",
+            "default": false
           }
         }
       },

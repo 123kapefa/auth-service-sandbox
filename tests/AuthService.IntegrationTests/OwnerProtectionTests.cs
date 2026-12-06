@@ -88,7 +88,13 @@ public sealed class OwnerProtectionTests : IClassFixture<AuthServiceWebFactory>
     [Fact]
     public async Task OtherAdmin_CanSeeTheOwner_AndImproveTheAccess()
     {
-        Assert.Equal(HttpStatusCode.OK, (await SendAsync(s_other, HttpMethod.Get, string.Empty)).StatusCode); // карточка
+        HttpResponseMessage card = await SendAsync(s_other, HttpMethod.Get, string.Empty);
+        Assert.Equal(HttpStatusCode.OK, card.StatusCode);
+        using (JsonDocument body = JsonDocument.Parse(await card.Content.ReadAsStringAsync()))
+        {
+            Assert.True(body.RootElement.GetProperty("result").GetProperty("ownerProtected").GetBoolean()); // в карточке есть метка: админка покажет значок
+        }
+
         Assert.Equal(HttpStatusCode.OK, (await SendAsync(s_other, HttpMethod.Get, "sessions")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await SendAsync(s_other, HttpMethod.Get, "sign-in-methods")).StatusCode);
         // Открыть доступ (улучшение) можно: владелец сам себе его не откроет.

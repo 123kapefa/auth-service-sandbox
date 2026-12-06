@@ -30,6 +30,7 @@ namespace AuthService.Core.Features.FirstSetup;
 /// </summary>
 public sealed partial class FirstSetupHandler(
     FirstSetupGate gate,
+    FirstSetupAvailability availability,
     IIdentityAdmin identityAdmin,
     IProjectAdminSecondFactor secondFactor,
     IAuditLog audit,
@@ -40,8 +41,8 @@ public sealed partial class FirstSetupHandler(
 {
     private static readonly JsonSerializerOptions _json = new(JsonSerializerDefaults.Web);
 
-    /// <summary>Настройка открыта: страницу можно показывать (проверка «админа нет» — при создании).</summary>
-    public Task<bool> IsOpenAsync(CancellationToken cancellationToken) => gate.IsOpenAsync(cancellationToken);
+    /// <summary>Настройка нужна: открыта в базе и админа ещё нет — страницу можно показывать (создание проверяет всё ещё раз).</summary>
+    public Task<bool> IsOpenAsync(CancellationToken cancellationToken) => availability.IsNeededAsync(cancellationToken);
 
     public async Task<Result<FirstSetupResponse, Error>> HandleAsync(FirstSetupRequest request, CancellationToken cancellationToken)
     {

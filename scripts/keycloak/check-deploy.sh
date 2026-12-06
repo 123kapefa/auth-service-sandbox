@@ -173,6 +173,9 @@ check "cookie с токенами — с приставкой __Host-, Path=/" \
 check "меняющий запрос с cookie без X-Requested-With — 403" \
   "$(command curl -s -o /dev/null -w '%{http_code}' -b "$ADMIN" -X POST "$API/auth/refresh")" 403
 check "админка отдаётся" "$(curl -s -o /dev/null -w '%{http_code}' -b "$ADMIN" "$API/admin/services")" 200
+# Первичная настройка (ADR 0035): админ создан до запуска сервиса — настройка закрыта (404), а файлы её страницы в боевом образе на месте.
+check "первичная настройка закрыта: страница и состояние — 404, файлы страницы в образе — 200" \
+  "$(curl -s -o /dev/null -w '%{http_code}' "$API/setup/") $(curl -s -o /dev/null -w '%{http_code}' "$API/auth/first-setup") $(curl -s -o /dev/null -w '%{http_code}' "$API/setup/setup.js")" "404 404 200"
 check "«кто я»: админ проекта" \
   "$(curl -s -b "$ADMIN" "$API/auth/admin/me" | python3 -c 'import json,sys; print("services.manage" in json.load(sys.stdin)["result"]["permissions"])')" True
 

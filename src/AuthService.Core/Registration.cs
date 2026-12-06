@@ -144,6 +144,7 @@ public static class Registration
         services.AddSingleton<IValidateOptions<Features.FirstSetup.FirstSetupOptions>, Features.FirstSetup.FirstSetupOptionsValidator>();
         services.AddMemoryCache();
         services.AddScoped<Features.FirstSetup.FirstSetupGate>();
+        services.AddScoped<Features.FirstSetup.FirstSetupAvailability>();
         services.AddScoped<Features.FirstSetup.FirstSetupHandler>();
         services.AddHostedService<Features.FirstSetup.FirstSetupInitializer>();
 

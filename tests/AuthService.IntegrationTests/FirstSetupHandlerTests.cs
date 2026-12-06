@@ -295,6 +295,7 @@ public sealed class FirstSetupHandlerTests : IDisposable
         FirstSetupGate gate = new(_store, Options.Create(new FirstSetupOptions()), new FixedTime(s_now), new MemoryCache(new MemoryCacheOptions()));
         FirstSetupHandler handler = new(
             gate,
+            new FirstSetupAvailability(gate, _keycloak, Options.Create(new JwtAuthenticationOptions { Audience = AUDIENCE }), new MemoryCache(new MemoryCacheOptions())),
             _keycloak,
             _factor,
             _audit,
