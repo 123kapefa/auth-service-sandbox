@@ -20,5 +20,7 @@
   <ItemGroup>
     <!-- Описание API (14.5): хранится в репозитории, сервис отдаёт его по /openapi/v1.json; актуальность проверяет scripts/ci/check-openapi.sh. -->
     <EmbeddedResource Include="../../docs/api/openapi.json" LogicalName="openapi.json" />
+    <!-- Страница первичной настройки (16.1.1): не лежит в wwwroot, чтобы отдаваться только пока настройка открыта (404 иначе); стили и скрипт — wwwroot/setup. -->
+    <EmbeddedResource Include="Setup/page.html" LogicalName="setup-page.html" />
   </ItemGroup>
 </Project>

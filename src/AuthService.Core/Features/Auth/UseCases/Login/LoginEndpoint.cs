@@ -35,8 +35,15 @@ public sealed class LoginEndpoint : IEndpoint
         CurrentUser currentUser,
         [FromServices] LoginHandler handler,
         [FromServices] LoginStateStore loginState,
+        [FromServices] FirstSetup.FirstSetupGate firstSetup,
         CancellationToken cancellationToken)
     {
+        // Пока в проекте нет админа и выпущен код, вместо входа — первичная настройка (ADR 0035). На настроенной установке — одна проверка в памяти.
+        if (await firstSetup.IsOpenCachedAsync(cancellationToken))
+        {
+            return Results.Redirect("/setup/");
+        }
+
         Result<LoginStart, Error> start = await handler.Handle(returnTo, reauth == true, action, credential, app, CallbackUrl.For(httpContext.Request), cancellationToken, level, currentUser.Id);
         if (start.IsFailure)
         {

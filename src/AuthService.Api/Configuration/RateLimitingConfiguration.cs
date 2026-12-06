@@ -35,6 +35,9 @@ public static class RateLimitingConfiguration
     private const string DATA_EXPORT_PATH = "/me/data-export";
 
     public const string POLICY_ACCOUNT_DELETION = "account_deletion";
+    public const string POLICY_FIRST_SETUP = "first_setup";
+
+    private const string FIRST_SETUP_PATH = "/auth/first-setup";
 
     private const int SEGMENTS_PER_WINDOW = 6;
 
@@ -89,6 +92,14 @@ public static class RateLimitingConfiguration
         if (path.StartsWithSegments("/auth/login", StringComparison.OrdinalIgnoreCase))
         {
             return Limited(POLICY_LOGIN, ClientKey(context), options.Login);
+        }
+
+        if (path.StartsWithSegments(FIRST_SETUP_PATH, StringComparison.OrdinalIgnoreCase))
+        {
+            // 16.1.1: чтение «открыта ли настройка» — как начало входа; отправка формы (перебор кода) — строго, по IP.
+            return HttpMethods.IsGet(context.Request.Method)
+                ? Limited(POLICY_LOGIN, ClientKey(context), options.Login)
+                : Limited(POLICY_FIRST_SETUP, ClientKey(context), options.FirstSetup);
         }
 
         if (path.StartsWithSegments("/auth/refresh", StringComparison.OrdinalIgnoreCase))
@@ -153,7 +164,7 @@ public static class RateLimitingConfiguration
     {
         HttpContext http = context.HttpContext;
         RateLimitingOptions options = http.RequestServices.GetRequiredService<RateLimitingOptions>();
-        string policy = PolicyOf(http.Request.Path, http.User);
+        string policy = PolicyOf(http.Request, http.User);
 
         int retryAfter = context.Lease.TryGetMetadata(MetadataName.RetryAfter, out TimeSpan wait)
             ? (int)Math.Ceiling(wait.TotalSeconds)
@@ -171,8 +182,14 @@ public static class RateLimitingConfiguration
             transient: true);
     }
 
-    private static string PolicyOf(PathString path, System.Security.Claims.ClaimsPrincipal user)
+    private static string PolicyOf(HttpRequest request, System.Security.Claims.ClaimsPrincipal user)
     {
+        PathString path = request.Path;
+        if (path.StartsWithSegments(FIRST_SETUP_PATH, StringComparison.OrdinalIgnoreCase))
+        {
+            return HttpMethods.IsGet(request.Method) ? POLICY_LOGIN : POLICY_FIRST_SETUP;
+        }
+
         if (path.StartsWithSegments("/auth/login", StringComparison.OrdinalIgnoreCase))
         {
             return POLICY_LOGIN;
@@ -237,6 +254,9 @@ public sealed class RateLimitingOptions
     /// <summary>Запрос и отмена удаления аккаунта (POST и DELETE /me/account-deletion) на одного человека: нажимают единицы раз, а не десятки.</summary>
     public RateLimitRule AccountDeletion { get; set; } = new() { PermitLimit = 5, WindowSeconds = 60 };
 
+    /// <summary>Отправка формы первичной настройки (POST /auth/first-setup, 16.1.1) с одного IP: код перебирают, а человек вводит его единицы раз.</summary>
+    public RateLimitRule FirstSetup { get; set; } = new() { PermitLimit = 5, WindowSeconds = 3600 };
+
     /// <summary>Ошибка в настройке останавливает старт: молча выключенный или нулевой лимит хуже, чем отказ запуститься.</summary>
     public void Validate()
     {
@@ -245,6 +265,7 @@ public sealed class RateLimitingOptions
             (nameof(Login), Login), (nameof(Refresh), Refresh), (nameof(Invite), Invite), (nameof(Services), Services), (nameof(ServicesAnonymous), ServicesAnonymous),
             (nameof(DataExport), DataExport),
             (nameof(AccountDeletion), AccountDeletion),
+            (nameof(FirstSetup), FirstSetup),
         })
         {
             if (rule.PermitLimit < 0)
@@ -268,6 +289,7 @@ public sealed class RateLimitingOptions
             RateLimitingConfiguration.POLICY_SERVICES => Services.WindowSeconds,
             RateLimitingConfiguration.POLICY_DATA_EXPORT => DataExport.WindowSeconds,
             RateLimitingConfiguration.POLICY_ACCOUNT_DELETION => AccountDeletion.WindowSeconds,
+            RateLimitingConfiguration.POLICY_FIRST_SETUP => FirstSetup.WindowSeconds,
             _ => ServicesAnonymous.WindowSeconds,
         };
 }

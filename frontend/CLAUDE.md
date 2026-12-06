@@ -55,6 +55,7 @@ src/entities   — данные: admin-session («кто я»), user, app-user, 
                  проекта и приложения, страница входа в миниатюре; кабинет — /me/branding), sign-in-settings (коды и
                  способы входа проекта), phone-settings (страна по умолчанию поля номера; страны поля — страны кодов)
 src/shared     — api (клиент, Envelope, ошибки), config, lib, ui
+src/setup-page — только тесты (jsdom) страницы первичной настройки: сама страница — HTML и js без сборки в src/AuthService.Api (/setup/, ADR 0035)
 ```
 
 Импорт — только сверху вниз; фичи друг друга не импортируют (общее — в entities или shared). Это проверяет ESLint

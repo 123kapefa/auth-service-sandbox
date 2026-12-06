@@ -1,0 +1,112 @@
+/* Первичная настройка: тот же «серый квадратный» стиль, что у админки; светлая и тёмная тема — по системе. Свои файлы только: CSP не пускает внешние шрифты. */
+:root {
+  --bg: #f2f2f2;
+  --card: #ffffff;
+  --line: #5b5b5b;
+  --text: #1c1c1c;
+  --muted: #6a6a6a;
+  --accent: #1c1c1c;
+  --accent-text: #ffffff;
+  --danger: #a3262a;
+  --danger-bg: #fbeaea;
+  --shadow: #bdbdbd;
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1b1b1b;
+    --card: #262626;
+    --line: #8a8a8a;
+    --text: #e6e6e6;
+    --muted: #a0a0a0;
+    --accent: #d0d0d0;
+    --accent-text: #161616;
+    --danger: #ff8f8f;
+    --danger-bg: #3a2020;
+    --shadow: #3a3a3a;
+  }
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 32px 16px;
+  background: var(--bg);
+  color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+.card {
+  position: relative;
+  width: 100%;
+  max-width: 520px;
+  padding: 32px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  box-shadow: 6px 6px 0 var(--shadow);
+}
+
+.corner { position: absolute; top: -1px; left: -1px; width: 14px; height: 14px; background: var(--line); }
+
+h1 { margin: 0 0 12px; font-size: 26px; line-height: 1.2; }
+.lead { margin: 0 0 20px; }
+
+.field { margin-bottom: 18px; }
+label { display: block; margin-bottom: 6px; font-weight: 600; }
+.optional { font-weight: 400; color: var(--muted); }
+
+input[type="text"], input[type="email"], input[type="tel"], input[type="password"] {
+  width: 100%;
+  height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+input:focus-visible, button:focus-visible, a.button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+input[aria-invalid="true"] { border-color: var(--danger); }
+.mono { font-family: ui-monospace, "JetBrains Mono", Menlo, Consolas, monospace; letter-spacing: 0.04em; }
+
+.hint { margin: 6px 0 0; font-size: 14px; color: var(--muted); }
+.hint.block { display: block; margin-top: 4px; font-weight: 400; }
+code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; background: var(--bg); padding: 1px 4px; }
+
+.error { margin: 6px 0 0; padding: 6px 10px; font-size: 14px; color: var(--danger); background: var(--danger-bg); border-left: 3px solid var(--danger); }
+.error[hidden] { display: none; }
+
+.check { display: flex; gap: 12px; align-items: flex-start; }
+.check input { margin-top: 5px; width: 18px; height: 18px; accent-color: var(--accent); flex: none; }
+.check label { margin: 0; font-weight: 600; }
+
+button.primary, a.button.primary {
+  display: inline-block;
+  width: 100%;
+  height: 48px;
+  padding: 0 16px;
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background: var(--accent);
+  color: var(--accent-text);
+  font: inherit;
+  font-weight: 600;
+  line-height: 46px;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+  box-shadow: 4px 4px 0 var(--shadow);
+}
+button.primary[disabled] { opacity: 0.6; cursor: progress; }
+a.button.primary { margin-top: 12px; }
+
+@media (max-width: 520px) {
+  body { padding: 0; }
+  .card { border-left: 0; border-right: 0; box-shadow: none; padding: 24px 16px; }
+}

@@ -15,3 +15,7 @@ public sealed record FirstSetupRequest(string? Code, string? Email, string? Phon
 /// <param name="Login">Логин для входа: номер цифрами или почта.</param>
 /// <param name="OwnerProtected">Владелец защищён.</param>
 public sealed record FirstSetupResponse(Guid UserId, string Login, bool OwnerProtected);
+
+/// <summary>GET /auth/first-setup: настройка открыта (иначе 404, причина не раскрывается).</summary>
+/// <param name="Open">Всегда true: закрытая настройка отвечает 404.</param>
+public sealed record FirstSetupStateResponse(bool Open);

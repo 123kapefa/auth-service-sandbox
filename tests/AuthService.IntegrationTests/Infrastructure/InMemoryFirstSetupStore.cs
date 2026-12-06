@@ -55,6 +55,7 @@ public sealed class InMemoryFirstSetupStore : IFirstSetupStore
             _hash = null;
             _attempts = 0;
             _closedAt = null;
+            ThrowOnRead = false;
         }
     }
 
@@ -133,8 +134,16 @@ public sealed class InMemoryFirstSetupStore : IFirstSetupStore
         return Task.CompletedTask;
     }
 
+    /// <summary>Чтение состояния падает, как при недоступной базе.</summary>
+    public bool ThrowOnRead { get; set; }
+
     public Task<bool> IsOpenAsync(DateTimeOffset now, CancellationToken cancellationToken)
     {
+        if (ThrowOnRead)
+        {
+            throw new InvalidOperationException("База недоступна.");
+        }
+
         lock (_lock)
         {
             return Task.FromResult(_hash is not null && _closedAt is null && _expiresAt > now);

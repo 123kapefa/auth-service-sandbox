@@ -1,6 +1,7 @@
 using AuthService.Core.Abstractions;
 using AuthService.Core.Features.FirstSetup;
 using AuthService.Domain.FirstSetup;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Options;
 using Xunit;
 
@@ -133,7 +134,7 @@ public sealed class FirstSetupTests
     }
 
     private static FirstSetupGate Gate(RecordingStore store, int maxAttempts = 20) =>
-        new(store, Options.Create(new FirstSetupOptions { MaxAttempts = maxAttempts }), new FixedTime(s_now));
+        new(store, Options.Create(new FirstSetupOptions { MaxAttempts = maxAttempts }), new FixedTime(s_now), new MemoryCache(new MemoryCacheOptions()));
 
     private sealed class RecordingStore : IFirstSetupStore
     {

@@ -63,6 +63,8 @@ export default defineConfig(({ mode }) => {
     server: {
       port: app.port,
       strictPort: true,
+      // Тесты страницы первичной настройки читают её файлы из src/AuthService.Api (на уровень выше frontend).
+      fs: { allow: [path.resolve(import.meta.dirname, "..")] },
       // Тот же origin, что у страницы: cookie сервиса (accessToken, refreshToken) уходят с запросами к API.
       proxy: {
         "/auth": { target: api, changeOrigin: false },

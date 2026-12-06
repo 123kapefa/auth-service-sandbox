@@ -82,16 +82,20 @@ public sealed partial class FirstSetupInitializer(
             return false;
         }
 
+        // Память «настройка открыта» (вход решает по ней, куда вести) — сразу в курсе: иначе первые секунды вход ещё шёл бы мимо настройки.
+        FirstSetupGate gate = scope.ServiceProvider.GetRequiredService<FirstSetupGate>();
         DateTimeOffset now = time.GetUtcNow();
         if (admins.Value)
         {
             await store.CloseAsync(now, cancellationToken);
+            gate.ForgetOpenState();
             LogAlreadyConfigured(logger);
             return true;
         }
 
         string code = FirstSetupState.NewCode();
         await store.IssueAsync(FirstSetupState.Hash(code), now, _options.CodeLifetime, cancellationToken);
+        gate.ForgetOpenState();
         LogCode(logger, code, _options.CodeLifetimeHours);
         return true;
     }

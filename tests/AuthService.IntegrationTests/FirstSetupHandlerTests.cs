@@ -8,6 +8,7 @@ using CSharpFunctionalExtensions;
 using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Options;
 using PlatformAuth;
 using SharedKernel;
@@ -291,7 +292,7 @@ public sealed class FirstSetupHandlerTests : IDisposable
         services.AddSingleton<IAuditLog>(_audit);
         services.AddSingleton<IValidator<FirstSetupRequest>, FirstSetupRequestValidator>();
         ILoggerFactory loggers = LoggerFactory.Create(builder => builder.AddProvider(_logs).SetMinimumLevel(LogLevel.Trace));
-        FirstSetupGate gate = new(_store, Options.Create(new FirstSetupOptions()), new FixedTime(s_now));
+        FirstSetupGate gate = new(_store, Options.Create(new FirstSetupOptions()), new FixedTime(s_now), new MemoryCache(new MemoryCacheOptions()));
         FirstSetupHandler handler = new(
             gate,
             _keycloak,

@@ -122,6 +122,10 @@ public sealed class FirstSetupInitializerTests : IDisposable
         ServiceCollection services = new();
         services.AddSingleton<IIdentityAdmin>(_keycloak);
         services.AddSingleton<IFirstSetupStore>(_store);
+        services.AddMemoryCache();
+        services.AddSingleton(Options.Create(new FirstSetupOptions()));
+        services.AddSingleton<TimeProvider>(new FixedTime(s_now));
+        services.AddScoped<FirstSetupGate>();
         ILoggerFactory loggers = LoggerFactory.Create(builder => builder.AddProvider(_logs).SetMinimumLevel(LogLevel.Trace));
         return new FirstSetupInitializer(
             services.BuildServiceProvider().GetRequiredService<IServiceScopeFactory>(),
