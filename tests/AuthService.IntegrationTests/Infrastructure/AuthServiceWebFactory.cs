@@ -72,6 +72,9 @@ public sealed class AuthServiceWebFactory : WebApplicationFactory<Program>
     /// <summary>Запросы на удаление аккаунта в памяти вместо Postgres (15.3).</summary>
     public InMemoryAccountDeletions AccountDeletions { get; } = new();
 
+    /// <summary>Первичная настройка (16.1.1) в памяти.</summary>
+    public InMemoryFirstSetupStore FirstSetup { get; } = new();
+
     /// <summary>Очередь доставки в памяти вместо Postgres (15.3: обезличивание событий при удалении аккаунта).</summary>
     public InMemoryOutbox Outbox { get; } = new();
 
@@ -211,6 +214,8 @@ public sealed class AuthServiceWebFactory : WebApplicationFactory<Program>
         // Фоновая очистка по срокам хранения в обычных тестах выключена (иначе она бы чистила данные посреди теста); её проверяет RetentionTests, вызывая круг напрямую.
         builder.UseSetting("Retention:RunEveryMinutes", "0");
         builder.UseSetting("Retention:RunEverySeconds", "0");
+        // Первичная настройка (16.1.1): фоновый выпуск кода при старте мешал бы тестам; его проверяют отдельные тесты, а в тестах экрана код выпускает сам тест.
+        builder.UseSetting("FirstSetup:Enabled", "false");
         // Ссылка «Устройства» в письме о новом устройстве строится от настроенного адреса сервиса, а не от заголовка Host запроса.
         builder.UseSetting("Notifications:PublicBaseUrl", "https://id.example.test");
         builder.ConfigureLogging(logging => logging.AddProvider(Logs));
@@ -243,6 +248,8 @@ public sealed class AuthServiceWebFactory : WebApplicationFactory<Program>
             services.AddSingleton<IWebhookSender>(Webhooks);
             services.RemoveAll<IInvitationStore>();
             services.AddSingleton<IInvitationStore>(Invitations);
+            services.RemoveAll<IFirstSetupStore>();
+            services.AddSingleton<IFirstSetupStore>(FirstSetup);
             services.RemoveAll<IAccountDeletionStore>();
             services.AddSingleton<IAccountDeletionStore>(AccountDeletions);
             services.RemoveAll<IOutboxStore>();

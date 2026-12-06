@@ -258,6 +258,16 @@ RateLimiting__Refresh__PermitLimit=120          # …Refresh, Invite, Services, 
 Сроки очереди и принятых событий не дублируются: `Outbox:RetentionDays` (7) и `Outbox:DeadRetentionDays` (90) — выше, `Events:ProcessedRetentionDays` (30) — тоже выше. Срок событий входа Keycloak задаёт сам
 realm (`eventsExpiration`, в шаблоне — 30 дней); сервис его не меняет, а показывает на странице «Хранение данных».
 
+**Первичная настройка** — секция `FirstSetup` ([ADR 0035](tech/adr/0035-first-admin-setup.md)). Пока в проекте нет админа, сервис при старте выпускает одноразовый код и печатает его в журнал (`docker compose logs auth-service`, `kubectl logs`); значения по умолчанию боевые, менять нужно только на стенде.
+
+| Настройка | По умолчанию | Смысл |
+|---|---|---|
+| `FirstSetup:Enabled` | `true` | `false` — кода нет, первого админа создаёт `scripts/project/add-admin.py` |
+| `FirstSetup:CodeLifetimeHours` | `24` | сколько часов действует код с каждого старта сервиса (от 1 до 168) |
+| `FirstSetup:MaxAttempts` | `20` | сколько проверок кода допускается с выпуска (верные тоже); потом до перезапуска код не принимается (от 3 до 100) |
+| `FirstSetup:RetryEverySeconds` | `15` | как часто повторять при старте, пока Keycloak не ответил |
+| `FirstSetup:MaxStartupAttempts` | `40` | сколько раз повторять; потом режим настройки не включается до следующего запуска |
+
 **Удаление аккаунта** — секция `AccountDeletion`:
 
 | Настройка | По умолчанию | Смысл |

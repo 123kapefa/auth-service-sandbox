@@ -45,6 +45,9 @@ public sealed class FakeIdentityAdmin : IIdentityAdmin
     /// <summary>Чтение журнала событий «Keycloak» падает (недоступен).</summary>
     public bool EventsUnavailable { get; set; }
 
+    /// <summary>Список людей с ролью приложения не читается (Keycloak не ответил): первичная настройка при старте повторяет попытку.</summary>
+    public bool RoleUsersUnavailable { get; set; }
+
     /// <summary>Настройки хранения событий входа realm (как в песочнице: включено, 30 дней).</summary>
     public LoginEventsSettings LoginEventsSettings { get; set; } = new(true, 2592000);
 
@@ -209,6 +212,7 @@ public sealed class FakeIdentityAdmin : IIdentityAdmin
         LoginEvents.Clear();
         AdminEvents.Clear();
         EventsUnavailable = false;
+        RoleUsersUnavailable = false;
         LoginEventsSettings = new LoginEventsSettings(true, 2592000);
         _sessions.Clear();
         RoleChanges.Clear();
@@ -264,6 +268,11 @@ public sealed class FakeIdentityAdmin : IIdentityAdmin
         int max,
         CancellationToken cancellationToken)
     {
+        if (RoleUsersUnavailable)
+        {
+            return Task.FromResult(Result.Failure<IReadOnlyList<IdentityUser>, Error>(IdentityProviderErrors.Unavailable()));
+        }
+
         if (!_appRoles.ContainsKey(clientId))
         {
             return Task.FromResult(Result.Failure<IReadOnlyList<IdentityUser>, Error>(IdentityProviderErrors.AppNotFound()));

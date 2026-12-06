@@ -1,6 +1,7 @@
 using AuthService.Domain.AccountDeletion;
 using AuthService.Domain.AuditLog;
 using AuthService.Domain.Events;
+using AuthService.Domain.FirstSetup;
 using AuthService.Domain.Invitations;
 using AuthService.Domain.Outbox;
 using AuthService.Domain.ServiceKeys;
@@ -41,6 +42,9 @@ public sealed class AuthDbContext(DbContextOptions<AuthDbContext> options) : DbC
 
     /// <summary>С какого устройства начата сессия сервера входа (раздел «Устройства» кабинета).</summary>
     public DbSet<LoginDevice> LoginDevices => Set<LoginDevice>();
+
+    /// <summary>Первичная настройка: хеш одноразового кода, срок, попытки (одна строка, ADR 0035).</summary>
+    public DbSet<FirstSetupState> FirstSetup => Set<FirstSetupState>();
 
     /// <summary>
     /// Ключи DataProtection (шифрование state входа, токенов управления ключами сервисов): в базе, а не в памяти —

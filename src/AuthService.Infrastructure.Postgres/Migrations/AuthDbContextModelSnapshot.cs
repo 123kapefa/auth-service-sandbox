@@ -277,6 +277,44 @@ namespace AuthService.Infrastructure.Postgres.Migrations
                     b.ToTable("processed_external_events", "auth");
                 });
 
+            modelBuilder.Entity("AuthService.Domain.FirstSetup.FirstSetupState", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer")
+                        .HasColumnName("attempts");
+
+                    b.Property<DateTimeOffset?>("ClosedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("closed_at");
+
+                    b.Property<string>("CodeHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character(64)")
+                        .HasColumnName("code_hash")
+                        .IsFixedLength();
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<DateTimeOffset>("IssuedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("issued_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_first_setup");
+
+                    b.ToTable("first_setup", "auth", t =>
+                        {
+                            t.HasCheckConstraint("ck_first_setup_single_row", "id = 1");
+                        });
+                });
+
             modelBuilder.Entity("AuthService.Domain.Invitations.Invitation", b =>
                 {
                     b.Property<Guid>("Id")
