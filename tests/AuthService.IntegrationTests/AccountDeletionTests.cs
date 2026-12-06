@@ -322,6 +322,24 @@ public sealed class AccountDeletionTests : IClassFixture<AuthServiceWebFactory>
     }
 
     [Fact]
+    public async Task OwnerProtectedAfterTheRequest_NotDeletedAtDeadline_Blocked_WithOwnerReason()
+    {
+        _keycloak.Add(s_secondAdmin, [AuthModes.ADMIN]);
+        await RequestAsync(s_admin);
+        MakeDue(s_admin);
+        _keycloak.Add(s_admin, [AuthModes.ADMIN], ownerProtected: true); // защиту поставили скриптом уже после запроса (ADR 0035)
+
+        Assert.Equal(1, await RunAsync());
+
+        Assert.Empty(_keycloak.DeletedUsers);
+        Assert.Equal(AccountDeletionStatus.Blocked, Assert.Single(_factory.AccountDeletions.Items).Status);
+        AuditEntry blocked = Assert.Single(_factory.AuditLog.Entries, entry => entry.Action == AuditActions.ACCOUNT_DELETION_BLOCKED);
+        using JsonDocument changes = JsonDocument.Parse(blocked.Changes);
+        Assert.Equal("owner_protected", changes.RootElement.GetProperty("reason").GetString());
+        Assert.Equal(0, await RunAsync());
+    }
+
+    [Fact]
     public async Task KeycloakUnavailable_RequestStaysForNextRound_ThenDeletedWithOneEvent()
     {
         using var metrics = new MetricsRecorder(AuthMetrics.METER_NAME);

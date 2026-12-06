@@ -7500,6 +7500,194 @@
         }
       }
     },
+    "/auth/first-setup": {
+      "get": {
+        "tags": [
+          "Первичная настройка"
+        ],
+        "summary": "Первичная настройка открыта? 200 — да, 404 — закрыта (причина не раскрывается)",
+        "responses": {
+          "200": {
+            "description": "Успех: данные в result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeOfFirstSetupStateResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Запрос не разобран или данные не прошли проверку.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Нужен вход: токен не передан или не принят.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Недостаточно прав (причина — в коде ошибки).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Объект или адрес не найден.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Конфликт с текущим состоянием.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Слишком много запросов: повторите через время из заголовка Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Внутренняя ошибка сервера: назовите поддержке traceId.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Первичная настройка"
+        ],
+        "summary": "Создать первого админа проекта по одноразовому коду из журнала сервиса (только пока админа нет)",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FirstSetupRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Успех: данные в result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeOfFirstSetupResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Запрос не разобран или данные не прошли проверку.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Нужен вход: токен не передан или не принят.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Недостаточно прав (причина — в коде ошибки).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Объект или адрес не найден.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Конфликт с текущим состоянием.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Слишком много запросов: повторите через время из заголовка Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Внутренняя ошибка сервера: назовите поддержке traceId.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/auth/invite/{token}": {
       "get": {
         "tags": [
@@ -11951,6 +12139,58 @@
           }
         }
       },
+      "EnvelopeOfFirstSetupResponse": {
+        "required": [
+          "result",
+          "error"
+        ],
+        "type": "object",
+        "properties": {
+          "result": {
+            "$ref": "#/components/schemas/FirstSetupResponse"
+          },
+          "error": {
+            "$ref": "#/components/schemas/Error"
+          },
+          "isError": {
+            "type": "boolean"
+          },
+          "timeGenerated": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "traceId": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "EnvelopeOfFirstSetupStateResponse": {
+        "required": [
+          "result",
+          "error"
+        ],
+        "type": "object",
+        "properties": {
+          "result": {
+            "$ref": "#/components/schemas/FirstSetupStateResponse"
+          },
+          "error": {
+            "$ref": "#/components/schemas/Error"
+          },
+          "isError": {
+            "type": "boolean"
+          },
+          "timeGenerated": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "traceId": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
       "EnvelopeOfInvitationResponse": {
         "required": [
           "result",
@@ -13023,6 +13263,69 @@
           },
           "description": {
             "type": "string"
+          }
+        }
+      },
+      "FirstSetupRequest": {
+        "required": [
+          "code",
+          "email",
+          "phone",
+          "password",
+          "protectOwner"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "nullable": true
+          },
+          "email": {
+            "type": "string",
+            "nullable": true
+          },
+          "phone": {
+            "type": "string",
+            "nullable": true
+          },
+          "password": {
+            "type": "string",
+            "nullable": true
+          },
+          "protectOwner": {
+            "type": "boolean",
+            "nullable": true
+          }
+        }
+      },
+      "FirstSetupResponse": {
+        "required": [
+          "userId",
+          "login",
+          "ownerProtected"
+        ],
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "login": {
+            "type": "string"
+          },
+          "ownerProtected": {
+            "type": "boolean"
+          }
+        }
+      },
+      "FirstSetupStateResponse": {
+        "required": [
+          "open"
+        ],
+        "type": "object",
+        "properties": {
+          "open": {
+            "type": "boolean"
           }
         }
       },
@@ -14683,6 +14986,10 @@
           "secondFactorRequired": {
             "type": "boolean",
             "default": false
+          },
+          "ownerProtected": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -14887,6 +15194,10 @@
     {
       "name": "Удаление аккаунта",
       "description": "Человек сам просит удалить свой аккаунт: запрос после недавнего входа, 14 дней ожидания (настройка), отмена в любой момент до срока; единственный админ приложения сначала передаёт права."
+    },
+    {
+      "name": "Первичная настройка",
+      "description": "Создание первого админа проекта по одноразовому коду из журнала сервиса, пока админа нет (ADR 0035); без входа, лимит по IP."
     },
     {
       "name": "Приглашения",

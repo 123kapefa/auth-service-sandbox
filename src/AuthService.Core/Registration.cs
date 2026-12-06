@@ -139,6 +139,14 @@ public static class Registration
         services.AddScoped<RetentionCleaner>();
         services.AddScoped<RetentionPolicyHandler>();
         services.AddHostedService<RetentionWorker>();
+        // Первичная настройка (16.1.1, ADR 0035): пока в проекте нет админа — одноразовый код в журнале сервиса.
+        services.AddOptions<Features.FirstSetup.FirstSetupOptions>().Bind(configuration.GetSection(Features.FirstSetup.FirstSetupOptions.SECTION_NAME)).ValidateOnStart();
+        services.AddSingleton<IValidateOptions<Features.FirstSetup.FirstSetupOptions>, Features.FirstSetup.FirstSetupOptionsValidator>();
+        services.AddMemoryCache();
+        services.AddScoped<Features.FirstSetup.FirstSetupGate>();
+        services.AddScoped<Features.FirstSetup.FirstSetupAvailability>();
+        services.AddScoped<Features.FirstSetup.FirstSetupHandler>();
+        services.AddHostedService<Features.FirstSetup.FirstSetupInitializer>();
 
         return services;
     }

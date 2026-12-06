@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex" />
+    <title>Первичная настройка</title>
+    <link rel="stylesheet" href="/setup/setup.css" />
+  </head>
+  <body>
+    <main class="card" id="card">
+      <span class="corner" aria-hidden="true"></span>
+      <h1>Первичная настройка</h1>
+
+      <section id="form-view">
+        <p class="lead">
+          В проекте ещё нет администратора. Создайте главного администратора: он сможет добавлять приложения и других администраторов.
+        </p>
+
+        <form id="form" novalidate>
+          <div class="field">
+            <label for="code">Одноразовый код</label>
+            <input id="code" name="code" class="mono" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" required />
+            <p class="hint">
+              Код напечатан в журнале сервиса при запуске: <code>docker compose logs auth-service</code> или <code>kubectl logs deploy/&lt;сервис&gt;</code>.
+              Строка начинается словами «ПЕРВИЧНАЯ НАСТРОЙКА». Код действует сутки. Если код не принимается, перезапустите сервис: появится новый.
+            </p>
+            <p class="error" id="error-code" role="alert" hidden></p>
+          </div>
+
+          <div class="field">
+            <label for="email">Почта администратора</label>
+            <input id="email" name="email" type="email" autocomplete="email" required />
+            <p class="hint">Сюда придут коды входа и письма. Если телефона нет, почта — ваш логин.</p>
+            <p class="error" id="error-email" role="alert" hidden></p>
+          </div>
+
+          <div class="field">
+            <label for="phone">Телефон <span class="optional">(по желанию)</span></label>
+            <input id="phone" name="phone" type="tel" autocomplete="tel" placeholder="+7 999 123-45-67" />
+            <p class="hint">Если указать, телефон станет логином.</p>
+            <p class="error" id="error-phone" role="alert" hidden></p>
+          </div>
+
+          <div class="field">
+            <label for="password">Пароль</label>
+            <input id="password" name="password" type="password" autocomplete="new-password" minlength="12" required />
+            <p class="hint">Не короче 12 знаков. Пароль из баз утечек и слишком простой система не примет.</p>
+            <p class="error" id="error-password" role="alert" hidden></p>
+          </div>
+
+          <div class="field">
+            <label for="repeat">Пароль ещё раз</label>
+            <input id="repeat" name="repeat" type="password" autocomplete="new-password" required />
+            <p class="error" id="error-repeat" role="alert" hidden></p>
+          </div>
+
+          <div class="field check">
+            <input id="protect" name="protect" type="checkbox" checked />
+            <label for="protect">
+              Защитить владельца
+              <span class="hint block">
+                Другие администраторы не смогут удалить вас, заблокировать, лишить роли и сбросить вам пароль и второй фактор. Снять защиту можно только
+                на сервере.
+              </span>
+            </label>
+          </div>
+
+          <p class="error" id="error-form" role="alert" hidden></p>
+          <button type="submit" id="submit" class="primary">Создать администратора</button>
+        </form>
+      </section>
+
+      <section id="done-view" hidden>
+        <p class="lead">Администратор создан.</p>
+        <p>
+          Войдите, используя почту или телефон и пароль. При первом входе система попросит настроить приложение-аутентификатор: для администраторов второй фактор
+          обязателен, пропустить нельзя.
+        </p>
+        <a id="go" class="primary button" href="/auth/login?return_to=/admin/">Перейти ко входу</a>
+      </section>
+    </main>
+    <script src="/setup/setup.js" defer></script>
+  </body>
+</html>

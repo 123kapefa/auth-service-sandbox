@@ -3,6 +3,7 @@ using AuthService.Infrastructure.Postgres.AccountDeletion;
 using AuthService.Infrastructure.Postgres.AuditLog;
 using AuthService.Infrastructure.Postgres.DataProtection;
 using AuthService.Infrastructure.Postgres.Events;
+using AuthService.Infrastructure.Postgres.FirstSetup;
 using AuthService.Infrastructure.Postgres.Invitations;
 using AuthService.Infrastructure.Postgres.Outbox;
 using AuthService.Infrastructure.Postgres.ServiceKeys;
@@ -36,6 +37,7 @@ public static class DependencyInjectionExtensions
         services.AddScoped<IAccountDeletionStore, EfAccountDeletionStore>();
         services.AddScoped<IServiceKeyStore, EfServiceKeyStore>();
         services.AddScoped<ILoginDeviceStore, EfLoginDeviceStore>();
+        services.AddScoped<IFirstSetupStore, EfFirstSetupStore>();
         IDataProtectionBuilder dataProtection = services.AddDataProtection()
             .SetApplicationName("auth-service")
             .PersistKeysToDbContext<AuthDbContext>();

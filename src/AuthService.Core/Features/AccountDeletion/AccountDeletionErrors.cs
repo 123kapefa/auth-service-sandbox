@@ -14,6 +14,16 @@ public static class AccountDeletionErrors
             + "Передайте права администратора другому человеку и повторите запрос.");
     }
 
+    /// <summary>
+    /// Защищённый владелец проекта (ADR 0035) не удаляет аккаунт сам: иначе защиту обошли бы запросом на удаление. Защита снимается на сервере
+    /// (scripts/project/owner.py); право на удаление данных исполняется после этого (вопрос соответствия 152-ФЗ — к юристу).
+    /// </summary>
+    public static Error OwnerProtected() =>
+        Error.Conflict(
+            "account_deletion.owner_protected",
+            "Вы защищённый владелец проекта: удалить аккаунт можно только после снятия защиты на сервере (scripts/project/owner.py). "
+            + "Обратитесь к тому, у кого есть доступ к серверу, или передайте владение другому админу.");
+
     /// <summary>Не подтвердил: без явного подтверждения запрос не принимается.</summary>
     public static Error ConfirmationRequired() =>
         Error.Validation("account_deletion.confirmation_required", "Подтвердите удаление аккаунта.", "confirmed");

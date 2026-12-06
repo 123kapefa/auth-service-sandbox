@@ -44,12 +44,17 @@ public static class AuthMetrics
     private static readonly Counter<long> _rateLimited = _meter.CreateCounter<long>(
         "rate_limited",
         description: "Запросы, отклонённые ограничением частоты (429): policy — login, refresh, invite (ссылки приглашений), account_deletion (запрос и отмена удаления аккаунта), services (по ключу сервиса), "
-            + "services_anonymous (без токена сервиса, по IP), data_export (выгрузка данных человека, 15.2 — по человеку).");
+            + "services_anonymous (без токена сервиса, по IP), data_export (выгрузка данных человека, 15.2 — по человеку), first_setup (запросы первичной настройки, 16.1.1 — по IP).");
 
     private static readonly Counter<long> _accountDeletions = _meter.CreateCounter<long>(
         "account_deletions",
         description: "Удаление аккаунта по запросу человека (15.3): requested — запрошено; cancelled — отменено до срока; completed — аккаунт удалён; "
             + "blocked — удаление остановлено, человек последний админ приложения; error — не вышло (Keycloak или база), повторим на следующем круге.");
+
+    private static readonly Counter<long> _firstSetup = _meter.CreateCounter<long>(
+        "first_setup",
+        description: "Первичная настройка (16.1.1): created — первый админ создан; closed — настройка закрыта (404); code_rejected — код не подошёл (неверный или лимит попыток); "
+            + "invalid — запрос неверен по форме; contact_taken — почта или номер заняты; password_rejected — пароль не прошёл политику проекта; error — не вышло (Keycloak или база).");
 
     private static readonly Counter<long> _retentionDeleted = _meter.CreateCounter<long>(
         "retention_deleted",
@@ -200,6 +205,11 @@ public static class AuthMetrics
             _accountDeletions.Add(0, Result(result));
         }
 
+        foreach (string result in new[] { "created", "closed", "code_rejected", "invalid", "contact_taken", "password_rejected", "error" })
+        {
+            _firstSetup.Add(0, Result(result));
+        }
+
         foreach (string kind in new[] { "audit", "login_devices", "invitations", "account_deletions" })
         {
             _retentionDeleted.Add(0, new KeyValuePair<string, object?>("kind", kind));
@@ -247,6 +257,9 @@ public static class AuthMetrics
     public static void InvitationResult(string result) => _invitations.Add(1, Result(result));
 
     public static void AccountDeletionResult(string result) => _accountDeletions.Add(1, Result(result));
+
+    /// <summary>Итог запроса первичной настройки (16.1.1). Только метка итога: ни кода, ни почты, ни пароля.</summary>
+    public static void FirstSetupResult(string result) => _firstSetup.Add(1, Result(result));
 
     public static void AuditWriteFailed() => _auditWriteFailed.Add(1);
 

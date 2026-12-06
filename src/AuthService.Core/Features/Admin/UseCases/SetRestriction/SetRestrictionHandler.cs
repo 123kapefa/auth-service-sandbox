@@ -48,7 +48,7 @@ public sealed class SetRestrictionHandler(
             return AdminErrors.SelfRestriction();
         }
 
-        Result<IdentityUser, Error> user = await targets.FindAsync(userId, onlyCustomers, cancellationToken);
+        Result<IdentityUser, Error> user = await targets.FindForChangeAsync(callerId, userId, onlyCustomers, worsens: request.Restricted == true, cancellationToken);
         if (user.IsFailure)
         {
             return user.Error;

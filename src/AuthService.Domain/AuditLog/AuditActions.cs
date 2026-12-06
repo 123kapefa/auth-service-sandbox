@@ -29,6 +29,9 @@ public static class AuditActions
     /// Удаление аккаунта самим человеком (15.3): запросил, отменил, аккаунт удалён, удаление остановлено (он последний админ приложения).
     /// В записях только id: ни телефона, ни почты.
     /// </summary>
+    /// <summary>Первый админ проекта создан при первичной настройке (16.1.1).</summary>
+    public const string FIRST_ADMIN_CREATED = "FirstAdminCreated";
+
     public const string ACCOUNT_DELETION_REQUESTED = "AccountDeletionRequested";
 
     public const string ACCOUNT_DELETION_CANCELLED = "AccountDeletionCancelled";

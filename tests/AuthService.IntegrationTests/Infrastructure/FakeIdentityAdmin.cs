@@ -45,6 +45,12 @@ public sealed class FakeIdentityAdmin : IIdentityAdmin
     /// <summary>Чтение журнала событий «Keycloak» падает (недоступен).</summary>
     public bool EventsUnavailable { get; set; }
 
+    /// <summary>Список людей с ролью приложения не читается (Keycloak не ответил): первичная настройка при старте повторяет попытку.</summary>
+    public bool RoleUsersUnavailable { get; set; }
+
+    /// <summary>Поиск людей не отвечает (проверка «в проекте есть люди» при старте первичной настройки).</summary>
+    public bool PeopleSearchUnavailable { get; set; }
+
     /// <summary>Настройки хранения событий входа realm (как в песочнице: включено, 30 дней).</summary>
     public LoginEventsSettings LoginEventsSettings { get; set; } = new(true, 2592000);
 
@@ -82,12 +88,13 @@ public sealed class FakeIdentityAdmin : IIdentityAdmin
         bool enabled = true,
         bool hasPassword = true,
         string? email = null,
-        bool emailVerified = false)
+        bool emailVerified = false,
+        bool ownerProtected = false)
     {
         ArgumentNullException.ThrowIfNull(user);
         _accounts[user.Id] = new Account(
             new IdentityUser(user.Id, user.Phone.TrimStart('+'), email, user.Phone, user.ActiveMode, enabled, DateTimeOffset.UtcNow,
-                EmailVerified: emailVerified),
+                EmailVerified: emailVerified, OwnerProtected: ownerProtected),
             clientRoles ?? user.Roles,
             hasPassword,
             []);
@@ -209,6 +216,13 @@ public sealed class FakeIdentityAdmin : IIdentityAdmin
         LoginEvents.Clear();
         AdminEvents.Clear();
         EventsUnavailable = false;
+        RoleUsersUnavailable = false;
+        PeopleSearchUnavailable = false;
+        CreateUnavailable = false;
+        SetPasswordThrows = false;
+        Passwords.Clear();
+        CreatedAttributes.Clear();
+        RejectedPasswords.Clear();
         LoginEventsSettings = new LoginEventsSettings(true, 2592000);
         _sessions.Clear();
         RoleChanges.Clear();
@@ -224,6 +238,11 @@ public sealed class FakeIdentityAdmin : IIdentityAdmin
     public Task<Result<IReadOnlyList<IdentityUser>, Error>> SearchUsersAsync(string? search, int first, int max, CancellationToken cancellationToken)
     {
         Searches.Add((search, first, max));
+        if (PeopleSearchUnavailable)
+        {
+            return Task.FromResult(Result.Failure<IReadOnlyList<IdentityUser>, Error>(IdentityProviderErrors.Unavailable()));
+        }
+
         IReadOnlyList<IdentityUser> users =
         [
             .. _accounts.Values
@@ -264,6 +283,11 @@ public sealed class FakeIdentityAdmin : IIdentityAdmin
         int max,
         CancellationToken cancellationToken)
     {
+        if (RoleUsersUnavailable)
+        {
+            return Task.FromResult(Result.Failure<IReadOnlyList<IdentityUser>, Error>(IdentityProviderErrors.Unavailable()));
+        }
+
         if (!_appRoles.ContainsKey(clientId))
         {
             return Task.FromResult(Result.Failure<IReadOnlyList<IdentityUser>, Error>(IdentityProviderErrors.AppNotFound()));
@@ -673,6 +697,76 @@ public sealed class FakeIdentityAdmin : IIdentityAdmin
 
     /// <summary>Сколько «длится» удаление пользователя (тесту нужно, чтобы две реплики пересеклись).</summary>
     public TimeSpan DeleteDelay { get; set; }
+
+    /// <summary>Какой пароль задан человеку при создании (тесту первичной настройки: проверить, что задан и не попал куда не надо).</summary>
+    public Dictionary<Guid, string> Passwords { get; } = [];
+
+    /// <summary>Атрибуты, с которыми создан человек (<see cref="CreateUserAsync"/>).</summary>
+    public Dictionary<Guid, IReadOnlyDictionary<string, string>> CreatedAttributes { get; } = [];
+
+    /// <summary>Пароли с этим значением сервер входа отклоняет политикой проекта (утёкший, простой).</summary>
+    public HashSet<string> RejectedPasswords { get; } = [];
+
+    /// <summary>Создание человека и установка пароля падают, как при недоступном сервере входа.</summary>
+    public bool CreateUnavailable { get; set; }
+
+    /// <summary>Установка пароля бросает исключение (сбой или отмена запроса посреди создания).</summary>
+    public bool SetPasswordThrows { get; set; }
+
+    public Task<Result<Guid, Error>> CreateUserAsync(NewUser user, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+        if (CreateUnavailable)
+        {
+            return Task.FromResult(Result.Failure<Guid, Error>(IdentityProviderErrors.Unavailable()));
+        }
+
+        if (_accounts.Values.Any(account =>
+            string.Equals(account.User.Username, user.Username, StringComparison.OrdinalIgnoreCase)
+            || (user.Email is not null && string.Equals(account.User.Email, user.Email, StringComparison.OrdinalIgnoreCase))))
+        {
+            return Task.FromResult(Result.Failure<Guid, Error>(IdentityProviderErrors.UserExists()));
+        }
+
+        Guid id = Guid.CreateVersion7();
+        user.Attributes.TryGetValue("phone", out string? phone);
+        user.Attributes.TryGetValue("active_mode", out string? mode);
+        _accounts[id] = new Account(
+            new IdentityUser(id, user.Username, user.Email, phone, mode, true, DateTimeOffset.UtcNow, EmailVerified: user.EmailVerified,
+                OwnerProtected: user.Attributes.TryGetValue(UserAttributes.OWNER, out string? owner) && owner == UserAttributes.OWNER_PROTECTED),
+            [],
+            false,
+            []);
+        CreatedAttributes[id] = user.Attributes;
+        return Task.FromResult(Result.Success<Guid, Error>(id));
+    }
+
+    public Task<UnitResult<Error>> SetPasswordAsync(Guid userId, string password, CancellationToken cancellationToken)
+    {
+        if (SetPasswordThrows)
+        {
+            throw new InvalidOperationException("Установка пароля прервана.");
+        }
+
+        if (CreateUnavailable)
+        {
+            return Task.FromResult(UnitResult.Failure(IdentityProviderErrors.Unavailable()));
+        }
+
+        if (!_accounts.TryGetValue(userId, out Account? account))
+        {
+            return Task.FromResult(UnitResult.Failure(IdentityProviderErrors.UserNotFound()));
+        }
+
+        if (RejectedPasswords.Contains(password))
+        {
+            return Task.FromResult(UnitResult.Failure(IdentityProviderErrors.PasswordRejected()));
+        }
+
+        Passwords[userId] = password;
+        _accounts[userId] = account with { HasPassword = true };
+        return Task.FromResult(UnitResult.Success<Error>());
+    }
 
     public async Task<UnitResult<Error>> DeleteUserAsync(Guid userId, CancellationToken cancellationToken)
     {

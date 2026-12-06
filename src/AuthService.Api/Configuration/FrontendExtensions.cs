@@ -1,3 +1,5 @@
+using AuthService.Core.Features.FirstSetup;
+
 namespace AuthService.Api.Configuration;
 
 /// <summary>
@@ -13,7 +15,19 @@ public static class FrontendExtensions
     public const string ADMIN_PATH = "/admin";
     public const string ACCOUNT_PATH = "/account";
 
-    private static readonly string[] _paths = [ADMIN_PATH, ACCOUNT_PATH];
+    /// <summary>Страница первичной настройки (ADR 0035): HTML — из ресурса сборки и только пока настройка открыта; css и js — wwwroot/setup.</summary>
+    public const string SETUP_PATH = "/setup";
+
+    private static readonly string[] _paths = [ADMIN_PATH, ACCOUNT_PATH, SETUP_PATH];
+
+    private static readonly Lazy<byte[]> _setupPage = new(() =>
+    {
+        using Stream stream = typeof(FrontendExtensions).Assembly.GetManifestResourceStream("setup-page.html")
+            ?? throw new InvalidOperationException("Нет ресурса setup-page.html.");
+        using MemoryStream copy = new();
+        stream.CopyTo(copy);
+        return copy.ToArray();
+    });
 
     // sonner 2.0.8: стили уведомлений и пустой тег до их вставки.
     private const string SONNER_STYLES =
@@ -47,8 +61,21 @@ public static class FrontendExtensions
     public static WebApplication MapFrontends(this WebApplication app)
     {
         app.MapGet("/", () => Results.Redirect($"{ACCOUNT_PATH}/"));
+        app.MapGet(SETUP_PATH, SetupPageAsync); // и /setup, и /setup/: маршрут слэш на конце не различает
         app.MapFallbackToFile($"{ADMIN_PATH}/{{*path:nonfile}}", "admin/index.html");
         app.MapFallbackToFile($"{ACCOUNT_PATH}/{{*path:nonfile}}", "account/index.html");
         return app;
+    }
+
+    /// <summary>Страница первичной настройки: пока настройка открыта; закрыта — 404, как несуществующая страница (без подсказки, что она была).</summary>
+    private static async Task<IResult> SetupPageAsync(HttpContext httpContext, FirstSetupHandler handler, CancellationToken cancellationToken)
+    {
+        if (!await handler.IsOpenAsync(cancellationToken))
+        {
+            return Results.NotFound();
+        }
+
+        httpContext.Response.Headers.CacheControl = "no-store";
+        return Results.Bytes(_setupPage.Value, "text/html; charset=utf-8");
     }
 }

@@ -181,7 +181,26 @@ public interface IIdentityAdmin
     /// и ролями. Нет такого пользователя — NotFound (повтор после сбоя).
     /// </summary>
     Task<UnitResult<Error>> DeleteUserAsync(Guid userId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Создать человека (первичная настройка, 16.1.1): включённого, без пароля и ролей. Логин или почта уже заняты — Conflict
+    /// (<see cref="IdentityProviderErrors.UserExists"/>). Возвращает id.
+    /// </summary>
+    Task<Result<Guid, Error>> CreateUserAsync(NewUser user, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Задать постоянный пароль (не временный: человека не просят сменить его при входе). Политика пароля проекта (длина, базы утечек) применяется
+    /// сервером входа: не прошёл — Validation (<see cref="IdentityProviderErrors.PasswordRejected"/>).
+    /// </summary>
+    Task<UnitResult<Error>> SetPasswordAsync(Guid userId, string password, CancellationToken cancellationToken);
 }
+
+/// <summary>Новый человек (первичная настройка).</summary>
+/// <param name="Username">Логин: номер цифрами или почта строчными.</param>
+/// <param name="Email">Почта, если есть.</param>
+/// <param name="EmailVerified">Почта подтверждена.</param>
+/// <param name="Attributes">Атрибуты: телефон с «+» (<c>phone</c>), режим (<c>active_mode</c>), метка владельца и т. п.</param>
+public sealed record NewUser(string Username, string? Email, bool EmailVerified, IReadOnlyDictionary<string, string> Attributes);
 
 /// <summary>Что поменять у пользователя.</summary>
 /// <param name="Enabled">Включить или выключить (null — не трогать).</param>
@@ -207,6 +226,7 @@ public sealed record UserChanges(bool? Enabled, IReadOnlyDictionary<string, stri
 /// <param name="ConsentVersion">Версия согласия на обработку данных (атрибут platform.consent.version, пишет плагин).</param>
 /// <param name="ConsentAt">Когда согласился (platform.consent.at).</param>
 /// <param name="ConsentChannel">Способ входа, при котором согласился (platform.consent.channel).</param>
+/// <param name="OwnerProtected">Защищённый владелец проекта (атрибут platform.owner = protected): другие админы не могут менять его доступ и удалять.</param>
 /// <param name="NewDeviceNoticesOff">Человек выключил уведомления о входе с нового устройства (атрибут new_device_notices = off, 17.2); по умолчанию включены.</param>
 public sealed record IdentityUser(
     Guid Id,
@@ -226,7 +246,8 @@ public sealed record IdentityUser(
     string? ConsentVersion = null,
     DateTimeOffset? ConsentAt = null,
     string? ConsentChannel = null,
-    bool NewDeviceNoticesOff = false);
+    bool NewDeviceNoticesOff = false,
+    bool OwnerProtected = false);
 
 /// <summary>Сессия пользователя на сервере входа.</summary>
 /// <param name="Id">Id сессии (claim sid в токенах этой сессии).</param>
@@ -378,6 +399,16 @@ public static class AppRoles
 /// <summary>Атрибуты пользователя, которые ведёт сервис (кроме phone и active_mode из контракта токена).</summary>
 public static class UserAttributes
 {
+    /// <summary>
+    /// Метка защищённого владельца проекта (ADR 0035): первый админ, созданный первичной настройкой с галочкой «защитить владельца». Другие админы через сервис
+    /// не могут его удалить, заблокировать, лишить роли и сбросить ему пароль и второй фактор. Пишет только первичная настройка; снять — на сервере
+    /// (scripts/project/owner.py), из админки поставить и снять нельзя.
+    /// </summary>
+    public const string OWNER = "platform.owner";
+
+    /// <summary>Значение <see cref="OWNER"/>: владелец защищён.</summary>
+    public const string OWNER_PROTECTED = "protected";
+
     public const string RESTRICTION_REASON = "restriction_reason";
     public const string RESTRICTED_AT = "restricted_at";
 

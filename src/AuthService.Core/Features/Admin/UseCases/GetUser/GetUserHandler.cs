@@ -77,7 +77,8 @@ public sealed class GetUserHandler(
             deletion?.ScheduledAt,
             Passkeys(credentials.Value),
             RecoveryCodes(credentials.Value),
-            await secondFactorRequirement.IsRequiredAsync(userId, cancellationToken));
+            await secondFactorRequirement.IsRequiredAsync(userId, cancellationToken),
+            user.Value.OwnerProtected);
     }
 
     // Только подписи и даты: Id, публичные ключи и секреты в карточку не попадают.

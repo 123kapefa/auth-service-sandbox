@@ -23,6 +23,7 @@ public sealed record AccountDeletionActor(Guid Id, DateTimeOffset? Authenticated
 /// </summary>
 public sealed class AccountDeletionHandler(
     IAccountDeletionStore store,
+    IIdentityAdmin identityAdmin,
     IValidator<RequestAccountDeletionRequest> validator,
     LastAdminCheck lastAdmin,
     AccountDeletionAudit audit,
@@ -59,6 +60,18 @@ public sealed class AccountDeletionHandler(
         if (await store.FindPendingAsync(actor.Id, cancellationToken) is { } pending)
         {
             return ToResponse(pending);
+        }
+
+        // Защищённый владелец проекта не удаляет себя запросом: защита снимается только на сервере (ADR 0035).
+        Result<IdentityUser, Error> self = await identityAdmin.GetUserAsync(actor.Id, cancellationToken);
+        if (self.IsFailure)
+        {
+            return self.Error;
+        }
+
+        if (self.Value.OwnerProtected)
+        {
+            return AccountDeletionErrors.OwnerProtected();
         }
 
         Result<IReadOnlyList<string>, Error> apps = await lastAdmin.LastAdminOfAsync(actor.Id, cancellationToken);

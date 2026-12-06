@@ -113,6 +113,75 @@ public sealed class KeycloakAdminClientTests : IDisposable
     }
 
     [Fact]
+    public async Task GetUser_OwnerMark_OnlyTheExactValueProtects()
+    {
+        Assert.False((await CreateClient().GetUserAsync(_userId, default)).Value.OwnerProtected); // у обычного человека метки нет
+
+        _keycloak.OwnerMark = true;
+        Assert.True((await CreateClient().GetUserAsync(_userId, default)).Value.OwnerProtected);
+    }
+
+    [Fact]
+    public async Task CreateUser_PostsLoginEmailAndAttributes_ReturnsIdFromLocation()
+    {
+        Result<Guid, Error> result = await CreateClient().CreateUserAsync(
+            new NewUser("owner@example.com", "owner@example.com", true, new Dictionary<string, string> { ["active_mode"] = "admin", ["platform.owner"] = "protected" }),
+            default);
+
+        Assert.Equal(Guid.Parse(_keycloak.CreatedId), result.Value);
+        (string url, string? bearer) = Assert.Single(_keycloak.AdminRequests);
+        Assert.Equal($"{ADMIN}/users", url);
+        Assert.Equal("service-token", bearer);
+        using System.Text.Json.JsonDocument sent = System.Text.Json.JsonDocument.Parse(Assert.Single(_keycloak.Bodies));
+        Assert.Equal("owner@example.com", sent.RootElement.GetProperty("username").GetString());
+        Assert.Equal("owner@example.com", sent.RootElement.GetProperty("email").GetString());
+        Assert.True(sent.RootElement.GetProperty("enabled").GetBoolean());
+        Assert.True(sent.RootElement.GetProperty("emailVerified").GetBoolean());
+        Assert.Equal("admin", sent.RootElement.GetProperty("attributes").GetProperty("active_mode")[0].GetString());
+        Assert.Equal("protected", sent.RootElement.GetProperty("attributes").GetProperty("platform.owner")[0].GetString());
+        Assert.False(sent.RootElement.TryGetProperty("credentials", out _)); // пароль — отдельным запросом
+    }
+
+    [Fact]
+    public async Task CreateUser_Conflict409_IsUserExists_AndServerError_IsUnavailable()
+    {
+        NewUser user = new("owner@example.com", null, false, new Dictionary<string, string>());
+
+        _keycloak.PostStatus = HttpStatusCode.Conflict;
+        Error exists = (await CreateClient().CreateUserAsync(user, default)).Error;
+        _keycloak.PostStatus = HttpStatusCode.InternalServerError;
+        Error down = (await CreateClient().CreateUserAsync(user, default)).Error;
+
+        Assert.Equal(("users.exists", ErrorType.CONFLICT), (exists.Messages[0].Code, exists.Type));
+        Assert.Equal("auth.provider.unavailable", down.Messages[0].Code);
+    }
+
+    [Fact]
+    public async Task SetPassword_PutsPermanentPassword_ToResetPassword()
+    {
+        UnitResult<Error> result = await CreateClient().SetPasswordAsync(_userId, "Correct-Horse-Battery-9", default);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal($"{ADMIN}/users/{_userId}/reset-password", Assert.Single(_keycloak.AdminRequests).Url);
+        using System.Text.Json.JsonDocument sent = System.Text.Json.JsonDocument.Parse(Assert.Single(_keycloak.Bodies));
+        Assert.Equal("password", sent.RootElement.GetProperty("type").GetString());
+        Assert.Equal("Correct-Horse-Battery-9", sent.RootElement.GetProperty("value").GetString());
+        Assert.False(sent.RootElement.GetProperty("temporary").GetBoolean()); // человека не просят сменить пароль при входе
+    }
+
+    [Fact]
+    public async Task SetPassword_400_IsPasswordRejected_AndServerError_IsUnavailable()
+    {
+        _keycloak.PutStatus = HttpStatusCode.BadRequest;
+        Error rejected = (await CreateClient().SetPasswordAsync(_userId, "x", default)).Error;
+        _keycloak.PutStatus = HttpStatusCode.InternalServerError;
+        Error down = (await CreateClient().SetPasswordAsync(_userId, "x", default)).Error;
+
+        Assert.Equal(("users.password_rejected", ErrorType.VALIDATION), (rejected.Messages[0].Code, rejected.Type));
+        Assert.Equal("auth.provider.unavailable", down.Messages[0].Code);
+    }
+
+    [Fact]
     public async Task UpdateUser_Conflict409OnUsername_IsPhoneTaken_NotProviderFailure()
     {
         _keycloak.PutStatus = HttpStatusCode.Conflict;
@@ -306,6 +375,13 @@ public sealed class KeycloakAdminClientTests : IDisposable
 
         public HttpStatusCode PutStatus { get; set; } = HttpStatusCode.NoContent;
 
+        public HttpStatusCode PostStatus { get; set; } = HttpStatusCode.Created;
+
+        /// <summary>В карточке пользователя есть метка защищённого владельца (атрибут platform.owner = protected).</summary>
+        public bool OwnerMark { get; set; }
+
+        public string CreatedId { get; set; } = "f6d0c3a2-1b2c-4d5e-8f90-a1b2c3d4e5f6";
+
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             string url = request.RequestUri!.ToString();
@@ -316,6 +392,18 @@ public sealed class KeycloakAdminClientTests : IDisposable
                 {
                     Bodies.Add(await request.Content!.ReadAsStringAsync(cancellationToken));
                     return new HttpResponseMessage(PutStatus);
+                }
+
+                if (request.Method == HttpMethod.Post && url.EndsWith("/users", StringComparison.Ordinal))
+                {
+                    Bodies.Add(await request.Content!.ReadAsStringAsync(cancellationToken));
+                    HttpResponseMessage created = new(PostStatus);
+                    if (PostStatus == HttpStatusCode.Created)
+                    {
+                        created.Headers.Location = new Uri($"{ADMIN}/users/{CreatedId}");
+                    }
+
+                    return created;
                 }
 
                 if (url.Contains("/users?", StringComparison.Ordinal))
@@ -354,7 +442,7 @@ public sealed class KeycloakAdminClientTests : IDisposable
                     return Json(HttpStatusCode.OK, EVENTS);
                 }
 
-                return Json(UserStatus, UserStatus == HttpStatusCode.OK ? USER : """{"error":"User not found"}""");
+                return Json(UserStatus, UserStatus == HttpStatusCode.OK ? (OwnerMark ? USER.Replace("\"attributes\": {", "\"attributes\": { \"platform.owner\": [\"protected\"],", StringComparison.Ordinal) : USER) : """{"error":"User not found"}""");
             }
 
             if (request.Method == HttpMethod.Get)

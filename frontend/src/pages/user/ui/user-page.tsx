@@ -94,7 +94,14 @@ export function UserPage() {
           <dt className="text-muted-foreground">Почта</dt>
           <dd>{user.email ?? "—"}</dd>
           <dt className="text-muted-foreground">Роль</dt>
-          <dd>{user.role}</dd>
+          <dd>
+            {user.role}{" "}
+            {user.ownerProtected && (
+              <Badge variant="solid" title="Другие админы не могут блокировать его, закрывать доступ, сбрасывать пароль и второй фактор. Снять защиту может только тот, у кого есть доступ к серверу.">
+                защищённый владелец
+              </Badge>
+            )}
+          </dd>
           <dt className="text-muted-foreground">Режимы</dt>
           <dd>
             {user.availableRoles.join(", ")} · активный: {user.activeMode ?? "—"}

@@ -44,13 +44,14 @@ public sealed class UserSessionsEndpoints : IEndpoint
 
     private static async Task<EndpointResult<SessionsResponse>> LogoutAsync(
         Guid userId,
+        [FromServices] CurrentUser caller,
         [FromServices] AdminTargets targets,
         [FromServices] AccessRevoker revoker,
         [FromServices] AdminAudit audit,
         [FromServices] SessionsHandler sessions,
         CancellationToken cancellationToken)
     {
-        Result<IdentityUser, Error> user = await targets.FindAsync(userId, onlyCustomers: false, cancellationToken);
+        Result<IdentityUser, Error> user = await targets.FindForChangeAsync(caller.Id, userId, onlyCustomers: false, cancellationToken);
         if (user.IsFailure)
         {
             return Result.Failure<SessionsResponse, Error>(user.Error);
