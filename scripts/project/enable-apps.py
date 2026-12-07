@@ -35,8 +35,13 @@ def enable(admin):
     api = first_client(admin, "auth-api", "sandbox-api")
     admin.call("POST", f"/clients/{api['id']}/roles", {
         "name": PERMISSION, "description": "Приложения проекта: создать, сменить адреса возврата",
-        "attributes": {"kind": ["permission"], "source": ["code"]}}, ok=(409,))
+        "attributes": {"kind": ["permission"], "source": ["code"], "stepUp": ["recent"]}}, ok=(409,))
     permission = admin.role(api["id"], PERMISSION)
+    # Создание приложений — опасное действие: нужен свежий вход (step-up recent, ADR 0031/0036). Уровень ставим и на уже созданную роль.
+    if (permission.get("attributes") or {}).get("stepUp") != ["recent"]:
+        permission["attributes"] = {**(permission.get("attributes") or {}), "stepUp": ["recent"]}
+        admin.call("PUT", f"/clients/{api['id']}/roles/{PERMISSION}", permission)
+        permission = admin.role(api["id"], PERMISSION)
     admin.call("POST", f"/clients/{api['id']}/roles/admin/composites", [permission])
     return account["username"], api["clientId"]
 

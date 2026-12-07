@@ -34,6 +34,7 @@ public static class DependencyInjectionExtensions
         services.AddHttpClient<IIdentityAdmin, KeycloakAdminClient>();
         services.AddHttpClient<IServiceRegistry, KeycloakServiceRegistry>();
         services.AddHttpClient<IProjectBranding, KeycloakBranding>();
+        services.AddHttpClient<IProjectApps, KeycloakProjectApps>();
         services.AddHttpClient<IProjectCodes, KeycloakCodes>();
         services.AddHttpClient<IProjectSignIn, KeycloakSignIn>();
         services.AddHttpClient<IProjectConsent, KeycloakConsent>();

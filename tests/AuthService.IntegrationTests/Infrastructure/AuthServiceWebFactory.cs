@@ -84,6 +84,8 @@ public sealed class AuthServiceWebFactory : WebApplicationFactory<Program>
     /// <summary>Оформление проекта в памяти вместо плагина Keycloak.</summary>
     public FakeProjectBranding Branding { get; } = new();
 
+    public FakeProjectApps ProjectApps { get; } = new();
+
     /// <summary>Настройки кодов проекта в памяти вместо плагина Keycloak.</summary>
     public FakeProjectCodes Codes { get; } = new();
 
@@ -258,6 +260,8 @@ public sealed class AuthServiceWebFactory : WebApplicationFactory<Program>
             services.AddSingleton<ILoginDeviceStore>(LoginDevices);
             services.RemoveAll<IProjectBranding>();
             services.AddSingleton<IProjectBranding>(Branding);
+            services.RemoveAll<IProjectApps>();
+            services.AddSingleton<IProjectApps>(ProjectApps);
             services.RemoveAll<IProjectCodes>();
             services.AddSingleton<IProjectCodes>(Codes);
             services.RemoveAll<IProjectSignIn>();
