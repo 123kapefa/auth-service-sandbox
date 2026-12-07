@@ -2,6 +2,7 @@ export {
   apiClient,
   createApiClient,
   setAccessChangedListener,
+  STEP_UP_REQUIRED,
   unwrap,
   type AccessChanges,
   type AuthHandlers,

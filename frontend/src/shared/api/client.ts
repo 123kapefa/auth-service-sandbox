@@ -23,6 +23,30 @@ export interface AuthHandlers {
   onAccessChanged: (changes: AccessChanges) => void;
   /** Сессии нет или она кончилась: на вход, с возвратом сюда. */
   redirectToLogin: () => void;
+  /** Действие требует свежего входа (step-up, ADR 0031): на повторный вход с возвратом сюда. Нет обработчика — обычная ошибка. */
+  redirectToReauth?: () => void;
+}
+
+/** Код сервиса: у права есть уровень подтверждения, а вход не свежий. Токен обновлять бесполезно — нужен повторный вход. */
+export const STEP_UP_REQUIRED = "auth.step_up_required";
+
+// Если сразу после повторного входа сервис снова просит подтверждение, второй раз не уходим: иначе — бесконечный круг.
+const REAUTH_GUARD_KEY = "auth.reauth-at";
+const REAUTH_GUARD_MS = 60_000;
+
+function reauthAllowed(): boolean {
+  try {
+    const last = Number(window.sessionStorage.getItem(REAUTH_GUARD_KEY) ?? 0);
+    if (Date.now() - last < REAUTH_GUARD_MS) {
+      return false;
+    }
+
+    window.sessionStorage.setItem(REAUTH_GUARD_KEY, String(Date.now()));
+  } catch {
+    // хранилище недоступно — защиты от круга нет, но и без неё один переход безопасен
+  }
+
+  return true;
 }
 
 interface RetryConfig extends InternalAxiosRequestConfig {
@@ -80,7 +104,23 @@ export function createApiClient(handlers: AuthHandlers, adapter?: AxiosAdapter):
     },
     async (error: AxiosError<Envelope<unknown>>) => {
       const config = error.config as RetryConfig | undefined;
-      if (error.response?.status === 401 && config && !config._isRetry) {
+      const first = error.response?.data?.error?.messages?.[0];
+      if (
+        error.response?.status === 401 &&
+        first?.code === STEP_UP_REQUIRED &&
+        handlers.redirectToReauth &&
+        reauthAllowed()
+      ) {
+        handlers.redirectToReauth();
+        return new Promise<never>(() => undefined); // уходим на вход: экран не успевает показать ошибку
+      }
+
+      if (
+        error.response?.status === 401 &&
+        first?.code !== STEP_UP_REQUIRED &&
+        config &&
+        !config._isRetry
+      ) {
         config._isRetry = true;
         try {
           const changes = await refresh();
@@ -98,7 +138,7 @@ export function createApiClient(handlers: AuthHandlers, adapter?: AxiosAdapter):
         throw error; // refresh не принят — решает вызвавший refresh()
       }
 
-      if (error.response?.status === 401) {
+      if (error.response?.status === 401 && first?.code !== STEP_UP_REQUIRED) {
         return leaveForLogin(); // и после обновления 401 — сессию отозвали
       }
 
@@ -124,6 +164,8 @@ export const apiClient = createApiClient({
   onAccessChanged: (changes) => accessChangedListener(changes),
   redirectToLogin: () =>
     window.location.assign(loginUrl(window.location.pathname + window.location.search)),
+  redirectToReauth: () =>
+    window.location.assign(loginUrl(window.location.pathname + window.location.search, true)),
 });
 
 /** Результат из Envelope (ошибки уже брошены интерсептором). */
