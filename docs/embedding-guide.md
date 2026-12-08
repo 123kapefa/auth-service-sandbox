@@ -65,6 +65,8 @@ REALM=shop scripts/keycloak/registration-token.sh                               
 
 ## 3. Подключить приложение
 
+Админ проекта создаёт приложение в админке, раздел «Приложения» ([project-apps.md](project-apps.md)): код, название, роль по умолчанию и адреса возврата. Скрипт ниже — то же самое из консоли: для автоматической установки и сервисов без людей.
+
 ```bash
 # Приложение, куда входят люди: роль по умолчанию — у всех; --web — страница приложения (вход с неё)
 scripts/project/add-app.py shop orders "Заказы" --default-role customer --web https://shop.example.com

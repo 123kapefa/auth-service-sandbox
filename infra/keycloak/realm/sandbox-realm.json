@@ -639,6 +639,12 @@
         "description": "Служебная: менять настройки входа и кодов проекта (плагин platform-codes) — у учётки сервиса входа",
         "composite": false,
         "clientRole": false
+      },
+      {
+        "name": "manage-apps",
+        "description": "Служебная: создавать приложения проекта и менять адреса возврата (плагин platform-apps) — у учётки сервиса входа",
+        "composite": false,
+        "clientRole": false
       }
     ],
     "client": {
@@ -707,7 +713,8 @@
                 "services.manage",
                 "branding.manage",
                 "sign-in.manage",
-                "invitations.manage"
+                "invitations.manage",
+                "apps.manage"
               ]
             }
           },
@@ -899,6 +906,23 @@
             ],
             "source": [
               "code"
+            ]
+          }
+        },
+        {
+          "name": "apps.manage",
+          "description": "Приложения проекта: создать, сменить адреса возврата",
+          "composite": false,
+          "clientRole": true,
+          "attributes": {
+            "kind": [
+              "permission"
+            ],
+            "source": [
+              "code"
+            ],
+            "stepUp": [
+              "recent"
             ]
           }
         },
@@ -2239,7 +2263,8 @@
       },
       "realmRoles": [
         "manage-branding",
-        "manage-sign-in"
+        "manage-sign-in",
+        "manage-apps"
       ]
     },
     {

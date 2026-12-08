@@ -6,6 +6,7 @@ using AuthService.Core.Features.Admin.UseCases.AppAccess;
 using AuthService.Core.Features.Admin.UseCases.AppUserRoles;
 using AuthService.Core.Features.Admin.UseCases.AppUsers;
 using AuthService.Core.Features.Admin.UseCases.BrandingSettings;
+using AuthService.Core.Features.Admin.UseCases.ProjectApps;
 using AuthService.Core.Features.Admin.UseCases.GetUser;
 using AuthService.Core.Features.Admin.UseCases.GetUsers;
 using AuthService.Core.Features.Admin.UseCases.Journal;
@@ -116,6 +117,7 @@ public static class Registration
         services.AddScoped<AppCatalogHandler>();
         services.AddScoped<BrandingHandler>();
         services.AddScoped<AppBrandingHandler>();
+        services.AddScoped<ProjectAppsHandler>();
         services.AddScoped<CodeSettingsHandler>();
         services.AddScoped<ProjectSignInHandler>();
         services.AddScoped<ConsentSettingsHandler>();

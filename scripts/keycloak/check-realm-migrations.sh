@@ -39,12 +39,12 @@ profile_locked() {
 account_clients() { echo "$(kc_get "/clients?clientId=account" 'r[0]["enabled"]')/$(kc_get "/clients?clientId=account-console" 'r[0]["enabled"]')"; }
 # Шаг «подтвердите, что аккаунт ваш» при привязке внешнего входа (миграция 0011): последний в сценарии «platform link existing».
 link_step() { kc_get "/authentication/flows/platform%20link%20existing/executions" '[e["providerId"] + "/" + e["requirement"] for e in r if e["providerId"] != "idp-confirm-link"]'; }
-# Всё, что дают миграции 0001 (6б), 0002 (10), 0003 (сброс пароля), 0004 (кабинет Keycloak) 0006 (согласие), 0009 (второй фактор для ролей с правами управления), 0007 (слушатель событий без логина в логе) 0008 (право смены номера за человека, разрешение менять логин-номер и закрытый для пользователей профиль) 0010 (проверка паролей по базам утечек) и 0011 (привязка внешнего входа кодом), — одной строкой.
+# Всё, что дают миграции 0001 (6б), 0002 (10), 0003 (сброс пароля), 0004 (кабинет Keycloak) 0006 (согласие), 0009 (второй фактор для ролей с правами управления), 0007 (слушатель событий без логина в логе) 0008 (право смены номера за человека, разрешение менять логин-номер и закрытый для пользователей профиль) 0010 (проверка паролей по базам утечек), 0011 (привязка внешнего входа кодом) и 0012 (приложения из админки: роль manage-apps и право apps.manage), — одной строкой.
 migrated() {
   echo "почта: $(kc_get /authentication/required-actions/UPDATE_EMAIL 'r["enabled"], r["config"].get("verifyEmail")')" \
     "· возврат: $(kc_get "/clients/$BFF_ID" 'bool(r.get("baseUrl"))')" \
     "· учётка: $(kc_get "/users/$SA_ID/role-mappings/realm" 'sorted(x["name"] for x in r if x["name"].startswith("manage-"))')" \
-    "· admin: $(kc_get "/clients/$API_ID/roles/admin/composites" 'sorted(x["name"] for x in r if x["name"] in ("branding.manage", "invitations.manage", "sign-in.manage", "users.phone.change"))')" \
+    "· admin: $(kc_get "/clients/$API_ID/roles/admin/composites" 'sorted(x["name"] for x in r if x["name"] in ("apps.manage", "branding.manage", "invitations.manage", "sign-in.manage", "users.phone.change"))')" \
     "· номер: $(kc_get /authentication/required-actions/platform-update-phone 'r["enabled"]')" \
     "· ключ: $(kc_get /authentication/required-actions/platform-passkey-offer 'r["enabled"]')" \
     "· согласие: $(kc_get /authentication/required-actions/platform-consent 'r["enabled"], r["defaultAction"]')" \
@@ -68,7 +68,7 @@ snapshot() {
 # deploy — развёртывание: контейнер мигратора, как при docker compose up. Печатает его вывод.
 deploy() { COMPOSE_IGNORE_ORPHANS=1 docker compose --project-directory "$ROOT" --progress quiet run --rm --no-deps realm-migrator 2>&1; }
 
-TEMPLATE="почта: True true · возврат: True · учётка: ['manage-branding', 'manage-sign-in'] · admin: ['branding.manage', 'invitations.manage', 'sign-in.manage', 'users.phone.change'] · номер: True · ключ: True · согласие: True False · второй фактор: True False · слушатели: ['platform-event-log'] · логин: True · профиль: True · капча: True · сброс: platform reset credentials: platform-reset-choose-user · кабинет Keycloak: False/False · пароли: True · привязка: ['platform-link-confirm/REQUIRED']"
+TEMPLATE="почта: True true · возврат: True · учётка: ['manage-apps', 'manage-branding', 'manage-sign-in'] · admin: ['apps.manage', 'branding.manage', 'invitations.manage', 'sign-in.manage', 'users.phone.change'] · номер: True · ключ: True · согласие: True False · второй фактор: True False · слушатели: ['platform-event-log'] · логин: True · профиль: True · капча: True · сброс: platform reset credentials: platform-reset-choose-user · кабинет Keycloak: False/False · пароли: True · привязка: ['platform-link-confirm/REQUIRED']"
 
 echo "1. Стенд из шаблона"
 check "realm — как из шаблона, версия — последняя" "$(migrated) / $(kc_get "" 'r["attributes"].get("platform.realmVersion")')" "$TEMPLATE / $LATEST"
@@ -86,9 +86,10 @@ for action in platform-update-phone platform-passkey-offer platform-consent plat
 done
 kc_put PUT "/clients/$BFF_ID" "$(kc_get "/clients/$BFF_ID" 'json.dumps({**r, "baseUrl": ""})')" > /dev/null
 kc_put DELETE "/clients/$API_ID/roles/admin/composites" \
-  "[$(kc_get "/clients/$API_ID/roles/branding.manage" 'json.dumps(r)'), $(kc_get "/clients/$API_ID/roles/sign-in.manage" 'json.dumps(r)'), $(kc_get "/clients/$API_ID/roles/invitations.manage" 'json.dumps(r)'), $(kc_get "/clients/$API_ID/roles/users.phone.change" 'json.dumps(r)')]" > /dev/null
+  "[$(kc_get "/clients/$API_ID/roles/apps.manage" 'json.dumps(r)'), $(kc_get "/clients/$API_ID/roles/branding.manage" 'json.dumps(r)'), $(kc_get "/clients/$API_ID/roles/sign-in.manage" 'json.dumps(r)'), $(kc_get "/clients/$API_ID/roles/invitations.manage" 'json.dumps(r)'), $(kc_get "/clients/$API_ID/roles/users.phone.change" 'json.dumps(r)')]" > /dev/null
 kc_put DELETE /roles/manage-branding "" > /dev/null
 kc_put DELETE /roles/manage-sign-in "" > /dev/null
+kc_put DELETE /roles/manage-apps "" > /dev/null   # миграция 0012: роль приложений из админки
 CSP_OLD=$(kc_get "" 'r["browserSecurityHeaders"]["contentSecurityPolicy"].replace(" '"$CAPTCHA"'", "")')
 kc_put PUT "" "$(kc_get "" 'json.dumps({"browserSecurityHeaders": {**r["browserSecurityHeaders"], "contentSecurityPolicy": "'"$CSP_OLD"'"}, "attributes": {k: v for k, v in r["attributes"].items() if k != "platform.realmVersion"}})')" > /dev/null
 # Профиль пользователя (миграция 0008) — как до неё: username правит и сам человек, неуправляемые атрибуты (phone) открыты.

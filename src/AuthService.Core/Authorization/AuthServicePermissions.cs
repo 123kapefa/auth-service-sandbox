@@ -1,3 +1,4 @@
+using AuthService.Contracts.Services;
 using PlatformAuth;
 
 namespace AuthService.Core.Authorization;
@@ -47,6 +48,12 @@ public static class AuthServicePermissions
     {
         /// <summary>Оформление проекта: название, логотип, цвет и тема страниц входа — только админ проекта.</summary>
         public const string MANAGE = "branding.manage";
+    }
+
+    public static class Apps
+    {
+        /// <summary>Приложения проекта: создать, сменить адреса возврата — только админ проекта, со свежим входом (step-up recent, ADR 0036).</summary>
+        public const string MANAGE = "apps.manage";
     }
 
     public static class StaffInvitations
@@ -101,6 +108,7 @@ public static class AuthServicePermissions
         new(Roles.MANAGE, "Роли и права приложения"),
         new(ProjectServices.MANAGE, "Сервисы проекта и их ключи доступа"),
         new(Branding.MANAGE, "Оформление проекта: название, логотип, цвет, тема"),
+        new(Apps.MANAGE, "Приложения проекта: создать, сменить адреса возврата", StepUpLevels.RECENT),
         new(StaffInvitations.MANAGE, "Приглашения сотрудников в приложение"),
         new(SignIn.MANAGE, "Вход и коды: каналы, страны, лимиты, бюджет и расход"),
         new(ServiceAccess.USERS_READ, "Сервис: читать пользователя"),

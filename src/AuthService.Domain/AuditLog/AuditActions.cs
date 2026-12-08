@@ -65,6 +65,9 @@ public static class AuditActions
     public const string PROJECT_BRANDING_CHANGED = "ProjectBrandingChanged";
     public const string APP_BRANDING_CHANGED = "AppBrandingChanged";
 
+    public const string PROJECT_APP_CREATED = "ProjectAppCreated";
+    public const string PROJECT_APP_WEB_CHANGED = "ProjectAppWebChanged";
+
     public const string PROJECT_CODES_CHANGED = "ProjectCodesChanged";
     public const string PROJECT_SIGN_IN_CHANGED = "ProjectSignInChanged";
     public const string PROJECT_CONSENT_CHANGED = "ProjectConsentChanged";

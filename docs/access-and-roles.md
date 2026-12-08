@@ -178,6 +178,7 @@ Access-токен живёт 15 минут. Сервис проверяет по
 | `PUT /auth/admin/apps/{clientId}/users/{id}/roles { roles }` | `users.roles.manage` | выданные роли (ровно этот список) |
 | `GET /auth/admin/audit`, `GET /auth/admin/login-events` | `audit.view` | журнал действий и входов |
 | `GET/PUT /auth/admin/branding` | `branding.manage` | оформление проекта |
+| `GET/POST /auth/admin/apps`, `PUT /auth/admin/apps/{code}/web { webUrls }` | `apps.manage` (только админ проекта, со свежим входом) | приложения проекта: список, создать `{ code, name, defaultRole?, webUrls? }`, заменить адреса возврата. [project-apps.md](project-apps.md) |
 | `GET/PUT /auth/admin/codes/settings`, `/sign-in/methods` | `sign-in.manage` | коды и способы входа |
 | `GET/PUT /auth/admin/second-factor-settings { enabled }` | `sign-in.manage` | второй фактор для администраторов: включено ли. `PUT` — после недавнего входа; включить может только тот, у кого самого есть приложение-аутентификатор или ключ доступа (`second_factor.caller_unprotected`) |
 | `GET/PUT /auth/admin/pwned-password-settings { enabled }` | `sign-in.manage` | проверка паролей по базам утечек; в ответе ещё `available` (сервис проверки не выключен настройкой сервера) |

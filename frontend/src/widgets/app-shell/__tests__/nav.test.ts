@@ -75,4 +75,16 @@ describe("navItems", () => {
       labels(session(["users.view", "users.block"], [app("sandbox-api", ["users.block"], true)])),
     ).toEqual(["Обзор", "Пользователи"]);
   });
+
+  it("«Приложения» — только с apps.manage, не путается с пунктами самих приложений", () => {
+    const admin = session(
+      ["users.view", "apps.manage"],
+      [app("orders", ["users.roles.manage"], true)],
+    );
+
+    expect(labels(admin)).toEqual(["Обзор", "Пользователи", "Приложения", "orders"]);
+    expect(labels(session(["users.view"]))).not.toContain("Приложения");
+    const item = navItems(accessOf(admin)).find((entry) => entry.label === "Приложения");
+    expect(item).toMatchObject({ to: "/apps", end: true });
+  });
 });

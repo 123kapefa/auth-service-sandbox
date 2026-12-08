@@ -27,6 +27,10 @@ export function navItems(access: AdminAccess): NavItem[] {
     items.push({ to: "/subscriptions", label: "Подписки" });
   }
 
+  if (access.projectApps) {
+    items.push({ to: "/apps", label: "Приложения", end: true });
+  }
+
   if (access.projectBranding) {
     items.push({ to: "/branding", label: "Оформление" });
   }

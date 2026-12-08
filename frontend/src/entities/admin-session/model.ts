@@ -13,6 +13,7 @@ export const Permissions = {
   servicesManage: "services.manage",
   brandingManage: "branding.manage",
   signInManage: "sign-in.manage",
+  appsManage: "apps.manage",
   invitationsManage: "invitations.manage",
 } as const;
 
@@ -30,6 +31,8 @@ export function accessOf(session: AdminSession) {
     projectBranding: project.has(Permissions.brandingManage),
     /** Вход и коды: способы входа проекта, каналы и лимиты кодов — только админ проекта. */
     projectSignIn: project.has(Permissions.signInManage),
+    /** Создать приложение и сменить адреса возврата — только админ проекта. */
+    projectApps: project.has(Permissions.appsManage),
     /** Приложения под управлением (у админа приложения — только своё). */
     apps: session.apps,
     /** Есть ли что делать в админке вообще. */
@@ -39,6 +42,7 @@ export function accessOf(session: AdminSession) {
       project.has(Permissions.servicesManage) ||
       project.has(Permissions.brandingManage) ||
       project.has(Permissions.signInManage) ||
+      project.has(Permissions.appsManage) ||
       session.apps.length > 0,
   };
 }

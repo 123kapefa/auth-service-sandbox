@@ -6,3 +6,4 @@ platform.keycloak.auth.ConsentSettingsResourceFactory
 platform.keycloak.auth.AdminSecondFactorSettingsResourceFactory
 platform.keycloak.auth.PwnedSettingsResourceFactory
 platform.keycloak.auth.PhoneSettingsResourceFactory
+platform.keycloak.auth.AppsResourceFactory

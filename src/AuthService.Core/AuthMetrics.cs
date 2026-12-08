@@ -56,6 +56,11 @@ public static class AuthMetrics
         description: "Первичная настройка (16.1.1): created — первый админ создан; closed — настройка закрыта (404); code_rejected — код не подошёл (неверный или лимит попыток); "
             + "invalid — запрос неверен по форме; contact_taken — почта или номер заняты; password_rejected — пароль не прошёл политику проекта; error — не вышло (Keycloak или база).");
 
+    private static readonly Counter<long> _projectApps = _meter.CreateCounter<long>(
+        "project_apps",
+        description: "Приложения проекта из админки (16.1.2): action — create (создать) или web (сменить адреса возврата); result — ok, invalid (значение не принято), exists (код занят), not_found, error "
+            + "(Keycloak недоступен или сервису не выдана роль manage-apps).");
+
     private static readonly Counter<long> _retentionDeleted = _meter.CreateCounter<long>(
         "retention_deleted",
         description: "Удалено по сроку хранения (15.4): kind — audit (журнал действий), login_devices (устройства входа), invitations (приглашения в конечных статусах), "
@@ -205,6 +210,14 @@ public static class AuthMetrics
             _accountDeletions.Add(0, Result(result));
         }
 
+        foreach (string action in new[] { "create", "web" })
+        {
+            foreach (string result in new[] { "ok", "invalid", "exists", "not_found", "error" })
+            {
+                _projectApps.Add(0, new KeyValuePair<string, object?>("action", action), Result(result));
+            }
+        }
+
         foreach (string result in new[] { "created", "closed", "code_rejected", "invalid", "contact_taken", "password_rejected", "error" })
         {
             _firstSetup.Add(0, Result(result));
@@ -257,6 +270,10 @@ public static class AuthMetrics
     public static void InvitationResult(string result) => _invitations.Add(1, Result(result));
 
     public static void AccountDeletionResult(string result) => _accountDeletions.Add(1, Result(result));
+
+    /// <summary>Итог действия с приложением проекта (16.1.2): action — create или web. Только метки: ни кодов, ни адресов.</summary>
+    public static void ProjectAppResult(string action, string result) =>
+        _projectApps.Add(1, new KeyValuePair<string, object?>("action", action), Result(result));
 
     /// <summary>Итог запроса первичной настройки (16.1.1). Только метка итога: ни кода, ни почты, ни пароля.</summary>
     public static void FirstSetupResult(string result) => _firstSetup.Add(1, Result(result));

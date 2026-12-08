@@ -56,7 +56,7 @@ public sealed partial class PermissionCatalogSync(
         Dictionary<string, AppRole> byName = existing.Value.ToDictionary(role => role.Name, StringComparer.Ordinal);
         foreach (PermissionDefinition permission in AuthServicePermissions.Catalog)
         {
-            var wanted = new AppRole(null, permission.Name, permission.Description, AppRoleKinds.PERMISSION, AppRoleKinds.SOURCE_CODE, false);
+            var wanted = new AppRole(null, permission.Name, permission.Description, AppRoleKinds.PERMISSION, AppRoleKinds.SOURCE_CODE, false, StepUp: permission.StepUp);
             UnitResult<Error> result = UnitResult.Success<Error>();
             if (!byName.TryGetValue(permission.Name, out AppRole? found))
             {
@@ -65,11 +65,12 @@ public sealed partial class PermissionCatalogSync(
             }
             else if (!string.Equals(found.Description, permission.Description, StringComparison.Ordinal)
                      || !string.Equals(found.Kind, AppRoleKinds.PERMISSION, StringComparison.Ordinal)
-                     || !string.Equals(found.Source, AppRoleKinds.SOURCE_CODE, StringComparison.Ordinal))
+                     || !string.Equals(found.Source, AppRoleKinds.SOURCE_CODE, StringComparison.Ordinal)
+                     || (permission.StepUp is not null && !string.Equals(found.StepUp, permission.StepUp, StringComparison.Ordinal)))
             {
                 // Атрибуты, которых код не объявляет (усиление подтверждения админом, объявленное приложением), остаются как были.
                 result = await identityAdmin.UpdateAppRoleAsync(
-                    clientId, found with { Description = wanted.Description, Kind = wanted.Kind, Source = wanted.Source }, cancellationToken);
+                    clientId, found with { Description = wanted.Description, Kind = wanted.Kind, Source = wanted.Source, StepUp = wanted.StepUp ?? found.StepUp }, cancellationToken);
             }
 
             if (result.IsFailure)

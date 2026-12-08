@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using AuthService.Contracts.Services;
 using AuthService.Core.Abstractions;
 using AuthService.Core.Authorization;
 using AuthService.Core.Features.Admin.Catalog;
@@ -52,6 +53,22 @@ public sealed class PermissionCatalogTests : IClassFixture<AuthServiceWebFactory
 
         Assert.Equal("Пользователи: список и карточка", _keycloak.AppRolesOf("sandbox-api").Single(role => role.Name == AuthServicePermissions.Users.VIEW).Description);
         Assert.Contains(_keycloak.AppRolesOf("sandbox-api"), role => role.Name == "legacy.thing");
+    }
+
+    [Fact]
+    public async Task Sync_DeclaredStepUp_SetOnCreate_AndRestoredOnExisting()
+    {
+        await SyncAsync();
+        Assert.Equal(StepUpLevels.RECENT, _keycloak.AppRolesOf("sandbox-api").Single(role => role.Name == AuthServicePermissions.Apps.MANAGE).StepUp);
+
+        AppRole created = _keycloak.AppRolesOf("sandbox-api").Single(role => role.Name == AuthServicePermissions.Apps.MANAGE);
+        await _keycloak.UpdateAppRoleAsync("sandbox-api", created with { StepUp = null }, default);
+        await SyncAsync();
+
+        Assert.Equal(StepUpLevels.RECENT, _keycloak.AppRolesOf("sandbox-api").Single(role => role.Name == AuthServicePermissions.Apps.MANAGE).StepUp);
+        Assert.All(
+            _keycloak.AppRolesOf("sandbox-api").Where(role => role.Name != AuthServicePermissions.Apps.MANAGE && role.Kind == AppRoleKinds.PERMISSION),
+            role => Assert.Null(role.StepUp));
     }
 
     [Fact]
