@@ -24,7 +24,9 @@ export function EditWebUrlsButton({ app }: { app: ProjectApp }) {
 
   const submit = form.handleSubmit((values) =>
     mutation.mutate(parseWebUrls(values.webUrls), {
-      onSuccess: () => {
+      onSuccess: (saved) => {
+        // В форме остаётся то, что записал сервер (он приводит адреса к виду https://хост), а не введённое.
+        form.reset({ webUrls: saved.webUrls.join("\n") });
         setOpen(false);
         notifyDone("Адреса сохранены");
       },
@@ -54,7 +56,7 @@ export function EditWebUrlsButton({ app }: { app: ProjectApp }) {
               {...form.register("webUrls")}
             />
             <p className="text-xs text-muted-foreground">
-              По одному в строке, не больше пяти. Только https (http — для localhost).
+              По одному в строке, не больше пяти. Только https (http — для localhost). Домен с национальными буквами — в виде punycode (xn--…).
             </p>
             <FieldError id={`urls-${app.code}-error`} message={error?.message} />
           </div>

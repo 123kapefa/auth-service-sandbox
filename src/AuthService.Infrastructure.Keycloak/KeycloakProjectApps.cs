@@ -11,7 +11,7 @@ using SharedKernel;
 namespace AuthService.Infrastructure.Keycloak;
 
 /// <summary>
-/// Приложения проекта через плагин Keycloak platform-apps ({realm}/platform-apps): все вызовы — токеном служебной учётки с ролью realm
+/// Приложения проекта через плагин Keycloak platform-apps ({realm}/platform-apps/apps): все вызовы — токеном служебной учётки с ролью realm
 /// manage-apps. Права manage-clients и manage-realm сервису входа для этого не нужны (ADR 0036).
 /// </summary>
 internal sealed partial class KeycloakProjectApps(
@@ -19,7 +19,7 @@ internal sealed partial class KeycloakProjectApps(
     KeycloakServiceAccount serviceAccount,
     ILogger<KeycloakProjectApps> logger) : IProjectApps
 {
-    private const string PATH = "platform-apps";
+    private const string PATH = "platform-apps/apps";
 
     public async Task<Result<IReadOnlyList<ProjectApp>, Error>> ListAsync(CancellationToken cancellationToken)
     {

@@ -83,7 +83,7 @@ export function CreateProjectAppButton() {
               {...form.register("defaultRole")}
             />
             <p className="text-xs text-muted-foreground">
-              Её получает каждый, кто вошёл в приложение. Без неё доступ выдаётся вручную.
+              Роль получат сразу все люди проекта, в том числе уже существующие. Без неё доступ выдаётся вручную.
             </p>
             <FieldError id="app-role-error" message={errors.defaultRole?.message} />
           </div>

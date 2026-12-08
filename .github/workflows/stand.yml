@@ -106,6 +106,10 @@ jobs:
       - name: check-10
         if: ${{ !cancelled() && steps.up.outcome == 'success' }}
         run: scripts/keycloak/check-10.sh 2>&1 | tee -a stand-logs/check-10.log
+      # Приложения из админки (16.1.2, ADR 0036): на две минуты ставит срок свежего входа и перезапускает сервис, в конце возвращает.
+      - name: check-apps
+        if: ${{ !cancelled() && steps.up.outcome == 'success' }}
+        run: scripts/keycloak/check-apps.sh 2>&1 | tee -a stand-logs/check-apps.log
       # Первичная настройка и защита владельца (16.1.1, ADR 0035): временно оставляет проект без админов (роль возвращает) и перезапускает сервис — поэтому последней.
       - name: check-first-setup
         if: ${{ !cancelled() && steps.up.outcome == 'success' }}

@@ -14,7 +14,7 @@ namespace AuthService.UnitTests;
 public sealed class KeycloakProjectAppsTests : IDisposable
 {
     private const string REALM = "http://keycloak:8180/realms/shop";
-    private const string APPS = $"{REALM}/platform-apps";
+    private const string APPS = $"{REALM}/platform-apps/apps";
 
     private readonly FakePlugin _keycloak = new();
 

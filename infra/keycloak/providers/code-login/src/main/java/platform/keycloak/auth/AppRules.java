@@ -64,8 +64,9 @@ final class AppRules {
 
     static Checked<String> name(String name) {
         String trimmed = name == null ? "" : name.trim();
-        if (trimmed.isEmpty() || trimmed.length() > MAX_NAME || trimmed.chars().anyMatch(Character::isISOControl)) {
-            return Checked.error("name", "Название — от 1 до " + MAX_NAME + " знаков, без управляющих символов.");
+        if (trimmed.isEmpty() || trimmed.length() > MAX_NAME || trimmed.chars().anyMatch(c -> Character.isISOControl(c) || Character.getType(c) == Character.FORMAT)) {
+            // FORMAT — невидимые знаки направления текста (U+202E и др.): ими можно визуально подделать название.
+            return Checked.error("name", "Название — от 1 до " + MAX_NAME + " знаков, без управляющих и невидимых символов.");
         }
         return Checked.of(trimmed);
     }
@@ -118,6 +119,9 @@ final class AppRules {
         }
         String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
         String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase(Locale.ROOT);
+        if (value.chars().anyMatch(c -> c > 127)) {
+            return Checked.error("webUrls", "Адрес «" + value + "» не подходит: домен с национальными буквами укажите в виде punycode (xn--…).");
+        }
         boolean local = host.equals("localhost") || host.equals("127.0.0.1");
         String path = uri.getRawPath() == null ? "" : uri.getRawPath();
         if (host.isEmpty() || uri.getUserInfo() != null || uri.getRawQuery() != null || uri.getRawFragment() != null
@@ -127,7 +131,10 @@ final class AppRules {
                 ? "Адрес «" + value + "» не подходит: без https принимаются только localhost и 127.0.0.1."
                 : bad);
         }
-        return Checked.of(scheme + "://" + host + (uri.getPort() == -1 ? "" : ":" + uri.getPort()));
+        // Порт по умолчанию отбрасывается: браузер шлёт адрес возврата без него, и с «:443» вход бы не прошёл.
+        int port = uri.getPort();
+        boolean standard = (scheme.equals("https") && port == 443) || (scheme.equals("http") && port == 80);
+        return Checked.of(scheme + "://" + host + (port == -1 || standard ? "" : ":" + port));
     }
 
     /** Описание обработчика области токена. */

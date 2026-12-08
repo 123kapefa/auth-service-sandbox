@@ -23,7 +23,7 @@ public interface IProjectApps
 /// <param name="Code">Код (clientId приложения с ролями).</param>
 /// <param name="Name">Название.</param>
 /// <param name="WebUrls">Адреса, откуда приложение открывает вход и куда возвращает после него (источники: схема и хост).</param>
-/// <param name="DefaultRole">Роль, которую получает каждый вошедший; null — нет.</param>
+/// <param name="DefaultRole">Роль по умолчанию всего проекта (её получают все люди проекта); null — нет.</param>
 public sealed record ProjectApp(string Code, string Name, IReadOnlyList<string> WebUrls, string? DefaultRole);
 
 /// <summary>Новое приложение.</summary>
@@ -32,7 +32,7 @@ public sealed record NewProjectApp(string Code, string Name, string? DefaultRole
 /// <summary>Правила, которые сервис проверяет заранее; полные — у плагина (AppRules), он же отсекает зарезервированные коды и опасные адреса.</summary>
 public static class ProjectAppRules
 {
-    public const string CODE_PATTERN = "^[a-z][a-z0-9-]{0,38}[a-z0-9]$";
+    public const string CODE_PATTERN = "^[a-z][a-z0-9-]{0,38}[a-z0-9]\\z"; // \z, не $: «$» пропускает хвостовой перевод строки
     public const int NAME_MAX_LENGTH = 100;
     public const int ROLE_MAX_LENGTH = 63;
     public const int WEB_URLS_MAX = 5;

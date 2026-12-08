@@ -63,6 +63,8 @@ services:
       OTEL_EXPORTER_OTLP_ENDPOINT: ${AUTH_OTEL_ENDPOINT:-}
       ConnectionStrings__AuthDb: Host=postgres;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}
       Keycloak__ClientSecret: ${SANDBOX_BFF_CLIENT_SECRET}
+      # Срок «свежего» входа для действий с подтверждением (step-up, ADR 0031), минут. Стенд проверок 16.1.2 ставит 2, чтобы не ждать пять.
+      StepUp__RecentMinutes: ${AUTH_STEP_UP_MINUTES:-5}
       # Прежний секрет — только на время смены (scripts/secrets/rotate-bff-secret.sh, docs/secrets.md).
       Keycloak__PreviousClientSecret: ${SANDBOX_BFF_CLIENT_SECRET_PREVIOUS:-}
       # Разрешение на регистрацию клиентов — выдача ключей сервисам (scripts/keycloak/registration-token.sh).

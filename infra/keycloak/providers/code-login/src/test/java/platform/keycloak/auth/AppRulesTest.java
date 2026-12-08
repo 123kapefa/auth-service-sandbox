@@ -140,4 +140,29 @@ class AppRulesTest {
         assertEquals("orders-web", AppRules.webClient("orders"));
         assertTrue(AppRules.contractDescription("Заказы").contains("«Заказы»"));
     }
+
+    @Test
+    void nameRejectsInvisibleDirectionMarks() {
+        assertFalse(AppRules.name("Заказы\u202Egnp").ok());
+        assertTrue(AppRules.name("Заказы").ok());
+    }
+
+    @Test
+    void defaultPortIsDropped() {
+        assertEquals(List.of("https://app.example.com", "http://localhost:3000"),
+            AppRules.webUrls(List.of("https://app.example.com:443", "http://localhost:3000")).value());
+        assertEquals(List.of("http://localhost"), AppRules.webUrls(List.of("http://localhost:80")).value());
+    }
+
+    @Test
+    void nonAsciiHostAsksForPunycode() {
+        AppRules.Checked<List<String>> checked = AppRules.webUrls(List.of("https://пример.рф"));
+        assertFalse(checked.ok());
+        assertTrue(checked.message().contains("punycode"));
+    }
+
+    @Test
+    void codeWithTrailingNewlineIsRejected() {
+        assertFalse(AppRules.code("orders\n").ok());
+    }
 }

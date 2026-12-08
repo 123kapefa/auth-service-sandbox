@@ -160,7 +160,14 @@ public final class AppsResource implements RealmResourceProvider {
         }
         ClientModel web = realm.getClientByClientId(AppRules.webClient(code));
         if (web == null) {
-            createWebClient(realm, code, client.getName() == null ? code : client.getName(), scope, urls.value());
+            try {
+                createWebClient(realm, code, client.getName() == null ? code : client.getName(), scope, urls.value());
+            } catch (ModelDuplicateException e) {
+                // Два запроса одновременно: клиент входа уже создал другой. Транзакция этого отменяется.
+                session.getTransactionManager().setRollbackOnly();
+                return Response.status(Response.Status.CONFLICT).entity(Map.of("error", "exists", "field", "webUrls",
+                    "message", "Клиент входа приложения только что создан другим запросом: повторите.")).build();
+            }
         } else {
             applyWebUrls(web, urls.value());
         }
@@ -173,6 +180,7 @@ public final class AppsResource implements RealmResourceProvider {
         ClientModel client = realm.addClient(app);
         client.setName(name);
         client.setEnabled(true);
+        client.setProtocol(OIDCLoginProtocol.LOGIN_PROTOCOL);
         client.setBearerOnly(true);
         client.setPublicClient(false);
         client.setStandardFlowEnabled(false);
@@ -234,6 +242,7 @@ public final class AppsResource implements RealmResourceProvider {
         ClientModel web = realm.addClient(AppRules.webClient(app));
         web.setName(name + ": вход");
         web.setEnabled(true);
+        web.setProtocol(OIDCLoginProtocol.LOGIN_PROTOCOL);
         web.setPublicClient(true);
         web.setStandardFlowEnabled(true);
         web.setDirectAccessGrantsEnabled(false);
@@ -259,8 +268,10 @@ public final class AppsResource implements RealmResourceProvider {
         body.put("name", client.getName());
         ClientModel web = realm.getClientByClientId(AppRules.webClient(client.getClientId()));
         List<String> urls = new ArrayList<>();
-        if (web != null && web.getWebOrigins() != null) {
-            urls.addAll(web.getWebOrigins().stream().sorted().collect(Collectors.toList()));
+        if (web != null && web.getRedirectUris() != null) {
+            // Адреса возврата как есть (без «/*» на конце): у приложения, заведённого скриптом, в них могут быть пути — админ их видит и не теряет молча.
+            urls.addAll(web.getRedirectUris().stream().map(uri -> uri.endsWith("/*") ? uri.substring(0, uri.length() - 2) : uri)
+                .distinct().sorted().collect(Collectors.toList()));
         }
         body.put("webUrls", urls);
         String defaultRole = null;
