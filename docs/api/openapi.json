@@ -3529,6 +3529,222 @@
         ]
       }
     },
+    "/auth/admin/external-login": {
+      "get": {
+        "tags": [
+          "Внешний вход проекта"
+        ],
+        "summary": "Внешний вход проекта: провайдеры (Яндекс ID), включён ли, Client ID, задан ли секрет (последние 4 знака), адрес возврата для кабинета провайдера. Секрета в ответе нет",
+        "responses": {
+          "200": {
+            "description": "Успех: данные в result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeOfIReadOnlyListOfExternalLoginProviderResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Запрос не разобран или данные не прошли проверку.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Нужен вход: токен не передан или не принят.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Недостаточно прав (причина — в коде ошибки).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Объект или адрес не найден.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Конфликт с текущим состоянием.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Слишком много запросов: повторите через время из заголовка Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Внутренняя ошибка сервера: назовите поддержке traceId.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": [ ]
+          },
+          {
+            "cookie": [ ]
+          }
+        ]
+      }
+    },
+    "/auth/admin/external-login/{alias}": {
+      "put": {
+        "tags": [
+          "Внешний вход проекта"
+        ],
+        "summary": "Настроить внешний вход: Client ID, секрет (только на запись), включить и выключить; пустое поле — не менять (нужен свежий вход)",
+        "parameters": [
+          {
+            "name": "alias",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveExternalLoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Успех: данные в result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeOfExternalLoginProviderResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Запрос не разобран или данные не прошли проверку.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Нужен вход: токен не передан или не принят.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Недостаточно прав (причина — в коде ошибки).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Объект или адрес не найден.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Конфликт с текущим состоянием.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Слишком много запросов: повторите через время из заголовка Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Внутренняя ошибка сервера: назовите поддержке traceId.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": [ ]
+          },
+          {
+            "cookie": [ ]
+          }
+        ]
+      }
+    },
     "/auth/admin/login-events": {
       "get": {
         "tags": [
@@ -12491,6 +12707,32 @@
           }
         }
       },
+      "EnvelopeOfExternalLoginProviderResponse": {
+        "required": [
+          "result",
+          "error"
+        ],
+        "type": "object",
+        "properties": {
+          "result": {
+            "$ref": "#/components/schemas/ExternalLoginProviderResponse"
+          },
+          "error": {
+            "$ref": "#/components/schemas/Error"
+          },
+          "isError": {
+            "type": "boolean"
+          },
+          "timeGenerated": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "traceId": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
       "EnvelopeOfFirstSetupResponse": {
         "required": [
           "result",
@@ -12670,6 +12912,36 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/EventTypeResponse"
+            },
+            "nullable": true
+          },
+          "error": {
+            "$ref": "#/components/schemas/Error"
+          },
+          "isError": {
+            "type": "boolean"
+          },
+          "timeGenerated": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "traceId": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "EnvelopeOfIReadOnlyListOfExternalLoginProviderResponse": {
+        "required": [
+          "result",
+          "error"
+        ],
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExternalLoginProviderResponse"
             },
             "nullable": true
           },
@@ -13674,6 +13946,49 @@
           }
         }
       },
+      "ExternalLoginProviderResponse": {
+        "required": [
+          "alias",
+          "configured",
+          "enabled",
+          "clientId",
+          "secretSet",
+          "secretHint",
+          "secretUpdatedAt",
+          "callbackUrl"
+        ],
+        "type": "object",
+        "properties": {
+          "alias": {
+            "type": "string"
+          },
+          "configured": {
+            "type": "boolean"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "clientId": {
+            "type": "string",
+            "nullable": true
+          },
+          "secretSet": {
+            "type": "boolean"
+          },
+          "secretHint": {
+            "type": "string",
+            "nullable": true
+          },
+          "secretUpdatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "callbackUrl": {
+            "type": "string"
+          }
+        }
+      },
       "FirstSetupRequest": {
         "required": [
           "code",
@@ -14446,6 +14761,28 @@
         "type": "object",
         "properties": {
           "keepTokens": {
+            "type": "boolean",
+            "nullable": true
+          }
+        }
+      },
+      "SaveExternalLoginRequest": {
+        "required": [
+          "clientId",
+          "clientSecret",
+          "enabled"
+        ],
+        "type": "object",
+        "properties": {
+          "clientId": {
+            "type": "string",
+            "nullable": true
+          },
+          "clientSecret": {
+            "type": "string",
+            "nullable": true
+          },
+          "enabled": {
             "type": "boolean",
             "nullable": true
           }

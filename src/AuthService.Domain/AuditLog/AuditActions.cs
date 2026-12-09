@@ -68,6 +68,8 @@ public static class AuditActions
     public const string PROJECT_APP_CREATED = "ProjectAppCreated";
     public const string PROJECT_APP_WEB_CHANGED = "ProjectAppWebChanged";
 
+    public const string PROJECT_EXTERNAL_LOGIN_CHANGED = "ProjectExternalLoginChanged";
+
     public const string PROJECT_CODES_CHANGED = "ProjectCodesChanged";
     public const string PROJECT_SIGN_IN_CHANGED = "ProjectSignInChanged";
     public const string PROJECT_CONSENT_CHANGED = "ProjectConsentChanged";

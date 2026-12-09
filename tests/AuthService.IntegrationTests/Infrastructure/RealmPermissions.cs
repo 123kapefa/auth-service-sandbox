@@ -38,6 +38,7 @@ public static class RealmPermissions
                 AuthServicePermissions.ProjectServices.MANAGE,
                 AuthServicePermissions.Branding.MANAGE,
                 AuthServicePermissions.Apps.MANAGE,
+                AuthServicePermissions.ExternalLoginSettings.MANAGE,
                 AuthServicePermissions.SignIn.MANAGE,
                 AuthServicePermissions.StaffInvitations.MANAGE,
             ],

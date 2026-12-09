@@ -61,6 +61,11 @@ public static class AuthMetrics
         description: "Приложения проекта из админки (16.1.2): action — create (создать) или web (сменить адреса возврата); result — ok, invalid (значение не принято), exists (код занят), not_found, error "
             + "(Keycloak недоступен или сервису не выдана роль manage-apps).");
 
+    private static readonly Counter<long> _externalLoginSettings = _meter.CreateCounter<long>(
+        "external_login_settings",
+        description: "Настройка внешнего входа из админки (18.1): provider — yandex (unknown — такого провайдера нет); result — ok, invalid (значение не принято), not_found, exists "
+            + "(провайдера создал другой запрос), error (Keycloak недоступен или сервису не выдана роль manage-external-login). Без Client ID и секрета.");
+
     private static readonly Counter<long> _retentionDeleted = _meter.CreateCounter<long>(
         "retention_deleted",
         description: "Удалено по сроку хранения (15.4): kind — audit (журнал действий), login_devices (устройства входа), invitations (приглашения в конечных статусах), "
@@ -218,6 +223,14 @@ public static class AuthMetrics
             }
         }
 
+        foreach (string provider in new[] { "yandex", "unknown" })
+        {
+            foreach (string result in new[] { "ok", "invalid", "not_found", "exists", "error" })
+            {
+                _externalLoginSettings.Add(0, new KeyValuePair<string, object?>("provider", provider), Result(result));
+            }
+        }
+
         foreach (string result in new[] { "created", "closed", "code_rejected", "invalid", "contact_taken", "password_rejected", "error" })
         {
             _firstSetup.Add(0, Result(result));
@@ -274,6 +287,10 @@ public static class AuthMetrics
     /// <summary>Итог действия с приложением проекта (16.1.2): action — create или web. Только метки: ни кодов, ни адресов.</summary>
     public static void ProjectAppResult(string action, string result) =>
         _projectApps.Add(1, new KeyValuePair<string, object?>("action", action), Result(result));
+
+    /// <summary>Итог настройки внешнего входа (18.1): provider — yandex или unknown. Только метки: ни Client ID, ни секрета.</summary>
+    public static void ExternalLoginResult(string provider, string result) =>
+        _externalLoginSettings.Add(1, new KeyValuePair<string, object?>("provider", provider), Result(result));
 
     /// <summary>Итог запроса первичной настройки (16.1.1). Только метка итога: ни кода, ни почты, ни пароля.</summary>
     public static void FirstSetupResult(string result) => _firstSetup.Add(1, Result(result));

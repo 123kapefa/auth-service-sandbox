@@ -21,6 +21,7 @@ export const ACTION_LABELS: Record<string, string> = {
   AppBrandingChanged: "Оформление приложения",
   ProjectAppCreated: "Приложение создано",
   ProjectAppWebChanged: "Приложение: адреса возврата изменены",
+  ProjectExternalLoginChanged: "Внешний вход: настройки изменены",
   ProjectCodesChanged: "Коды подтверждения",
   ProjectSignInChanged: "Способы входа",
   ProjectConsentChanged: "Согласие: настройки изменены",

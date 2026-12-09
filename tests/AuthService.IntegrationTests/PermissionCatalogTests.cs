@@ -67,8 +67,9 @@ public sealed class PermissionCatalogTests : IClassFixture<AuthServiceWebFactory
 
         Assert.Equal(StepUpLevels.RECENT, _keycloak.AppRolesOf("sandbox-api").Single(role => role.Name == AuthServicePermissions.Apps.MANAGE).StepUp);
         Assert.All(
-            _keycloak.AppRolesOf("sandbox-api").Where(role => role.Name != AuthServicePermissions.Apps.MANAGE && role.Kind == AppRoleKinds.PERMISSION),
+            _keycloak.AppRolesOf("sandbox-api").Where(role => role.Name != AuthServicePermissions.Apps.MANAGE && role.Name != AuthServicePermissions.ExternalLoginSettings.MANAGE && role.Kind == AppRoleKinds.PERMISSION),
             role => Assert.Null(role.StepUp));
+        Assert.Equal(StepUpLevels.RECENT, _keycloak.AppRolesOf("sandbox-api").Single(role => role.Name == AuthServicePermissions.ExternalLoginSettings.MANAGE).StepUp);
     }
 
     [Fact]
