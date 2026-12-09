@@ -9,7 +9,6 @@ import java.util.stream.Collectors;
 
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.GET;
-import jakarta.ws.rs.NotAuthorizedException;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.Path;
@@ -31,8 +30,6 @@ import org.keycloak.models.ProtocolMapperModel;
 import org.keycloak.models.RealmModel;
 import org.keycloak.models.RoleModel;
 import org.keycloak.protocol.oidc.OIDCLoginProtocol;
-import org.keycloak.services.managers.AppAuthManager;
-import org.keycloak.services.managers.AuthenticationManager.AuthResult;
 import org.keycloak.services.resource.RealmResourceProvider;
 
 /**
@@ -291,20 +288,7 @@ public final class AppsResource implements RealmResourceProvider {
 
     /** null — можно; иначе ответ с отказом (как у остальных настроек платформы: токен учётки с нужной ролью realm). */
     private Response checkManager(RealmModel realm) {
-        AuthResult auth;
-        try {
-            auth = new AppAuthManager.BearerTokenAuthenticator(session).authenticate();
-        } catch (NotAuthorizedException e) {
-            auth = null;
-        }
-        if (auth == null || auth.getUser() == null) {
-            return Response.status(Response.Status.UNAUTHORIZED).build();
-        }
-        RoleModel role = realm.getRole(AppRules.MANAGE_ROLE);
-        if (role == null || !auth.getUser().hasRole(role)) {
-            return Response.status(Response.Status.FORBIDDEN).build();
-        }
-        return null;
+        return ManagerAccess.check(session, realm, AppRules.MANAGE_ROLE);
     }
 
     /** Тело POST apps. */
