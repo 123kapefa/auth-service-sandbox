@@ -110,6 +110,10 @@ jobs:
       - name: check-apps
         if: ${{ !cancelled() && steps.up.outcome == 'success' }}
         run: scripts/keycloak/check-apps.sh 2>&1 | tee -a stand-logs/check-apps.log
+      # Внешний вход из админки (18.1, ADR 0037): на две минуты ставит срок свежего входа и перезапускает сервис, в конце возвращает; Яндекс-провайдер на время проверки пересоздаётся, в конце — вид песочницы.
+      - name: check-external-login-admin
+        if: ${{ !cancelled() && steps.up.outcome == 'success' }}
+        run: scripts/keycloak/check-external-login-admin.sh 2>&1 | tee -a stand-logs/check-external-login-admin.log
       # Первичная настройка и защита владельца (16.1.1, ADR 0035): временно оставляет проект без админов (роль возвращает) и перезапускает сервис — поэтому последней.
       - name: check-first-setup
         if: ${{ !cancelled() && steps.up.outcome == 'success' }}
