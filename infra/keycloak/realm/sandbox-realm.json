@@ -3,7 +3,7 @@
   "enabled": true,
   "displayName": "Auth Sandbox",
   "attributes": {
-    "platform.realmVersion": "11"
+    "platform.realmVersion": "13"
   },
   "sslRequired": "none",
   "registrationAllowed": false,
@@ -645,6 +645,12 @@
         "description": "Служебная: создавать приложения проекта и менять адреса возврата (плагин platform-apps) — у учётки сервиса входа",
         "composite": false,
         "clientRole": false
+      },
+      {
+        "name": "manage-external-login",
+        "description": "Служебная: настраивать вход через внешних провайдеров (плагин platform-external-login) — у учётки сервиса входа",
+        "composite": false,
+        "clientRole": false
       }
     ],
     "client": {
@@ -714,7 +720,8 @@
                 "branding.manage",
                 "sign-in.manage",
                 "invitations.manage",
-                "apps.manage"
+                "apps.manage",
+                "external-login.manage"
               ]
             }
           },
@@ -912,6 +919,23 @@
         {
           "name": "apps.manage",
           "description": "Приложения проекта: создать, сменить адреса возврата",
+          "composite": false,
+          "clientRole": true,
+          "attributes": {
+            "kind": [
+              "permission"
+            ],
+            "source": [
+              "code"
+            ],
+            "stepUp": [
+              "recent"
+            ]
+          }
+        },
+        {
+          "name": "external-login.manage",
+          "description": "Внешний вход: настроить Яндекс ID, включить и выключить",
           "composite": false,
           "clientRole": true,
           "attributes": {
@@ -2264,7 +2288,8 @@
       "realmRoles": [
         "manage-branding",
         "manage-sign-in",
-        "manage-apps"
+        "manage-apps",
+        "manage-external-login"
       ]
     },
     {

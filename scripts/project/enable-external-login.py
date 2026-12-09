@@ -63,19 +63,50 @@ def settings(stub):
     return {k: v for k, v in values.items() if v}
 
 
+def template_steps(flows, alias, level=0):
+    """Шаги сценария из шаблона, вместе с подсценариями: [(уровень, шаг)] — шаг это authenticator или alias подсценария."""
+    steps = []
+    for step in sorted(flows[alias]["authenticationExecutions"], key=lambda e: e["priority"]):
+        if step["authenticatorFlow"]:
+            steps.append((level, step["flowAlias"]))
+            steps += template_steps(flows, step["flowAlias"], level + 1)
+        else:
+            steps.append((level, step["authenticator"]))
+    return steps
+
+
+def missing_steps(admin, alias, flows):
+    """Шаги шаблона, которых нет в сценарии проекта (лишние шаги админа проекта не мешают): оборванное создание оставляет сценарий без части шагов."""
+    path = "/authentication/flows/" + urllib.parse.quote(alias, safe="") + "/executions"
+    have = [(e["level"], e["displayName"] if e.get("authenticationFlow") else e["providerId"]) for e in admin.call("GET", path)]
+    return [step for step in template_steps(flows, alias) if step not in have]
+
+
 def ensure_flows(admin):
-    """Сценарии внешнего входа из шаблона — если их ещё нет (подсценарии и настройки шагов — тоже)."""
+    """Сценарии внешнего входа из шаблона — если их ещё нет (подсценарии и настройки шагов — тоже).
+    Сценарий, который есть, но без части шагов шаблона (создание оборвалось), — ошибка, а не «уже есть»: у привязки к существующему аккаунту
+    без шага подтверждения владения защиты нет. Оборвавшееся создание откатывается: сценарий удаляется, повторный запуск создаёт его заново."""
     template = json.loads(TEMPLATE.read_text(encoding="utf-8"))
     flows = {f["alias"]: f for f in template["authenticationFlows"]}
     configs = {c["alias"]: c["config"] for c in template["authenticatorConfig"]}
-    existing = {f["alias"] for f in admin.call("GET", "/authentication/flows")}
+    existing = {f["alias"]: f for f in admin.call("GET", "/authentication/flows")}
     created = []
     for alias in FLOWS:
         if alias in existing:
+            lost = missing_steps(admin, alias, flows)
+            if lost:
+                raise SystemExit(f"Сценарий «{alias}» неполный (нет шагов: {', '.join(f'{name}' for _, name in lost)}): удалите его в консоли Keycloak "
+                                 "(Authentication) и повторите; если к нему привязаны провайдеры — верните шаги вручную по шаблону infra/keycloak/realm/sandbox-realm.json")
             continue
         admin.call("POST", "/authentication/flows", {"alias": alias, "description": flows[alias]["description"],
                                                      "providerId": "basic-flow", "topLevel": True, "builtIn": False})
-        fill_flow(admin, alias, flows, configs)
+        try:
+            fill_flow(admin, alias, flows, configs)
+        except BaseException:
+            created_flow = next((f for f in admin.call("GET", "/authentication/flows") if f["alias"] == alias), None)
+            if created_flow:
+                admin.call("DELETE", f"/authentication/flows/{created_flow['id']}", ok=(200, 204, 404))
+            raise
         created.append(alias)
     return created
 
