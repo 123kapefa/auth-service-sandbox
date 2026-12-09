@@ -72,7 +72,7 @@ public final class ExternalLoginResource implements RealmResourceProvider {
         if (!YANDEX.equals(alias)) {
             return notFound();
         }
-        return ok(realm, realm.getIdentityProviderByAlias(alias));
+        return ok(realm, session.identityProviders().getByAlias(alias));
     }
 
     @PUT
@@ -91,7 +91,7 @@ public final class ExternalLoginResource implements RealmResourceProvider {
         if (request == null) {
             return invalid("clientId", "Тело запроса обязательно.");
         }
-        IdentityProviderModel existing = realm.getIdentityProviderByAlias(alias);
+        IdentityProviderModel existing = session.identityProviders().getByAlias(alias);
 
         // Пустое поле — «не менять»: у существующего провайдера остаётся прежнее; при создании нужны оба.
         String idValue = ExternalLoginRules.blankToNull(request.clientId);
@@ -127,15 +127,17 @@ public final class ExternalLoginResource implements RealmResourceProvider {
             // Правим копию, а не объект из кэша Keycloak: он общий для запросов, и неоткатное изменение на месте увидели бы чужие.
             IdentityProviderModel model = existing != null ? new IdentityProviderModel(existing) : newProvider(first, after);
             apply(model, clientId.value(), secret.value(), enabled);
+            // Через хранилище провайдеров, как Admin API: оно сообщает кэшам об изменении. Устаревшие realm.addIdentityProvider/updateIdentityProvider этого не делают,
+            // и после правки провайдера Keycloak перестаёт находить привязки людей (вход снова просит «привязать аккаунт»).
             if (existing == null) {
-                realm.addIdentityProvider(model);
+                session.identityProviders().create(model);
             } else {
-                realm.updateIdentityProvider(model);
+                session.identityProviders().update(model);
             }
             // В журнал Keycloak — что изменено, без значений (кто — в журнале сервиса входа, он вызывает плагин).
             LOG.info("Внешний вход " + YANDEX + " в «" + realm.getName() + "»: " + (existing == null ? "создан" : "изменён")
                 + ", секрет " + (secret.value() == null ? "прежний" : "заменён") + ", " + (enabled ? "включён" : "выключен"));
-            return ok(realm, realm.getIdentityProviderByAlias(alias));
+            return ok(realm, session.identityProviders().getByAlias(alias));
         } catch (ModelDuplicateException e) {
             // Два запроса одновременно: провайдера уже создал другой. Транзакция этого отменяется.
             session.getTransactionManager().setRollbackOnly();

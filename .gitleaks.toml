@@ -20,3 +20,9 @@ description = "GUID в тестах — идентификаторы (credential
 paths = ['''^tests/''']
 regexTarget = "secret"
 regexes = ['''(?i)^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$''']
+
+[[allowlists]]
+description = "Заведомо неверный секрет в проверке стенда (scripts/keycloak/check-external-login-admin.sh): им проверяют, что вход у заглушки Яндекса с неверным секретом не проходит; настоящего значения нигде нет"
+paths = ['''^scripts/keycloak/check-external-login-admin\.sh$''']
+regexTarget = "secret"
+regexes = ['''^wrong-secret-0123456789$''']
