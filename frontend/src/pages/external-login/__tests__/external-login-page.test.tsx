@@ -2,13 +2,13 @@ import { QueryClient } from "@tanstack/react-query";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { externalLoginQueries } from "@/entities/external-login";
+import { externalLoginQueries, type ExternalLoginProvider } from "@/entities/external-login";
 import { renderWithProviders } from "@/test/render";
 import { ExternalLoginPage } from "../ui/external-login-page";
 
 const CALLBACK = "https://kc.example.com/realms/shop/broker/yandex/endpoint";
 
-const provider = (overrides: object = {}) => ({
+const provider = (overrides: Partial<ExternalLoginProvider> = {}): ExternalLoginProvider => ({
   alias: "yandex",
   configured: false,
   enabled: false,
@@ -20,7 +20,7 @@ const provider = (overrides: object = {}) => ({
   ...overrides,
 });
 
-function render(providers: object[]) {
+function render(providers: ExternalLoginProvider[]) {
   const queryClient = new QueryClient();
   queryClient.setQueryData(externalLoginQueries.list().queryKey, providers);
   renderWithProviders(<ExternalLoginPage />, queryClient);
