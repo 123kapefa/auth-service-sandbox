@@ -14,6 +14,7 @@ export const Permissions = {
   brandingManage: "branding.manage",
   signInManage: "sign-in.manage",
   appsManage: "apps.manage",
+  externalLoginManage: "external-login.manage",
   invitationsManage: "invitations.manage",
 } as const;
 
@@ -33,6 +34,8 @@ export function accessOf(session: AdminSession) {
     projectSignIn: project.has(Permissions.signInManage),
     /** Создать приложение и сменить адреса возврата — только админ проекта. */
     projectApps: project.has(Permissions.appsManage),
+    /** Внешний вход (Яндекс ID): настроить, включить и выключить — только админ проекта. */
+    projectExternalLogin: project.has(Permissions.externalLoginManage),
     /** Приложения под управлением (у админа приложения — только своё). */
     apps: session.apps,
     /** Есть ли что делать в админке вообще. */
@@ -43,6 +46,7 @@ export function accessOf(session: AdminSession) {
       project.has(Permissions.brandingManage) ||
       project.has(Permissions.signInManage) ||
       project.has(Permissions.appsManage) ||
+      project.has(Permissions.externalLoginManage) ||
       session.apps.length > 0,
   };
 }
