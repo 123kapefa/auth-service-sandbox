@@ -87,4 +87,17 @@ describe("navItems", () => {
     const item = navItems(accessOf(admin)).find((entry) => entry.label === "Приложения");
     expect(item).toMatchObject({ to: "/apps", end: true });
   });
+
+  it("«Внешний вход» — только с external-login.manage", () => {
+    expect(labels(session(["users.view", "external-login.manage"]))).toEqual([
+      "Обзор",
+      "Пользователи",
+      "Внешний вход",
+    ]);
+    expect(labels(session(["users.view"]))).not.toContain("Внешний вход");
+    const item = navItems(accessOf(session(["external-login.manage"]))).find(
+      (entry) => entry.label === "Внешний вход",
+    );
+    expect(item).toMatchObject({ to: "/external-login" });
+  });
 });

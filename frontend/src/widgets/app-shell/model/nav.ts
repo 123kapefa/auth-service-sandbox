@@ -31,6 +31,10 @@ export function navItems(access: AdminAccess): NavItem[] {
     items.push({ to: "/apps", label: "Приложения", end: true });
   }
 
+  if (access.projectExternalLogin) {
+    items.push({ to: "/external-login", label: "Внешний вход" });
+  }
+
   if (access.projectBranding) {
     items.push({ to: "/branding", label: "Оформление" });
   }

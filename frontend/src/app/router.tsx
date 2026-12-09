@@ -11,6 +11,7 @@ import { JournalPage } from "@/pages/journal";
 import { NotFoundPage } from "@/pages/not-found";
 import { OverviewPage } from "@/pages/overview";
 import { RetentionPage } from "@/pages/retention";
+import { ExternalLoginPage } from "@/pages/external-login";
 import { ProjectAppsPage } from "@/pages/project-apps";
 import { ServicesPage } from "@/pages/services";
 import { SignInSettingsPage } from "@/pages/sign-in-settings";
@@ -33,6 +34,7 @@ export const router = createBrowserRouter(
         { path: "services", element: <ServicesPage /> },
         { path: "subscriptions", element: <SubscriptionsPage /> },
         { path: "apps", element: <ProjectAppsPage /> },
+        { path: "external-login", element: <ExternalLoginPage /> },
         { path: "branding", element: <BrandingPage /> },
         { path: "sign-in", element: <SignInSettingsPage /> },
         { path: "consent", element: <ConsentSettingsPage /> },
