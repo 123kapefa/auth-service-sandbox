@@ -149,6 +149,47 @@ check "до обновления: версии нет" "$("$ROOT/scripts/project
 check "мигратор применил все миграции" "$("$ROOT/scripts/project/migrate-realms.py" "$REALM" | sed -n 1p)" "$REALM: версия 0 → $LATEST"
 check "повторный запуск — ничего не меняет" "$("$ROOT/scripts/project/migrate-realms.py" "$REALM" 2>&1 | sed -n 1p)" "$REALM: версия $LATEST, изменений нет"
 check "после обновления — как из шаблона" "$(project_6b)" "$PROJECT_6B"
+# Сколько шагов шаблона не хватает в сценариях внешнего входа проекта.
+flow_gaps() {
+  (cd "$ROOT" && python3 - "$REALM" <<'PY'
+import json, sys
+sys.path.insert(0, "scripts/project")
+from keycloak_admin import Admin, load_script
+m = load_script("enable-external-login.py")
+admin = Admin(sys.argv[1])
+flows = {f["alias"]: f for f in json.load(open(m.TEMPLATE, encoding="utf-8"))["authenticationFlows"]}
+print({alias: len(m.missing_steps(admin, alias, flows)) for alias in m.FLOWS})
+PY
+  )
+}
+check "сценарии внешнего входа — целиком" "$(flow_gaps)" "{'platform first external login': 0, 'platform after external login': 0}"
+# Проект, у которого сценариев внешнего входа нет (в демо-магазине нет и провайдеров): миграция 0013 одна, на версии 12. «Первый вход» — по умолчанию у realm
+# (firstBrokerLoginFlow), а используемый сценарий Keycloak не даёт удалить: на время проверки привязка — к встроенному.
+MASTER=$(master_token) # токен мастер-админки живёт минуту, а проверка к этому месту идёт дольше
+kc_put DELETE /roles/manage-external-login ""
+kc_put PUT "" '{"firstBrokerLoginFlow": "first broker login"}'
+for flow in "platform first external login" "platform after external login"; do
+  kc_put DELETE "/authentication/flows/$(kc_get "/authentication/flows" '[f["id"] for f in r if f["alias"] == "'"$flow"'"][0]')" ""
+done
+check "до 0013: сценариев внешнего входа нет, роли нет" "$(kc_get "/authentication/flows" 'sorted(f["alias"] for f in r if "external login" in f["alias"])') $(kc_get "/users/$SA_ID/role-mappings/realm" '"manage-external-login" in [x["name"] for x in r]')" "[] False"
+kc_put PUT "" "$(kc_get "" 'json.dumps({"attributes": {**r["attributes"], "platform.realmVersion": "12"}})')"
+MIGRATED=$("$ROOT/scripts/project/migrate-realms.py" "$REALM")
+check "миграция 0013 одна: версия 12 → $LATEST" "$(echo "$MIGRATED" | sed -n 1p)" "$REALM: версия 12 → $LATEST"
+check "и она создала сценарии внешнего входа, которых не было" "$(echo "$MIGRATED" | grep -c 'сценарии созданы: platform first external login, platform after external login')" 1
+check "сценарии созданы целиком, роль — у служебной учётки" "$(flow_gaps) $(kc_get "/users/$SA_ID/role-mappings/realm" '"manage-external-login" in [x["name"] for x in r]')" \
+  "{'platform first external login': 0, 'platform after external login': 0} True"
+MASTER=$(master_token) # токен мастер-админки живёт минуту, а проверка к этому месту идёт дольше
+# Оборванное создание: сценарий есть, шагов нет. Он не «уже есть»: у привязки без шага подтверждения владения защиты нет — миграция падает с понятной ошибкой.
+kc_put DELETE "/authentication/flows/$(kc_get "/authentication/flows" '[f["id"] for f in r if f["alias"] == "platform first external login"][0]')" ""
+kc_put POST /authentication/flows '{"alias": "platform first external login", "description": "оборван", "providerId": "basic-flow", "topLevel": true, "builtIn": false}'
+INCOMPLETE=$("$ROOT/scripts/project/enable-external-login-admin.py" "$REALM" 2>&1; echo "код $?")
+check "неполный сценарий — ошибка, а не «уже есть»" "$(echo "$INCOMPLETE" | grep -c 'неполный')/$(echo "$INCOMPLETE" | tail -1)" "1/код 1"
+kc_put DELETE "/authentication/flows/$(kc_get "/authentication/flows" '[f["id"] for f in r if f["alias"] == "platform first external login"][0]')" ""
+"$ROOT/scripts/project/enable-external-login-admin.py" "$REALM" > /dev/null 2>&1
+check "после удаления неполного сценария скрипт создаёт его заново" "$(flow_gaps)" "{'platform first external login': 0, 'platform after external login': 0}"
+check "повторный запуск ничего не создаёт" "$("$ROOT/scripts/project/enable-external-login-admin.py" "$REALM" 2>&1 | head -1 | grep -c 'Сценарии созданы')" 0
+kc_put PUT "" '{"firstBrokerLoginFlow": "platform first external login"}'
+check "сценарий «первый вход» у realm — снова наш" "$(kc_get "" 'r["firstBrokerLoginFlow"]')" "platform first external login"
 UPGRADED="$WORK/upgraded-admin"; : > "$UPGRADED"
 login "$UPGRADED" /admin/ "$ADMIN_PHONE" > /dev/null
 check "админ вошёл заново — оформление доступно" "$(json "$UPGRADED" /auth/admin/branding 'r["name"]')" "200 Демо-магазин"
