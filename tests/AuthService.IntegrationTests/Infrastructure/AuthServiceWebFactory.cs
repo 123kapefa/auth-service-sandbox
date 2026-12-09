@@ -86,6 +86,9 @@ public sealed class AuthServiceWebFactory : WebApplicationFactory<Program>
 
     public FakeProjectApps ProjectApps { get; } = new();
 
+    /// <summary>Внешний вход проекта в памяти вместо плагина Keycloak.</summary>
+    public FakeProjectExternalLogin ExternalLogin { get; } = new();
+
     /// <summary>Настройки кодов проекта в памяти вместо плагина Keycloak.</summary>
     public FakeProjectCodes Codes { get; } = new();
 
@@ -262,6 +265,8 @@ public sealed class AuthServiceWebFactory : WebApplicationFactory<Program>
             services.AddSingleton<IProjectBranding>(Branding);
             services.RemoveAll<IProjectApps>();
             services.AddSingleton<IProjectApps>(ProjectApps);
+            services.RemoveAll<IProjectExternalLogin>();
+            services.AddSingleton<IProjectExternalLogin>(ExternalLogin);
             services.RemoveAll<IProjectCodes>();
             services.AddSingleton<IProjectCodes>(Codes);
             services.RemoveAll<IProjectSignIn>();

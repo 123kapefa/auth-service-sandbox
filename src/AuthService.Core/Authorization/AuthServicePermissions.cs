@@ -56,6 +56,12 @@ public static class AuthServicePermissions
         public const string MANAGE = "apps.manage";
     }
 
+    public static class ExternalLoginSettings
+    {
+        /// <summary>Внешний вход: настроить Яндекс ID, включить и выключить — только админ проекта, со свежим входом (step-up recent, ADR 0037).</summary>
+        public const string MANAGE = "external-login.manage";
+    }
+
     public static class StaffInvitations
     {
         /// <summary>Приглашения сотрудников в приложение: создать, посмотреть, отозвать, отправить заново. Админ проекта и админ приложения (в своём).</summary>
@@ -109,6 +115,7 @@ public static class AuthServicePermissions
         new(ProjectServices.MANAGE, "Сервисы проекта и их ключи доступа"),
         new(Branding.MANAGE, "Оформление проекта: название, логотип, цвет, тема"),
         new(Apps.MANAGE, "Приложения проекта: создать, сменить адреса возврата", StepUpLevels.RECENT),
+        new(ExternalLoginSettings.MANAGE, "Внешний вход: настроить Яндекс ID, включить и выключить", StepUpLevels.RECENT),
         new(StaffInvitations.MANAGE, "Приглашения сотрудников в приложение"),
         new(SignIn.MANAGE, "Вход и коды: каналы, страны, лимиты, бюджет и расход"),
         new(ServiceAccess.USERS_READ, "Сервис: читать пользователя"),

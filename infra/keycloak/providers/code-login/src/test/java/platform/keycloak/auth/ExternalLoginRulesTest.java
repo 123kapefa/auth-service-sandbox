@@ -32,21 +32,21 @@ class ExternalLoginRulesTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"12345678", "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6", "p@ss-w0rd!#$%^&*()"})
+    @ValueSource(strings = {"1234567890123456", "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6", "p@ss-w0rd!#$%^&*()ab"})
     void goodSecrets(String value) {
         assertTrue(ExternalLoginRules.clientSecret(value).ok());
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"", "short", "has space inside!", " leading1234", "trailing1234 ", "line\nbreak1234", "tab\there1234", "кириллица1234"})
+    @ValueSource(strings = {"", "short", "12345678", "has space inside!!", " leading123456789", "trailing123456789 ", "line\nbreak1234567", "tab\there12345678", "кириллица12345678"})
     void badSecrets(String value) {
         assertFalse(ExternalLoginRules.clientSecret(value).ok());
     }
 
     @Test
     void secretIsNeverTrimmedOrChanged() {
-        assertFalse(ExternalLoginRules.clientSecret("abcdefgh\n").ok());
-        assertEquals("abcdefgh", ExternalLoginRules.clientSecret("abcdefgh").value());
+        assertFalse(ExternalLoginRules.clientSecret("abcdefghabcdefgh\n").ok());
+        assertEquals("abcdefghabcdefgh", ExternalLoginRules.clientSecret("abcdefghabcdefgh").value());
     }
 
     @Test
@@ -77,14 +77,14 @@ class ExternalLoginRulesTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"${vault.key}12", "abc${x}defgh", "12345678${"})
+    @ValueSource(strings = {"${vault.key}1234567", "abcdefgh${x}defghij", "1234567890123456${"})
     void vaultReferencesAreRejectedInSecrets(String value) {
         assertFalse(ExternalLoginRules.clientSecret(value).ok());
     }
 
     @Test
     void dollarWithoutBraceIsFine() {
-        assertTrue(ExternalLoginRules.clientSecret("pa$$word1234").ok());
+        assertTrue(ExternalLoginRules.clientSecret("pa$$word12345678").ok());
     }
 
     @Test
@@ -97,10 +97,11 @@ class ExternalLoginRulesTest {
     }
 
     @Test
-    void hintIsTheLastFourAndNeverMoreThanHalf() {
+    void hintIsTheLastFourAndNeverMoreThanAQuarter() {
         assertEquals("x7y8", ExternalLoginRules.secretHint("a1b2c3d4e5f6x7y8"));
-        assertEquals("5678", ExternalLoginRules.secretHint("12345678"));
+        assertEquals("3456", ExternalLoginRules.secretHint("1234567890123456"));
         assertNull(ExternalLoginRules.secretHint(null));
         assertNull(ExternalLoginRules.secretHint("short"));
+        assertNull(ExternalLoginRules.secretHint("12345678"));
     }
 }

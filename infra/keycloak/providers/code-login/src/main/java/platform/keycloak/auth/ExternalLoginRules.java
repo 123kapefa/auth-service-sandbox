@@ -12,9 +12,9 @@ final class ExternalLoginRules {
     static final String MANAGE_ROLE = "manage-external-login";
 
     static final int MAX_CLIENT_ID = 100;
-    static final int MIN_SECRET = 8;
+    static final int MIN_SECRET = 16;
     static final int MAX_SECRET = 200;
-    /** Сколько последних знаков секрета видит админ: чтобы сверить с кабинетом провайдера (при минимальной длине секрета это не больше половины). */
+    /** Сколько последних знаков секрета видит админ: чтобы сверить с кабинетом провайдера (при минимальной длине секрета это не больше четверти). */
     static final int SECRET_HINT = 4;
 
     /** Идентификатор приложения у провайдера: буквы, цифры, точка, дефис, подчёркивание. */
