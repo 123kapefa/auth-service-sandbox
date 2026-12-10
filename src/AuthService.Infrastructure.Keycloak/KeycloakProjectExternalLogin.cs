@@ -24,17 +24,64 @@ internal sealed partial class KeycloakProjectExternalLogin(
 
     public async Task<Result<ExternalLoginProvider, Error>> GetAsync(string alias, CancellationToken cancellationToken)
     {
-        Result<ProviderRepresentation, Error> body = await SendAsync(HttpMethod.Get, alias, content: null, cancellationToken);
+        Result<ProviderRepresentation, Error> body = await SendAsync<ProviderRepresentation>(HttpMethod.Get, Uri.EscapeDataString(alias), content: null, cancellationToken);
         return body.IsSuccess ? ToProvider(body.Value) : body.Error;
     }
 
     public async Task<Result<ExternalLoginProvider, Error>> SaveAsync(string alias, SaveExternalLogin save, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(save);
-        Result<ProviderRepresentation, Error> body = await SendAsync(
-            HttpMethod.Put, alias, new SaveRepresentation(save.ClientId, save.ClientSecret, save.Enabled), cancellationToken);
+        Result<ProviderRepresentation, Error> body = await SendAsync<ProviderRepresentation>(
+            HttpMethod.Put, Uri.EscapeDataString(alias), new SaveRepresentation(save.ClientId, save.ClientSecret, save.Enabled), cancellationToken);
         return body.IsSuccess ? ToProvider(body.Value) : body.Error;
     }
+
+    public async Task<Result<ExternalLoginProvider, Error>> SaveEsiaAsync(SaveEsia save, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(save);
+        Result<ProviderRepresentation, Error> body = await SendAsync<ProviderRepresentation>(
+            HttpMethod.Put, "esia",
+            new EsiaSaveRepresentation(save.ClientId, save.SignerUrl, save.SignerToken, save.RemoveSignerToken, save.CertificateHash, save.Environment, save.Enabled, save.SkipCheck),
+            cancellationToken);
+        if (body.IsSuccess)
+        {
+            return ToProvider(body.Value);
+        }
+
+        // Второй рубеж: текст отказа плагина не должен нести токен (плагин такого не делает, но гарантия — не только у него).
+        return string.IsNullOrEmpty(save.SignerToken) ? body.Error : ScrubToken(body.Error, save.SignerToken);
+    }
+
+    public async Task<Result<EsiaCheckResult, Error>> CheckEsiaAsync(CancellationToken cancellationToken)
+    {
+        Result<CheckRepresentation, Error> body = await SendAsync<CheckRepresentation>(HttpMethod.Post, "esia/check", content: null, cancellationToken);
+        if (body.IsFailure)
+        {
+            return body.Error;
+        }
+
+        return new EsiaCheckResult(
+            body.Value.Ok,
+            [.. (body.Value.Steps ?? []).Select(step => new EsiaCheckStep(Limit(step.Id, 32), string.Equals(step.Status, "ok", StringComparison.Ordinal) ? "ok" : "failed", Limit(step.Message, MAX_STEP_MESSAGE)))],
+            ParseTime(body.Value.CheckedAt));
+    }
+
+    private const int MAX_STEP_MESSAGE = 300;
+
+    private static string Limit(string? value, int max) => value is null ? string.Empty : value.Length <= max ? value : value[..max];
+
+    private static Error ScrubToken(Error error, string token)
+    {
+        if (error.Messages.All(message => !message.Message.Contains(token, StringComparison.Ordinal)))
+        {
+            return error;
+        }
+
+        return Error.Validation("externalLogin.invalid", "Сервер входа не принял значение.", error.Messages.Count > 0 ? error.Messages[0].InvalidField : null);
+    }
+
+    private static DateTimeOffset? ParseTime(string? value) =>
+        DateTimeOffset.TryParse(value, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out DateTimeOffset at) ? at : null;
 
     private static ExternalLoginProvider ToProvider(ProviderRepresentation provider) =>
         new(
@@ -44,10 +91,16 @@ internal sealed partial class KeycloakProjectExternalLogin(
             provider.ClientId,
             provider.SecretSet,
             provider.SecretHint,
-            DateTimeOffset.TryParse(provider.SecretUpdatedAt, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out DateTimeOffset at) ? at : null,
-            provider.CallbackUrl ?? string.Empty);
+            ParseTime(provider.SecretUpdatedAt),
+            provider.CallbackUrl ?? string.Empty,
+            provider.SignerUrl,
+            provider.CertificateHash,
+            provider.Environment,
+            provider.SignerTokenSet,
+            ParseTime(provider.CheckedAt));
 
-    private async Task<Result<ProviderRepresentation, Error>> SendAsync(HttpMethod method, string alias, object? content, CancellationToken cancellationToken)
+    private async Task<Result<T, Error>> SendAsync<T>(HttpMethod method, string path, object? content, CancellationToken cancellationToken)
+        where T : class
     {
         Result<Uri, Error> realm = await serviceAccount.GetRealmBaseAsync(cancellationToken);
         if (realm.IsFailure)
@@ -61,7 +114,7 @@ internal sealed partial class KeycloakProjectExternalLogin(
             return token.Error;
         }
 
-        using var request = new HttpRequestMessage(method, new Uri(realm.Value, $"{PATH}/{Uri.EscapeDataString(alias)}"));
+        using var request = new HttpRequestMessage(method, new Uri(realm.Value, $"{PATH}/{path}"));
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token.Value);
         if (content is not null)
         {
@@ -88,7 +141,7 @@ internal sealed partial class KeycloakProjectExternalLogin(
 
             try
             {
-                ProviderRepresentation? body = await message.Content.ReadFromJsonAsync<ProviderRepresentation>(cancellationToken);
+                T? body = await message.Content.ReadFromJsonAsync<T>(cancellationToken);
                 return body is null ? IdentityProviderErrors.Unavailable() : body;
             }
             catch (JsonException exception)
@@ -171,7 +224,32 @@ internal sealed partial class KeycloakProjectExternalLogin(
         [property: JsonPropertyName("secretSet")] bool SecretSet,
         [property: JsonPropertyName("secretHint")] string? SecretHint,
         [property: JsonPropertyName("secretUpdatedAt")] string? SecretUpdatedAt,
-        [property: JsonPropertyName("callbackUrl")] string? CallbackUrl);
+        [property: JsonPropertyName("callbackUrl")] string? CallbackUrl,
+        [property: JsonPropertyName("signerUrl")] string? SignerUrl = null,
+        [property: JsonPropertyName("certificateHash")] string? CertificateHash = null,
+        [property: JsonPropertyName("environment")] string? Environment = null,
+        [property: JsonPropertyName("signerTokenSet")] bool SignerTokenSet = false,
+        [property: JsonPropertyName("checkedAt")] string? CheckedAt = null);
+
+    private sealed record EsiaSaveRepresentation(
+        [property: JsonPropertyName("clientId")] string? ClientId,
+        [property: JsonPropertyName("signerUrl")] string? SignerUrl,
+        [property: JsonPropertyName("signerToken")] string? SignerToken,
+        [property: JsonPropertyName("removeSignerToken")] bool? RemoveSignerToken,
+        [property: JsonPropertyName("certificateHash")] string? CertificateHash,
+        [property: JsonPropertyName("environment")] string? Environment,
+        [property: JsonPropertyName("enabled")] bool? Enabled,
+        [property: JsonPropertyName("skipCheck")] bool? SkipCheck);
+
+    private sealed record CheckRepresentation(
+        [property: JsonPropertyName("ok")] bool Ok,
+        [property: JsonPropertyName("steps")] IReadOnlyList<CheckStepRepresentation>? Steps,
+        [property: JsonPropertyName("checkedAt")] string? CheckedAt);
+
+    private sealed record CheckStepRepresentation(
+        [property: JsonPropertyName("id")] string? Id,
+        [property: JsonPropertyName("status")] string? Status,
+        [property: JsonPropertyName("message")] string? Message);
 
     private sealed record PluginError(
         [property: JsonPropertyName("error")] string? Error,

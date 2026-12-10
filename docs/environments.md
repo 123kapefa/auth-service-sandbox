@@ -142,7 +142,7 @@ RateLimiting__Login__WindowSeconds=60           # окно, 1…86400 секун
 RateLimiting__Refresh__PermitLimit=120          # …Refresh, Invite, Services, ServicesAnonymous, DataExport, AccountDeletion — так же
 ```
 
-Умолчания `DataExport` — `PermitLimit` 5 и `WindowSeconds` 3600, `AccountDeletion` — 5 и 60. **Лимит считается в памяти процесса**: при N репликах реально 5·N выгрузок в час на человека, общего потолка нет.
+Умолчания `DataExport` — `PermitLimit` 5 и `WindowSeconds` 3600, `AccountDeletion` — 5 и 60, `ExternalLogin` (настройка и проверка Госуслуг из админки, на человека) — 10 и 60. **Лимит считается в памяти процесса**: при N репликах реально 5·N выгрузок в час на человека, общего потолка нет.
 Неверное значение (меньше нуля, окно вне 1…86400) останавливает старт сервиса. Подберите пороги под нагрузку: за одним NAT (офис, мобильный оператор) живут
 многие люди с одним IP, а сервис с большим потоком проверок доступа упирается в 600 в минуту на ключ — ему поднимите лимит `Services`.
 
@@ -151,7 +151,7 @@ RateLimiting__Refresh__PermitLimit=120          # …Refresh, Invite, Services, 
 разных адресов не должны делить один счёт (`check-rate-limits.sh` проверяет это на стенде). IPv6-клиенты считаются по сети `/64`: иначе один хост занимал бы миллиарды адресов. Заголовок от недоверенного источника
 игнорируется — подменой адреса лимит не обойти.
 
-Отказы видны в метрике `auth_rate_limited_total{policy}` (`login`, `refresh`, `invite`, `services`, `services_anonymous`, `data_export`, `account_deletion`); адресов и ключей в метках нет. Решение и что отвергли —
+Отказы видны в метрике `auth_rate_limited_total{policy}` (`login`, `refresh`, `invite`, `services`, `services_anonymous`, `data_export`, `account_deletion`, `external_login`); адресов и ключей в метках нет. Решение и что отвергли —
 [ADR 0019](tech/adr/0019-rate-limits.md). Проверка на стенде: `scripts/keycloak/check-rate-limits.sh`.
 
 ## События, очередь доставки и приглашения

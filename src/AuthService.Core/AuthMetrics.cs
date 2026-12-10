@@ -66,6 +66,11 @@ public static class AuthMetrics
         description: "Настройка внешнего входа из админки (18.1): provider — yandex (unknown — такого провайдера нет); result — ok, invalid (значение не принято), not_found, exists "
             + "(провайдера создал другой запрос), error (Keycloak недоступен или сервису не выдана роль manage-external-login). Без Client ID и секрета.");
 
+    private static readonly Counter<long> _externalLoginChecks = _meter.CreateCounter<long>(
+        "external_login_checks",
+        description: "Проверка подключения Госуслуг из админки (18.2): ok — все шаги прошли; failed — шаг провален (сервис подписи, подпись, сертификат); invalid — нет сохранённых настроек; "
+            + "error — Keycloak недоступен или сервису не выдана роль manage-external-login. Без значений настроек.");
+
     private static readonly Counter<long> _retentionDeleted = _meter.CreateCounter<long>(
         "retention_deleted",
         description: "Удалено по сроку хранения (15.4): kind — audit (журнал действий), login_devices (устройства входа), invitations (приглашения в конечных статусах), "
@@ -223,7 +228,12 @@ public static class AuthMetrics
             }
         }
 
-        foreach (string provider in new[] { "yandex", "unknown" })
+        foreach (string result in new[] { "ok", "failed", "invalid", "error" })
+        {
+            _externalLoginChecks.Add(0, Result(result));
+        }
+
+        foreach (string provider in new[] { "yandex", "esia", "unknown" })
         {
             foreach (string result in new[] { "ok", "invalid", "not_found", "exists", "error" })
             {
@@ -291,6 +301,9 @@ public static class AuthMetrics
     /// <summary>Итог настройки внешнего входа (18.1): provider — yandex или unknown. Только метки: ни Client ID, ни секрета.</summary>
     public static void ExternalLoginResult(string provider, string result) =>
         _externalLoginSettings.Add(1, new KeyValuePair<string, object?>("provider", provider), Result(result));
+
+    /// <summary>Итог проверки подключения Госуслуг (18.2): ok, failed, invalid, error.</summary>
+    public static void ExternalLoginCheckResult(string result) => _externalLoginChecks.Add(1, Result(result));
 
     /// <summary>Итог запроса первичной настройки (16.1.1). Только метка итога: ни кода, ни почты, ни пароля.</summary>
     public static void FirstSetupResult(string result) => _firstSetup.Add(1, Result(result));

@@ -28,7 +28,8 @@ public sealed class ExternalLoginTests : IClassFixture<AuthServiceWebFactory>
     {
         JsonElement list = await ResultAsync(await SendAsync(HttpMethod.Get));
 
-        JsonElement yandex = Assert.Single(list.EnumerateArray());
+        Assert.Equal(["yandex", "esia"], list.EnumerateArray().Select(provider => provider.GetProperty("alias").GetString()));
+        JsonElement yandex = list[0];
         Assert.Equal("yandex", yandex.GetProperty("alias").GetString());
         Assert.False(yandex.GetProperty("configured").GetBoolean());
         Assert.False(yandex.GetProperty("enabled").GetBoolean());
@@ -160,7 +161,6 @@ public sealed class ExternalLoginTests : IClassFixture<AuthServiceWebFactory>
     }
 
     [Theory]
-    [InlineData("esia")]
     [InlineData("ghost")]
     [InlineData("YANDEX")]
     public async Task Save_UnknownProvider_NotFound(string alias)
