@@ -114,6 +114,10 @@ jobs:
       - name: check-external-login-admin
         if: ${{ !cancelled() && steps.up.outcome == 'success' }}
         run: scripts/keycloak/check-external-login-admin.sh 2>&1 | tee -a stand-logs/check-external-login-admin.log
+      # Госуслуги из админки (18.2, ADR 0038): сервис подписи стенда (настоящая ГОСТ-подпись), режимы отказов, обход, адреса; провайдер пересоздаётся, в конце — вид песочницы.
+      - name: check-esia-admin
+        if: ${{ !cancelled() && steps.up.outcome == 'success' }}
+        run: scripts/keycloak/check-esia-admin.sh 2>&1 | tee -a stand-logs/check-esia-admin.log
       # Первичная настройка и защита владельца (16.1.1, ADR 0035): временно оставляет проект без админов (роль возвращает) и перезапускает сервис — поэтому последней.
       - name: check-first-setup
         if: ${{ !cancelled() && steps.up.outcome == 'success' }}

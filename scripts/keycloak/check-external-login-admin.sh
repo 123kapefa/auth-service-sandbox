@@ -137,6 +137,8 @@ remove_person # хвосты прошлого прогона
 
 # Срок свежего входа — две минуты на время проверки.
 AUTH_STEP_UP_MINUTES=$STEP_UP_MINUTES docker compose --project-directory "$ROOT" up -d --no-build --force-recreate --wait auth-service > /dev/null 2>&1
+# --wait дожидается только запуска контейнера: ждём, пока сервис действительно ответит (до минуты).
+for _ in $(seq 1 30); do [ "$(curl -s -o /dev/null -w '%{http_code}' "http://localhost:${AUTH_PORT:-8080}/health/ready")" = 200 ] && break; sleep 2; done
 require_service
 # Журнал сервиса и Keycloak с этого момента: сюда не должен попасть ни один секрет.
 LOG_SINCE=$(date -u +%Y-%m-%dT%H:%M:%SZ)
@@ -146,8 +148,6 @@ MANAGER="$WORK/manager"; : > "$MANAGER"
 ANON="$WORK/anon"; : > "$ANON"
 fresh_admin
 login "$MANAGER" /admin/ "$MANAGER_PHONE" > /dev/null
-audit_count() { curl -s -b "$ADMIN" "$API/auth/admin/audit?pageSize=50" | python3 -c 'import json,sys; print(sum(1 for i in json.load(sys.stdin)["result"]["items"] if i["action"]=="ProjectExternalLoginChanged"))'; }
-AUDIT_BEFORE=$(audit_count)
 
 echo "1. Устройство прав"
 check "в «кто я» у админа проекта — право external-login.manage" \
@@ -176,7 +176,7 @@ check "Яндекс настроен песочницей: включён, Clien
 check "адрес возврата для кабинета Яндекса — по публичному адресу Keycloak" "$(state 'y["callbackUrl"]')" "$KC/realms/$REALM/broker/yandex/endpoint"
 check "ответ сервиса не содержит секрета" "$(curl -s -b "$ADMIN" "$API/auth/admin/external-login" | grep -c "$GOOD_SECRET")" 0
 check "Admin API Keycloak секрет тоже не отдаёт (маска)" "$(idp 'p["config"].get("clientSecret")')" "**********"
-check "неизвестный провайдер — 404" "$(api "$ADMIN" PUT /auth/admin/external-login/esia '{"enabled":false}' | cut -d' ' -f1-2)" "404 externalLogin.unknown_provider"
+check "неизвестный провайдер — 404" "$(api "$ADMIN" PUT /auth/admin/external-login/ghost '{"enabled":false}' | cut -d' ' -f1-2)" "404 externalLogin.unknown_provider"
 
 echo "3. Вход через Яндекс работает; смена секрета действует"
 check "вход через Яндекс → /me/" "$(yandex_login)" "→ /me/"
@@ -230,15 +230,15 @@ check "вход через созданного провайдера работ�
 echo "6. Неверное и опасное отклоняется, ничего не меняется"
 fresh_admin
 BEFORE=$(state '(y["clientId"], y["secretHint"], y["enabled"])')
-bad() { api "$ADMIN" PUT /auth/admin/external-login/yandex "$1" | cut -d' ' -f1-2; }
-check "Client ID с пробелом" "$(bad '{"clientId":"with space"}')" "400 invalid.format"
-check "Client ID не латиницей" "$(bad '{"clientId":"кириллица"}')" "400 invalid.format"
-check "Client ID длиннее 100" "$(bad "$BODY_LONG_ID")" "400 length.is.invalid"
-check "секрет короче 16 знаков" "$(bad '{"clientSecret":"short-secret"}')" "400 length.is.invalid"
-check "секрет с пробелом внутри" "$(bad '{"clientSecret":"has space inside!!"}')" "400 invalid.format"
-check "секрет из одних пробелов — не «пусто», а ошибка" "$(bad '{"clientSecret":"                    "}')" "400 invalid.format"
-check "секрет-ссылка на хранилище Keycloak (\${…}) отклонён" "$(bad '{"clientSecret":"${vault.some-key}12345"}')" "400 invalid.format"
-check "секрет длиннее 200" "$(bad "$BODY_LONG_SECRET")" "400 length.is.invalid"
+reject_put() { api "$ADMIN" PUT /auth/admin/external-login/yandex "$1" | cut -d' ' -f1-2; }
+check "Client ID с пробелом" "$(reject_put '{"clientId":"with space"}')" "400 invalid.format"
+check "Client ID не латиницей" "$(reject_put '{"clientId":"кириллица"}')" "400 invalid.format"
+check "Client ID длиннее 100" "$(reject_put "$BODY_LONG_ID")" "400 length.is.invalid"
+check "секрет короче 16 знаков" "$(reject_put '{"clientSecret":"short-secret"}')" "400 length.is.invalid"
+check "секрет с пробелом внутри" "$(reject_put '{"clientSecret":"has space inside!!"}')" "400 invalid.format"
+check "секрет из одних пробелов — не «пусто», а ошибка" "$(reject_put '{"clientSecret":"                    "}')" "400 invalid.format"
+check "секрет-ссылка на хранилище Keycloak (\${…}) отклонён" "$(reject_put '{"clientSecret":"${vault.some-key}12345"}')" "400 invalid.format"
+check "секрет длиннее 200" "$(reject_put "$BODY_LONG_SECRET")" "400 length.is.invalid"
 check "неверный тип поля (enabled=\"abc\") — 400, секрет в ответе не повторён" "$(curl -s -b "$ADMIN" -X PUT -H 'Content-Type: application/json' -d '{"clientSecret":"s3cr3t-value-12345678","enabled":"abc"}' "$API/auth/admin/external-login/yandex" | grep -c 's3cr3t-value-12345678')" 0
 check "битый JSON — 400, секрет в ответе не повторён" \
   "$(curl -s -o "$WORK/r.json" -w '%{http_code}' -b "$ADMIN" -X PUT -H 'Content-Type: application/json' -d '{"clientSecret":"s3cr3t-value-12345678",' "$API/auth/admin/external-login/yandex") $(grep -c 's3cr3t-value-12345678' "$WORK/r.json")" "400 0"
@@ -251,7 +251,8 @@ check "изменения — в журнале: кто, что изменено
 import json,sys
 mine=[i for i in json.load(sys.stdin)["result"]["items"] if i["action"]=="ProjectExternalLoginChanged"]
 c=mine[0]["changes"]
-print(len(mine) - '"$AUDIT_BEFORE"' >= 5, bool(mine[0]["actorId"]), sorted(c) if isinstance(c, dict) else "не объект", mine[0]["objectName"])')" \
+recent=[i for i in mine if i["occurredAt"] >= "'"$LOG_SINCE"'"]
+print(len(recent) >= 5, bool(mine[0]["actorId"]), sorted(c) if isinstance(c, dict) else "не объект", mine[0]["objectName"])')" \
   "True True ['alias', 'clientId', 'enabled', 'secretChanged'] yandex"
 check "в записях журнала нет ни одного из использованных секретов и подсказки" \
   "$(curl -s -b "$ADMIN" "$API/auth/admin/audit?pageSize=50" | grep -c -e "$GOOD_SECRET" -e "$WRONG_SECRET" -e 'secretHint')" 0
