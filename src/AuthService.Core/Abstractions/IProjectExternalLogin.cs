@@ -13,6 +13,12 @@ public interface IProjectExternalLogin
 
     /// <summary>Создать провайдера или изменить. Плагин не принял значения (нет секрета для включения, неверный формат) — Validation.</summary>
     Task<Result<ExternalLoginProvider, Error>> SaveAsync(string alias, SaveExternalLogin save, CancellationToken cancellationToken);
+
+    /// <summary>Создать или изменить Госуслуги (ЕСИА). Включить выключенный вход без проверки нельзя (Validation), если нет явного обхода.</summary>
+    Task<Result<ExternalLoginProvider, Error>> SaveEsiaAsync(SaveEsia save, CancellationToken cancellationToken);
+
+    /// <summary>Проверить подключение Госуслуг по сохранённым значениям (сервис подписи, подпись, сертификат).</summary>
+    Task<Result<EsiaCheckResult, Error>> CheckEsiaAsync(CancellationToken cancellationToken);
 }
 
 /// <summary>Состояние провайдера. Секрета здесь нет: только «задан», последние знаки и дата.</summary>
@@ -24,16 +30,41 @@ public sealed record ExternalLoginProvider(
     bool SecretSet,
     string? SecretHint,
     DateTimeOffset? SecretUpdatedAt,
-    string CallbackUrl);
+    string CallbackUrl,
+    string? SignerUrl = null,
+    string? CertificateHash = null,
+    string? Environment = null,
+    bool SignerTokenSet = false,
+    DateTimeOffset? CheckedAt = null);
 
 /// <summary>Что сохранить; null — не менять. Секрет передаётся как есть (без обрезки) и нигде не записывается.</summary>
 public sealed record SaveExternalLogin(string? ClientId, string? ClientSecret, bool? Enabled);
+
+/// <summary>Госуслуги: что сохранить; null — не менять. Токен сервиса подписи передаётся как есть (без обрезки) и нигде не записывается.</summary>
+public sealed record SaveEsia(
+    string? ClientId,
+    string? SignerUrl,
+    string? SignerToken,
+    bool? RemoveSignerToken,
+    string? CertificateHash,
+    string? Environment,
+    bool? Enabled,
+    bool? SkipCheck);
+
+/// <summary>Итог проверки подключения Госуслуг.</summary>
+public sealed record EsiaCheckResult(bool Ok, IReadOnlyList<EsiaCheckStep> Steps, DateTimeOffset? CheckedAt);
+
+/// <summary>Шаг проверки: Status — ok или failed.</summary>
+public sealed record EsiaCheckStep(string Id, string Status, string Message);
 
 /// <summary>Правила, которые сервис проверяет заранее; полные — у плагина (ExternalLoginRules).</summary>
 public static class ExternalLoginRules
 {
     /// <summary>Провайдеры, которые можно настроить из админки (Госуслуги — 18.2).</summary>
-    public static readonly IReadOnlyList<string> PROVIDERS = ["yandex"];
+    public static readonly IReadOnlyList<string> PROVIDERS = ["yandex", "esia"];
+
+    /// <summary>Провайдеры с общим сохранением (Client ID и секрет): Госуслуги сохраняются своим запросом.</summary>
+    public static readonly IReadOnlyList<string> SECRET_PROVIDERS = ["yandex"];
 
     public const string CLIENT_ID_PATTERN = "^[A-Za-z0-9._-]+\\z";
     public const int CLIENT_ID_MAX_LENGTH = 100;
@@ -42,6 +73,12 @@ public static class ExternalLoginRules
 
     /// <summary>Секрет — печатные знаки ASCII без пробелов.</summary>
     public const string SECRET_PATTERN = "^[\\x21-\\x7E]+\\z";
+
+    /// <summary>Госуслуги: мнемоника — как Client ID; хэш сертификата — 64 или 128 шестнадцатеричных знаков; токен сервиса подписи — как секрет, но 16–500 знаков.</summary>
+    public const string CERTIFICATE_HASH_PATTERN = "^(?:[0-9A-Fa-f]{64}|[0-9A-Fa-f]{128})\\z";
+    public const int SIGNER_TOKEN_MIN_LENGTH = 16;
+    public const int SIGNER_TOKEN_MAX_LENGTH = 500;
+    public const int SIGNER_URL_MAX_LENGTH = 300;
 }
 
 public static class ExternalLoginErrors

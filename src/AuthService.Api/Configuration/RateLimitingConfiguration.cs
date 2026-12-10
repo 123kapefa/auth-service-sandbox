@@ -36,8 +36,12 @@ public static class RateLimitingConfiguration
 
     public const string POLICY_ACCOUNT_DELETION = "account_deletion";
     public const string POLICY_FIRST_SETUP = "first_setup";
+    public const string POLICY_EXTERNAL_LOGIN = "external_login";
 
     private const string FIRST_SETUP_PATH = "/auth/first-setup";
+
+    /// <summary>Госуслуги из админки (PUT и POST …/esia/check): каждый вызов — запросы к Keycloak и сервису подписи, поэтому лимит на человека.</summary>
+    private const string EXTERNAL_LOGIN_ESIA_PATH = "/auth/admin/external-login/esia";
 
     private const int SEGMENTS_PER_WINDOW = 6;
 
@@ -117,6 +121,13 @@ public static class RateLimitingConfiguration
             // 15.2: выгрузка данных — по человеку (sub из проверенного токена), чтобы общий IP за NAT не делил лимит; без токена — по IP.
             string? subject = context.User.Identity?.IsAuthenticated == true ? context.User.FindFirst(AuthClaims.SUBJECT)?.Value : null;
             return Limited(POLICY_DATA_EXPORT, string.IsNullOrEmpty(subject) ? ClientKey(context) : "user:" + subject, options.DataExport);
+        }
+
+        if (path.StartsWithSegments(EXTERNAL_LOGIN_ESIA_PATH, StringComparison.OrdinalIgnoreCase))
+        {
+            // 18.2: настройка и проверка Госуслуг — по человеку (sub из проверенного токена), без токена — по IP.
+            string? subject = context.User.Identity?.IsAuthenticated == true ? context.User.FindFirst(AuthClaims.SUBJECT)?.Value : null;
+            return Limited(POLICY_EXTERNAL_LOGIN, string.IsNullOrEmpty(subject) ? ClientKey(context) : "user:" + subject, options.ExternalLogin);
         }
 
         if (IsAccountDeletionChange(context.Request))
@@ -215,6 +226,11 @@ public static class RateLimitingConfiguration
             return POLICY_ACCOUNT_DELETION;
         }
 
+        if (path.StartsWithSegments(EXTERNAL_LOGIN_ESIA_PATH, StringComparison.OrdinalIgnoreCase))
+        {
+            return POLICY_EXTERNAL_LOGIN;
+        }
+
         return user.Identity?.IsAuthenticated == true && !string.IsNullOrEmpty(user.FindFirst(AuthClaims.CLIENT_ID)?.Value)
             ? POLICY_SERVICES
             : POLICY_SERVICES_ANONYMOUS;
@@ -254,6 +270,9 @@ public sealed class RateLimitingOptions
     /// <summary>Запрос и отмена удаления аккаунта (POST и DELETE /me/account-deletion) на одного человека: нажимают единицы раз, а не десятки.</summary>
     public RateLimitRule AccountDeletion { get; set; } = new() { PermitLimit = 5, WindowSeconds = 60 };
 
+    /// <summary>Настройка и проверка Госуслуг из админки (PUT и POST /auth/admin/external-login/esia…, 18.2) на одного человека: нажимают единицы раз, а каждый вызов нагружает Keycloak и сервис подписи.</summary>
+    public RateLimitRule ExternalLogin { get; set; } = new() { PermitLimit = 10, WindowSeconds = 60 };
+
     /// <summary>Отправка формы первичной настройки (POST /auth/first-setup, 16.1.1) с одного IP: код перебирают, а человек вводит его единицы раз.</summary>
     public RateLimitRule FirstSetup { get; set; } = new() { PermitLimit = 5, WindowSeconds = 3600 };
 
@@ -266,6 +285,7 @@ public sealed class RateLimitingOptions
             (nameof(DataExport), DataExport),
             (nameof(AccountDeletion), AccountDeletion),
             (nameof(FirstSetup), FirstSetup),
+            (nameof(ExternalLogin), ExternalLogin),
         })
         {
             if (rule.PermitLimit < 0)
@@ -290,6 +310,7 @@ public sealed class RateLimitingOptions
             RateLimitingConfiguration.POLICY_DATA_EXPORT => DataExport.WindowSeconds,
             RateLimitingConfiguration.POLICY_ACCOUNT_DELETION => AccountDeletion.WindowSeconds,
             RateLimitingConfiguration.POLICY_FIRST_SETUP => FirstSetup.WindowSeconds,
+            RateLimitingConfiguration.POLICY_EXTERNAL_LOGIN => ExternalLogin.WindowSeconds,
             _ => ServicesAnonymous.WindowSeconds,
         };
 }

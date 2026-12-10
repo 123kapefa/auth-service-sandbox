@@ -129,6 +129,74 @@ public sealed class KeycloakProjectExternalLoginTests : IDisposable
         Assert.Equal("auth.provider.unavailable", (await Create().GetAsync("yandex", default)).Error.Messages[0].Code);
     }
 
+    [Fact]
+    public async Task SaveEsia_PutsAllFieldsToEsiaPath_ParsesState()
+    {
+        _keycloak.Body = """{ "alias": "esia", "configured": true, "enabled": false, "clientId": "MYSYS", "signerUrl": "https://signer.example.com/sign", "certificateHash": "AB", "environment": "test", "signerTokenSet": true, "checkedAt": "2026-12-10T10:00:00Z", "callbackUrl": "https://kc/x" }""";
+
+        ExternalLoginProvider provider = (await Create().SaveEsiaAsync(
+            new SaveEsia("MYSYS", "https://signer.example.com/sign", SECRET, null, "AB", "test", false, null), default)).Value;
+
+        FakePlugin.Call put = _keycloak.Calls[1];
+        Assert.Equal(("PUT", $"{REALM}/platform-external-login/providers/esia", "service-account-token"), (put.Method, put.Url, put.Bearer));
+        using JsonDocument body = JsonDocument.Parse(put.Body);
+        Assert.Equal(("MYSYS", SECRET, "test"), (body.RootElement.GetProperty("clientId").GetString(), body.RootElement.GetProperty("signerToken").GetString(), body.RootElement.GetProperty("environment").GetString()));
+        Assert.Equal(("esia", true, "https://signer.example.com/sign", "test", true), (provider.Alias, provider.Configured, provider.SignerUrl, provider.Environment, provider.SignerTokenSet));
+        Assert.Equal(new DateTimeOffset(2026, 12, 10, 10, 0, 0, TimeSpan.Zero), provider.CheckedAt);
+    }
+
+    [Fact]
+    public async Task CheckEsia_PostsToCheckPath_ParsesSteps()
+    {
+        _keycloak.Body = """{ "ok": false, "steps": [ { "id": "signer", "status": "ok", "message": "Сервис подписи ответил." }, { "id": "signature", "status": "failed", "message": "Ответ — не CMS." } ], "checkedAt": null }""";
+
+        EsiaCheckResult result = (await Create().CheckEsiaAsync(default)).Value;
+
+        FakePlugin.Call post = _keycloak.Calls[1];
+        Assert.Equal(("POST", $"{REALM}/platform-external-login/providers/esia/check"), (post.Method, post.Url));
+        Assert.False(result.Ok);
+        Assert.Equal(["signer", "signature"], result.Steps.Select(step => step.Id));
+        Assert.Equal("failed", result.Steps[1].Status);
+        Assert.Null(result.CheckedAt);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Forbidden, "", "externalLogin.not_permitted")]
+    [InlineData(HttpStatusCode.NotFound, "", "externalLogin.not_installed")]
+    [InlineData(HttpStatusCode.BadRequest, """{ "error": "invalid", "field": "enabled", "message": "Сначала пройдите проверку подключения." }""", "externalLogin.invalid")]
+    [InlineData(HttpStatusCode.InternalServerError, """{ "error": "not_configured" }""", "externalLogin.not_configured")]
+    public async Task EsiaAnswers_MappedToErrors(HttpStatusCode status, string body, string code)
+    {
+        _keycloak.Status = status;
+        _keycloak.Body = body;
+
+        Assert.Equal(code, (await Create().SaveEsiaAsync(new SaveEsia(null, null, null, null, null, null, true, null), default)).Error.Messages[0].Code);
+        Assert.Equal(code, (await Create().CheckEsiaAsync(default)).Error.Messages[0].Code);
+    }
+
+    [Fact]
+    public async Task SaveEsia_PluginMessageWithTheToken_IsReplaced()
+    {
+        _keycloak.Status = HttpStatusCode.BadRequest;
+        _keycloak.Body = $$"""{ "error": "invalid", "field": "signerToken", "message": "Токен {{SECRET}} не принят." }""";
+
+        var error = (await Create().SaveEsiaAsync(new SaveEsia(null, null, SECRET, null, null, null, null, null), default)).Error;
+
+        Assert.DoesNotContain(SECRET, JsonSerializer.Serialize(error.Messages), StringComparison.Ordinal);
+        Assert.Equal("externalLogin.invalid", error.Messages[0].Code);
+    }
+
+    [Fact]
+    public async Task CheckEsia_LongStepMessage_IsCut_UnknownStatusIsFailed()
+    {
+        _keycloak.Body = $$"""{ "ok": false, "steps": [ { "id": "signer", "status": "weird", "message": "{{new string('x', 1000)}}" } ], "checkedAt": null }""";
+
+        EsiaCheckResult result = (await Create().CheckEsiaAsync(default)).Value;
+
+        Assert.Equal(300, result.Steps[0].Message.Length);
+        Assert.Equal("failed", result.Steps[0].Status);
+    }
+
     public void Dispose() => _keycloak.Dispose();
 
     private IProjectExternalLogin Create()
