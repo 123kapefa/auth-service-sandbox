@@ -79,6 +79,66 @@ describe("ExternalLoginPage", () => {
     );
   });
 
+  it("Госуслуги: поля, токен только «задан», проверка, адрес возврата и справка «Как подключить»", () => {
+    render([
+      provider(),
+      provider({
+        alias: "esia",
+        configured: true,
+        clientId: "MYSYS",
+        signerUrl: "https://signer.example.com/sign",
+        certificateHash: "AB".repeat(32),
+        environment: "test",
+        signerTokenSet: true,
+        checkedAt: "2026-12-10T10:00:00Z",
+        callbackUrl: "https://kc.example.com/realms/shop/broker/esia/endpoint",
+      }),
+    ]);
+
+    const item = screen.getByText("Госуслуги").closest("li") as HTMLElement;
+    expect(within(item).getByText("MYSYS")).toBeInTheDocument();
+    expect(within(item).getByText("тестовая")).toBeInTheDocument();
+    expect(within(item).getByText("https://signer.example.com/sign")).toBeInTheDocument();
+    expect(within(item).getByText("задан")).toBeInTheDocument();
+    expect(within(item).getByText(/пройдена/)).toBeInTheDocument();
+    expect(
+      within(item).getByText("https://kc.example.com/realms/shop/broker/esia/endpoint"),
+    ).toBeInTheDocument();
+    expect(within(item).getByRole("button", { name: "Проверить подключение" })).toBeEnabled();
+    expect(within(item).getByRole("button", { name: "Включить" })).toBeInTheDocument();
+    expect(within(item).getByText("Как подключить Госуслуги")).toBeInTheDocument();
+  });
+
+  it("Госуслуги включены, но настройки менялись после проверки — «проверьте заново»", () => {
+    render([
+      provider(),
+      provider({
+        alias: "esia",
+        configured: true,
+        enabled: true,
+        clientId: "MYSYS",
+        signerUrl: "https://s.example.com/sign",
+        certificateHash: "AB".repeat(32),
+        environment: "prod",
+        checkedAt: null,
+      }),
+    ]);
+
+    const item = screen.getByText("Госуслуги").closest("li") as HTMLElement;
+    expect(within(item).getByText("проверьте заново")).toBeInTheDocument();
+    expect(within(item).getByRole("button", { name: "Выключить" })).toBeInTheDocument();
+  });
+
+  it("Госуслуги не настроены: «Настроить», проверять и включать нельзя", () => {
+    render([provider({ alias: "esia", signerTokenSet: false, callbackUrl: "https://kc/esia" })]);
+
+    const item = screen.getByText("Госуслуги").closest("li") as HTMLElement;
+    expect(within(item).getByText("не настроен")).toBeInTheDocument();
+    expect(within(item).getByRole("button", { name: "Настроить" })).toBeInTheDocument();
+    expect(within(item).getByRole("button", { name: "Проверить подключение" })).toBeDisabled();
+    expect(within(item).getByRole("button", { name: "Включить без проверки" })).toBeDisabled();
+  });
+
   it("провайдеров нет — подсказка", () => {
     render([]);
 
