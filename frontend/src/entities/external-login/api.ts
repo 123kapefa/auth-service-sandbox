@@ -1,6 +1,11 @@
 import { queryOptions } from "@tanstack/react-query";
 import { apiClient, type Envelope, unwrap } from "@/shared/api";
-import { type ExternalLoginProvider, type ExternalLoginSave } from "./types";
+import {
+  type EsiaCheck,
+  type EsiaSave,
+  type ExternalLoginProvider,
+  type ExternalLoginSave,
+} from "./types";
 
 const BASE = "/auth/admin/external-login";
 
@@ -13,6 +18,9 @@ export const externalLoginApi = {
         save,
       ),
     ),
+  saveEsia: async (save: EsiaSave) =>
+    unwrap(await apiClient.put<Envelope<ExternalLoginProvider>>(`${BASE}/esia`, save)),
+  checkEsia: async () => unwrap(await apiClient.post<Envelope<EsiaCheck>>(`${BASE}/esia/check`)),
 };
 
 export const externalLoginQueries = {
