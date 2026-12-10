@@ -7,6 +7,7 @@ import org.apache.http.entity.ContentType;
 import org.apache.http.entity.StringEntity;
 import org.keycloak.broker.provider.IdentityBrokerException;
 import org.keycloak.http.simple.SimpleHttp;
+import org.keycloak.http.simple.SimpleHttpRequest;
 import org.keycloak.http.simple.SimpleHttpResponse;
 import org.keycloak.models.KeycloakSession;
 
@@ -25,9 +26,16 @@ final class EsiaSigner {
         if (YandexIdentityProvider.isBlank(config.getSignerUrl())) {
             throw new IdentityBrokerException("Госуслуги: не задан адрес сервиса подписи (signerUrl)");
         }
-        try (SimpleHttpResponse response = SimpleHttp.create(session).doPost(config.getSignerUrl())
-            .entity(new StringEntity(text, ContentType.create("text/plain", StandardCharsets.UTF_8)))
-            .asResponse()) {
+        // Адрес могли сохранить до ужесточения правила или прямым вызовом Admin API Keycloak: токен и текст уходят только на адрес, прошедший политику сейчас.
+        if (!EsiaRules.signerEndpoint(config.getSignerUrl(), EsiaRules.allowedHosts(System.getenv(EsiaSettings.ENV_ALLOWED_HOSTS))).ok()) {
+            throw new IdentityBrokerException("Госуслуги: адрес сервиса подписи не проходит политику сервера входа");
+        }
+        SimpleHttpRequest request = SimpleHttp.create(session).doPost(config.getSignerUrl())
+            .entity(new StringEntity(text, ContentType.create("text/plain", StandardCharsets.UTF_8)));
+        if (!YandexIdentityProvider.isBlank(config.getSignerToken())) {
+            request = request.header("Authorization", "Bearer " + config.getSignerToken());
+        }
+        try (SimpleHttpResponse response = request.asResponse()) {
             if (response.getStatus() != 200) {
                 throw new IdentityBrokerException("Госуслуги: сервис подписи ответил " + response.getStatus());
             }

@@ -177,6 +177,8 @@ services:
       ESIA_API_URL: ${ESIA_API_URL:-http://idp-stub:8190/esia}
       ESIA_SIGNER_URL: ${ESIA_SIGNER_URL:-http://idp-stub:8190/sign}
       ESIA_CERTIFICATE_HASH: ${ESIA_CERTIFICATE_HASH:-sandbox-certificate-hash}
+      # Хосты, на которые Госуслуги вправе ходить за подписью по http (сервис входа иначе принимает только https и частные IP, ADR 0038): заглушка стенда и её сервис подписи.
+      PLATFORM_ESIA_SIGNER_HOSTS: ${PLATFORM_ESIA_SIGNER_HOSTS:-idp-stub,esia-signer-stub}
       YANDEX_CLIENT_ID: ${YANDEX_CLIENT_ID:-sandbox-yandex}
       YANDEX_CLIENT_SECRET: ${YANDEX_CLIENT_SECRET:-sandbox-yandex-secret}
       YANDEX_AUTHORIZATION_URL: ${YANDEX_AUTHORIZATION_URL:-http://localhost:${IDP_STUB_PORT:-8190}/yandex/authorize}
