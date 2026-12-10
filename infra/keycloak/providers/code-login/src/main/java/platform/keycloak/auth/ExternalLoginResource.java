@@ -9,6 +9,7 @@ import java.util.logging.Logger;
 
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.GET;
+import jakarta.ws.rs.POST;
 import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
@@ -69,10 +70,34 @@ public final class ExternalLoginResource implements RealmResourceProvider {
         if (denied != null) {
             return denied;
         }
+        if (EsiaSettings.ESIA.equals(alias)) {
+            return new EsiaSettings(session).get(realm);
+        }
         if (!YANDEX.equals(alias)) {
             return notFound();
         }
         return ok(realm, session.identityProviders().getByAlias(alias));
+    }
+
+    /** Госуслуги (18.2): настройки провайдера esia. Путь «providers/esia» важнее шаблона «providers/{alias}». */
+    @PUT
+    @Path("providers/esia")
+    @Consumes(MediaType.APPLICATION_JSON)
+    @Produces(MediaType.APPLICATION_JSON)
+    public Response putEsia(EsiaSettings.SaveRequest request) {
+        RealmModel realm = session.getContext().getRealm();
+        Response denied = ManagerAccess.check(session, realm, ExternalLoginRules.MANAGE_ROLE);
+        return denied != null ? denied : new EsiaSettings(session).put(realm, request);
+    }
+
+    /** Проверка подключения Госуслуг по сохранённым значениям: сервис подписи, подпись, хэш сертификата. */
+    @POST
+    @Path("providers/esia/check")
+    @Produces(MediaType.APPLICATION_JSON)
+    public Response checkEsia() {
+        RealmModel realm = session.getContext().getRealm();
+        Response denied = ManagerAccess.check(session, realm, ExternalLoginRules.MANAGE_ROLE);
+        return denied != null ? denied : new EsiaSettings(session).check(realm);
     }
 
     @PUT
@@ -119,8 +144,7 @@ public final class ExternalLoginResource implements RealmResourceProvider {
         AuthenticationFlowModel first = existing == null ? realm.getFlowByAlias(FIRST_LOGIN_FLOW) : null;
         AuthenticationFlowModel after = existing == null ? realm.getFlowByAlias(AFTER_LOGIN_FLOW) : null;
         if (existing == null && (first == null || after == null)) {
-            return Response.status(Response.Status.INTERNAL_SERVER_ERROR).entity(Map.of("error", "not_configured", "message",
-                "В проекте нет сценариев внешнего входа («" + FIRST_LOGIN_FLOW + "», «" + AFTER_LOGIN_FLOW + "»): проект создан не шаблоном? См. scripts/project/enable-external-login.py.")).build();
+            return notConfigured();
         }
 
         try {
@@ -216,11 +240,17 @@ public final class ExternalLoginResource implements RealmResourceProvider {
         return Urls.identityProviderAuthnResponse(base, YANDEX, realm.getName()).toString();
     }
 
+    /** В проекте нет сценариев внешнего входа: ничего не создаётся (общий ответ для Яндекса и Госуслуг). */
+    static Response notConfigured() {
+        return Response.status(Response.Status.INTERNAL_SERVER_ERROR).entity(Map.of("error", "not_configured", "message",
+            "В проекте нет сценариев внешнего входа («" + FIRST_LOGIN_FLOW + "», «" + AFTER_LOGIN_FLOW + "»): проект создан не шаблоном? См. scripts/project/enable-external-login.py.")).build();
+    }
+
     private static Response notFound() {
         return Response.status(Response.Status.NOT_FOUND).entity(Map.of("error", "not_found")).build();
     }
 
-    private static Response invalid(String field, String message) {
+    static Response invalid(String field, String message) {
         return Response.status(Response.Status.BAD_REQUEST).entity(Map.of("error", "invalid", "field", String.valueOf(field), "message", message)).build();
     }
 

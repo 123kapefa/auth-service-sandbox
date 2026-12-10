@@ -14,9 +14,16 @@ import org.keycloak.models.IdentityProviderModel;
  */
 public final class EsiaConfig extends OAuth2IdentityProviderConfig {
 
+    static final String CLIENT_ID_KEY = "clientId";
     static final String API_URL = "apiUrl";
     static final String SIGNER_URL = "signerUrl";
     static final String CERTIFICATE_HASH = "certificateHash";
+    /**
+     * Токен для сервиса подписи (Authorization: Bearer): без него любой, кто достанет сервис, получил бы подпись от имени системы. Необязателен.
+     * Хранится под ключом clientSecret: Госуслугам он не нужен (вместо секрета — подпись), а Keycloak в Admin API и при экспорте realm маскирует у провайдеров входа
+     * только этот ключ — под любым другим именем токен отдавался бы открытым текстом каждому, кто читает провайдеров.
+     */
+    static final String SIGNER_TOKEN = "clientSecret";
 
     static final String DEFAULT_BASE = "https://esia.gosuslugi.ru";
 
@@ -34,6 +41,10 @@ public final class EsiaConfig extends OAuth2IdentityProviderConfig {
 
     public String getSignerUrl() {
         return getConfig().get(SIGNER_URL);
+    }
+
+    public String getSignerToken() {
+        return getConfig().get(SIGNER_TOKEN);
     }
 
     public String getCertificateHash() {
