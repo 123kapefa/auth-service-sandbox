@@ -83,6 +83,7 @@ services:
       RateLimiting__Invite__PermitLimit: ${AUTH_RATE_LIMIT_INVITE:-100000}
       RateLimiting__AccountDeletion__PermitLimit: ${AUTH_RATE_LIMIT_ACCOUNT_DELETION:-100000}
       RateLimiting__FirstSetup__PermitLimit: ${AUTH_RATE_LIMIT_FIRST_SETUP:-100000}
+      RateLimiting__ExternalLogin__PermitLimit: ${AUTH_RATE_LIMIT_EXTERNAL_LOGIN:-100000}
       # В песочнице люди уже есть (тестовые пользователи), а проверка первичной настройки оставляет проект без админов: код выпускаем и при людях.
       FirstSetup__AllowWithExistingPeople: ${AUTH_FIRST_SETUP_ALLOW_WITH_PEOPLE:-true}
       RateLimiting__Services__PermitLimit: ${AUTH_RATE_LIMIT_SERVICES:-100000}
@@ -258,6 +259,22 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
+
+  # Сервис подписи для проверки Госуслуг из админки (ADR 0038): настоящая ГОСТ-подпись CMS ключом, созданным при запуске. Заглушка Госуслуг (idp-stub) CMS не отдаёт.
+  # Только для песочницы и CI. Токен — как у настоящего сервиса подписи: без него подпись не выдаётся.
+  esia-signer-stub:
+    build:
+      context: infra/esia-signer-stub
+    image: auth_service-esia-signer-stub:local
+    environment:
+      SIGNER_TOKEN: ${ESIA_SIGNER_STUB_TOKEN:-sandbox-signer-token-0123456789}
+    ports:
+      - "127.0.0.1:${ESIA_SIGNER_STUB_PORT:-8191}:8191"
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8191 && printf 'GET /health HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q '^ok$' <&3"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
 
   # Заглушка Have I Been Pwned (API range) — проверка паролей по базам утечек без интернета (infra/pwned-stub).
   # Только для песочницы и CI: в бою Keycloak ходит к api.pwnedpasswords.com (deploy/).
