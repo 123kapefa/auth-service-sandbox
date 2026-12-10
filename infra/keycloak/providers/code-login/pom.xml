@@ -47,6 +47,14 @@
       <scope>provided</scope>
     </dependency>
 
+    <!-- Разбор подписи сервиса подписи Госуслуг (CMS, ГОСТ 2012) при проверке подключения: та же версия, что внутри Keycloak 26.4.7. -->
+    <dependency>
+      <groupId>org.bouncycastle</groupId>
+      <artifactId>bcpkix-jdk18on</artifactId>
+      <version>1.82</version>
+      <scope>provided</scope>
+    </dependency>
+
     <!-- Метрики кодов: Micrometer — та же версия, что внутри Keycloak 26.4.7. -->
     <dependency>
       <groupId>io.micrometer</groupId>

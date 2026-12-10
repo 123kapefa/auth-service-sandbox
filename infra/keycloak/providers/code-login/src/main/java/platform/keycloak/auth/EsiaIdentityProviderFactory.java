@@ -40,6 +40,8 @@ public final class EsiaIdentityProviderFactory extends AbstractIdentityProviderF
         return ProviderConfigurationBuilder.create()
             .property().name(EsiaConfig.SIGNER_URL).label("Сервис подписи")
             .helpText("POST текста → открепленная подпись ГОСТ в base64").type(ProviderConfigProperty.STRING_TYPE).add()
+            .property().name(EsiaConfig.SIGNER_TOKEN).label("Токен сервиса подписи")
+            .helpText("Authorization: Bearer для вызова сервиса подписи (необязателен)").type(ProviderConfigProperty.PASSWORD).secret(true).add()
             .property().name(EsiaConfig.CERTIFICATE_HASH).label("Хэш сертификата (client_certificate_hash)")
             .type(ProviderConfigProperty.STRING_TYPE).add()
             .property().name(EsiaConfig.API_URL).label("API ЕСИА")
