@@ -183,6 +183,7 @@ class EsiaSignerCheckTest {
 
         assertFalse(result.ok());
         assertEquals("failed", step(result, "signature").status());
+        assertTrue(step(result, "signature").message().contains("не сходится с нашим текстом"));
     }
 
     @Test

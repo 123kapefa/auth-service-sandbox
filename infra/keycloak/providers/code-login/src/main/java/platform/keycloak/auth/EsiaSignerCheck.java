@@ -27,6 +27,7 @@ import java.util.concurrent.TimeUnit;
 import org.bouncycastle.cert.X509CertificateHolder;
 import org.bouncycastle.cms.CMSProcessableByteArray;
 import org.bouncycastle.cms.CMSSignedData;
+import org.bouncycastle.cms.CMSSignerDigestMismatchException;
 import org.bouncycastle.cms.CMSVerifierCertificateNotValidException;
 import org.bouncycastle.cms.SignerInformation;
 import org.bouncycastle.cms.jcajce.JcaSimpleSignerInfoVerifierBuilder;
@@ -221,6 +222,10 @@ final class EsiaSignerCheck {
                 steps.add(Step.failed("signature", "Подпись не сходится с нашим текстом: сервис подписал не то или другим ключом."));
                 return false;
             }
+        } catch (CMSSignerDigestMismatchException e) {
+            // Хэш в подписи — от другого текста: сервис подписал не то, что мы прислали.
+            steps.add(Step.failed("signature", "Подпись не сходится с нашим текстом: сервис подписал не то или другим ключом."));
+            return false;
         } catch (CMSVerifierCertificateNotValidException e) {
             // BouncyCastle сверяет срок сертификата со временем подписи: просроченный сертификат — отдельная понятная ошибка.
             steps.add(Step.failed("certificate", "Сертификат подписи не действует сейчас (срок действия)."));
