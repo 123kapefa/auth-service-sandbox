@@ -195,6 +195,10 @@ jobs:
       - name: check-step-up
         if: ${{ !cancelled() && steps.up.outcome == 'success' }}
         run: SKIP_SETUP=1 scripts/keycloak/check-step-up.sh 2>&1 | tee -a stand-logs/check-step-up.log
+      # Вход сотрудников (19.2, ADR 0039): два временных realm, вход через staff, блокировка.
+      - name: check-staff-login
+        if: ${{ !cancelled() && steps.up.outcome == 'success' }}
+        run: scripts/keycloak/check-staff-login.sh 2>&1 | tee -a stand-logs/check-staff-login.log
       - name: check-migration
         if: ${{ !cancelled() && steps.up.outcome == 'success' }}
         run: scripts/keycloak/check-migration.sh 2>&1 | tee -a stand-logs/check-migration.log

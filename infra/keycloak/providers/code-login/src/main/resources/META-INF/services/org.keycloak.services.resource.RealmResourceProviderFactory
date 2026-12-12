@@ -8,3 +8,4 @@ platform.keycloak.auth.PwnedSettingsResourceFactory
 platform.keycloak.auth.PhoneSettingsResourceFactory
 platform.keycloak.auth.AppsResourceFactory
 platform.keycloak.auth.ExternalLoginResourceFactory
+platform.keycloak.auth.StaffLogoutResourceFactory

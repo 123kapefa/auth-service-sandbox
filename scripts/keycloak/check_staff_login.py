@@ -1,0 +1,268 @@
+#!/usr/bin/env python3
+"""
+Проверка входа сотрудников (19.2, ADR 0039): два временных realm — staff-check (вход сотрудников) и staff-check-shop (проект), собранные теми же скриптами, что и в бою
+(new-project.py, setup-staff.py, link-staff.py). Проверяет: обязательные настройки связи, вход через staff, второй фактор в токене проекта (mfa_at), главный админ → роль admin,
+«войти заново», блокировку (сессия и refresh проекта умирают сразу), отказ поддельному logout_token. Запускает check-staff-login.sh; нужен Keycloak с плагинами этапа 19.2.
+Окружение: KC (адрес Keycloak для браузера), KC_INTERNAL (он же изнутри Keycloak; по умолчанию = KC), токен мастер-админки — как у остальных скриптов.
+"""
+import base64, hashlib, hmac, http.cookiejar, json, os, struct, subprocess, sys, tempfile, time, urllib.error, urllib.parse, urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts/project"))
+sys.path.insert(0, str(ROOT / "scripts/keycloak"))
+import kc_context  # noqa: E402
+import keycloak_admin  # noqa: E402
+from keycloak_admin import Admin, KC  # noqa: E402
+
+KC_INTERNAL = os.environ.get("KC_INTERNAL", KC)
+STAFF, SHOP = "staff-check", "staff-check-shop"
+OTP_SECRET = "abcdefghij1234567890"
+CB = "http://localhost:9/cb"
+PASS = FAIL = 0
+LAST_PAGE = None  # последняя страница входа, на которой остановился browser_login
+
+
+def check(name, got, want=True):
+    global PASS, FAIL
+    if got == want:
+        PASS += 1
+        print(f"  \033[32m✓\033[0m {name}")
+    else:
+        FAIL += 1
+        print(f"  \033[31m✗\033[0m {name} (ожидали {want!r}, получили {got!r})")
+
+
+def call(method, url, data=None, headers=None, form=False):
+    body = None
+    headers = dict(headers or {})
+    if data is not None:
+        body = urllib.parse.urlencode(data).encode() if form else json.dumps(data).encode()
+        headers["Content-Type"] = "application/x-www-form-urlencoded" if form else "application/json"
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, data=body, headers=headers, method=method)) as r:
+            raw = r.read().decode()
+            return r.status, (json.loads(raw) if raw.startswith(("{", "[")) else raw)
+    except urllib.error.HTTPError as e:
+        raw = e.read().decode()
+        return e.code, (json.loads(raw) if raw.startswith(("{", "[")) else raw)
+
+
+def totp(shift=0):
+    counter = int(time.time() // 30) + shift
+    h = hmac.new(OTP_SECRET.encode(), struct.pack(">Q", counter), hashlib.sha1).digest()
+    o = h[-1] & 15
+    return f"{(struct.unpack('>I', h[o:o + 4])[0] & 0x7fffffff) % 10**6:06d}"
+
+
+def claims(token):
+    p = token.split(".")[1]
+    return json.loads(base64.urlsafe_b64decode(p + "=" * (-len(p) % 4)))
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a, **k):
+        return None
+
+
+def kc_page(html):
+    """kcContext страницы Keycloak (тема рисуется в браузере — форм в HTML нет): (имя страницы, адрес формы) или (None, None)."""
+    with tempfile.NamedTemporaryFile("w", suffix=".html", delete=False, encoding="utf-8") as f:
+        f.write(html)
+    try:
+        c = kc_context.load(f.name)
+    finally:
+        os.unlink(f.name)
+    return (c["templateName"], c["url"]["loginAction"]) if c else (None, None)
+
+
+def browser_login(user, jar=None, extra=None, otp_shift=0):
+    """Вход в клиент проекта через staff как браузер: (jar, параметры возврата или None)."""
+    jar = jar if jar is not None else http.cookiejar.CookieJar(http.cookiejar.DefaultCookiePolicy(secure_protocols=("http", "https")))
+    opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar), NoRedirect)
+    params = {"client_id": "check-web", "response_type": "code", "scope": "openid", "redirect_uri": CB, "state": "x", "kc_idp_hint": "staff", **(extra or {})}
+    url = f"{KC}/realms/{SHOP}/protocol/openid-connect/auth?" + urllib.parse.urlencode(params)
+    page = None
+    for _ in range(25):
+        try:
+            if page is None:
+                html = opener.open(url).read().decode()
+            else:
+                html, page = page, None
+        except urllib.error.HTTPError as e:
+            location = e.headers.get("Location")
+            if e.code in (301, 302, 303, 307) and location:
+                if location.startswith(CB):
+                    return jar, urllib.parse.parse_qs(urllib.parse.urlparse(location).query)
+                url = urllib.parse.urljoin(url, location)
+                continue
+            return jar, None
+        name, action = kc_page(html)
+        if name == "login.ftl":
+            data = {"username": user, "password": "Pw-12345-check"}
+        elif name == "login-otp.ftl":
+            data = {"otp": totp(otp_shift)}
+        elif name and "passkey-offer" in name:
+            data = {"skip": "true"}
+        else:
+            global LAST_PAGE
+            LAST_PAGE = name
+            return jar, None
+        action = urllib.parse.urljoin(url, action)
+        try:
+            page = opener.open(urllib.request.Request(action, data=urllib.parse.urlencode(data).encode())).read().decode()
+            url = action
+        except urllib.error.HTTPError as e:
+            location = e.headers.get("Location")
+            if e.code in (301, 302, 303, 307) and location:
+                if location.startswith(CB):
+                    return jar, urllib.parse.parse_qs(urllib.parse.urlparse(location).query)
+                url = urllib.parse.urljoin(action, location)
+                page = None
+            else:
+                return jar, None
+    return jar, None
+
+
+def tokens(params):
+    status, t = call("POST", f"{KC}/realms/{SHOP}/protocol/openid-connect/token",
+                     {"grant_type": "authorization_code", "client_id": "check-web", "code": params["code"][0], "redirect_uri": CB}, form=True)
+    return t if status == 200 else None
+
+
+def delete_realms(master):
+    for realm in (STAFF, SHOP):
+        call("DELETE", f"{KC}/admin/realms/{realm}", headers={"Authorization": f"Bearer {master}"})
+
+
+def create_realm(master, realm, name, port):
+    out = subprocess.run([str(ROOT / "scripts/project/new-project.py"), "--realm", realm, "--name", name, "--service-url", f"http://localhost:{port}", "--dev"],
+                         capture_output=True, text=True, check=True).stdout
+    status, _ = call("POST", f"{KC}/admin/realms", json.loads(out), {"Authorization": f"Bearer {master}"})
+    assert status == 201, f"realm {realm}: {status}"
+
+
+def add_staff_user(staff, name, otp=True, main_admin=False):
+    user = {"username": name, "enabled": True, "email": f"{name}@staff-check.test", "emailVerified": True, "firstName": name, "lastName": "Check",
+            "credentials": [{"type": "password", "value": "Pw-12345-check", "temporary": False}], "requiredActions": []}
+    if main_admin:
+        user["attributes"] = {"main_admin": ["true"]}
+    if otp:
+        user["credentials"].append({"type": "otp", "secretData": json.dumps({"value": OTP_SECRET}), "credentialData": json.dumps(
+            {"subType": "totp", "digits": 6, "period": 30, "algorithm": "HmacSHA1", "counter": 0})})
+    staff.call("POST", "/users", user)
+    found = staff.call("GET", f"/users?username={name}&exact=true")[0]
+    if otp:
+        # Действие «настроить фактор» по умолчанию (19.2) назначается новому аккаунту; у тех, у кого фактор уже есть (как у приглашённого после настройки), его снимаем.
+        staff.call("PUT", f"/users/{found['id']}", {**found, "requiredActions": []})
+    return found["id"]
+
+
+def main():
+    master = keycloak_admin.master_token()
+    delete_realms(master)
+    try:
+        run(master)
+    finally:
+        delete_realms(master)
+    print(f"\nПройдено: {PASS}, не пройдено: {FAIL}")
+    sys.exit(1 if FAIL else 0)
+
+
+def run(master):
+    print("0. Realm из шаблона теми же скриптами, что и в бою")
+    create_realm(master, STAFF, "Сотрудники (проверка)", 8081)
+    create_realm(master, SHOP, "Магазин (проверка)", 8082)
+    subprocess.run([str(ROOT / "scripts/project/setup-staff.py"), STAFF], check=True, capture_output=True)
+    link = [str(ROOT / "scripts/project/link-staff.py"), SHOP, "--staff-realm", STAFF, "--public", KC, "--internal", KC_INTERNAL]
+    subprocess.run(link, check=True, capture_output=True)
+    check("повторная связь — без ошибок (правка на месте)", subprocess.run(link, capture_output=True).returncode, 0)
+    staff, shop = Admin(STAFF, master), Admin(SHOP, master)
+
+    print("1. Обязательные настройки связи и realm сотрудников")
+    idp = shop.call("GET", "/identity-provider/instances/staff")
+    cfg = idp["config"]
+    check("passMaxAge включён", cfg.get("passMaxAge"), "true")
+    check("подпись токенов входа сотрудников проверяется по JWKS", (cfg.get("validateSignature"), cfg.get("useJwksUrl")), ("true", "true"))
+    check("синхронизация FORCE", cfg.get("syncMode"), "FORCE")
+    check("кнопки на публичной странице входа проекта нет", idp.get("hideOnLogin") or cfg.get("hideOnLogin") == "true", True)
+    check("почте staff не доверяем", idp.get("trustEmail"), False)
+    client = staff.client(f"{SHOP}-broker")
+    check("back-channel logout клиента проекта → плагин проекта", client["attributes"].get("backchannel.logout.url"),
+          f"{KC_INTERNAL}/realms/{SHOP}/platform-staff-logout")
+    check("регистрации в staff нет", staff.call("GET", "").get("registrationAllowed"), False)
+    totp_action = staff.call("GET", "/authentication/required-actions/CONFIGURE_TOTP")
+    check("второй фактор обязателен новым аккаунтам", (totp_action["enabled"], totp_action["defaultAction"]), (True, True))
+    mappers = {m["name"] for m in shop.call("GET", "/identity-provider/instances/staff/mappers")}
+    check("маппера: второй фактор и главный админ", {"mfa_at", "main-admin"} <= mappers, True)
+
+    print("2. Вход через staff")
+    # Клиент проекта для проверки: токен с claim mfa_at и ролями — теми же маппером плагина, что у приложений проекта.
+    shop.call("POST", "/clients", {"clientId": "check-web", "publicClient": True, "standardFlowEnabled": True, "redirectUris": [CB], "protocolMappers": [
+        {"name": "roles", "protocol": "openid-connect", "protocolMapper": "platform-app-roles",
+         "config": {"roles.client": "auth-api", "access.token.claim": "true", "userinfo.token.claim": "true"}}]})
+    alice = add_staff_user(staff, "alice")
+    add_staff_user(staff, "bob", otp=False)
+    _, q = browser_login("bob")
+    check("сотрудник без второго фактора не входит: его ведут на настройку фактора", (q, LAST_PAGE), (None, "login-config-totp.ftl"))
+    carol = add_staff_user(staff, "carol", main_admin=True)
+
+    jar, q = browser_login("alice")
+    t = tokens(q) if q else None
+    check("alice вошла через вход сотрудников (пароль и код)", t is not None, True)
+    at = claims(t["access_token"]) if t else {}
+    check("mfa_at проекта = время второго фактора во входе сотрудников", at.get("mfa_at") is not None and abs(at["mfa_at"] - at["auth_time"]) <= 5, True)
+    check("обычному сотруднику роль admin не выдана", "admin" in (at.get("role") or []), False)
+
+    jar2, q = browser_login("carol")
+    at = claims(tokens(q)["access_token"]) if q else {}
+    check("главный админ получает роль admin проекта", "admin" in (at.get("role") or []), True)
+
+    print("3. «Войти заново» (prompt=login) спрашивает пароль и фактор, auth_time и mfa_at обновляются вместе")
+    before = at.get("auth_time", 0)
+    time.sleep(2)
+    _, q = browser_login("carol", jar=jar2, extra={"prompt": "login"}, otp_shift=1)
+    again = claims(tokens(q)["access_token"]) if q else {}
+    check("auth_time обновлён", again.get("auth_time", 0) > before, True)
+    check("mfa_at обновлён вместе с auth_time", again.get("mfa_at") is not None and abs(again["mfa_at"] - again["auth_time"]) <= 5, True)
+
+    print("4. Сняли отметку главного админа — при следующем входе роли нет")
+    dave = add_staff_user(staff, "dave", main_admin=True)
+    _, q = browser_login("dave")
+    check("пока отметка есть — роль admin есть", "admin" in (claims(tokens(q)["access_token"]).get("role") or []), True)
+    user = staff.call("GET", f"/users/{dave}")
+    user["attributes"] = {}
+    staff.call("PUT", f"/users/{dave}", user)
+    for s_ in staff.call("GET", f"/users/{dave}/sessions") or []:
+        staff.call("DELETE", f"/sessions/{s_['id']}")
+    for u in shop.call("GET", "/users?username=dave&exact=true") or []:
+        shop.call("POST", f"/users/{u['id']}/logout")
+    _, q = browser_login("dave", otp_shift=1)
+    check("отметку сняли — роль admin снята", "admin" in (claims(tokens(q)["access_token"]).get("role") or []), False)
+
+    print("5. Блокировка рабочего аккаунта: сессия и refresh проекта умирают сразу")
+    jar3, q = browser_login("alice", otp_shift=1)
+    t = tokens(q)
+    userinfo = lambda: call("GET", f"{KC}/realms/{SHOP}/protocol/openid-connect/userinfo", headers={"Authorization": f"Bearer {t['access_token']}"})[0]
+    refresh = lambda: call("POST", f"{KC}/realms/{SHOP}/protocol/openid-connect/token",
+                           {"grant_type": "refresh_token", "client_id": "check-web", "refresh_token": t["refresh_token"]}, form=True)[0]
+    check("до блокировки токен действует", userinfo(), 200)
+    # Подделка: чужой токен не завершает сессии.
+    forged = ".".join(base64.urlsafe_b64encode(json.dumps(x).encode()).decode().rstrip("=") for x in ({"alg": "RS256"}, {"iss": "x"}, "sig"))
+    check("поддельный logout_token отклонён", call("POST", f"{KC}/realms/{SHOP}/platform-staff-logout", {"logout_token": forged}, form=True)[0], 400)
+    check("после подделки сессия жива", userinfo(), 200)
+    user = staff.call("GET", f"/users/{alice}")
+    user["enabled"] = False
+    staff.call("PUT", f"/users/{alice}", user)
+    staff.call("POST", f"/users/{alice}/logout")
+    for _ in range(40):
+        if userinfo() != 200:
+            break
+        time.sleep(0.25)
+    check("сессия проекта завершена", userinfo(), 401)
+    check("refresh проекта не работает", refresh(), 400)
+    check("заблокированную не пускает заново", browser_login("alice", otp_shift=-1)[1], None)
+
+
+if __name__ == "__main__":
+    main()
