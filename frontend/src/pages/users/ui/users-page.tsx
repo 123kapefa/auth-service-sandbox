@@ -1,16 +1,18 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router";
+import { projectListQueries } from "@/entities/project-list";
 import { userQueries } from "@/entities/user";
 import { getErrorMessage } from "@/shared/api";
 import { formatDateTime } from "@/shared/lib/format";
 import { Badge, Card, EmptyState, ErrorState, Loading, Pager, SearchBox } from "@/shared/ui";
 
-/** Пользователи проекта: поиск по телефону («как набрали»), почте, логину. Менеджер видит только покупателей. */
+/** Пользователи проекта (во входе сотрудников — «Команда»: рабочие аккаунты): поиск по телефону («как набрали»), почте, логину. Менеджер видит только покупателей. */
 export function UsersPage() {
   const [params, setParams] = useSearchParams();
   const search = params.get("search") ?? "";
   const page = Number(params.get("page") ?? "1") || 1;
   const query = useQuery(userQueries.list({ search, page }));
+  const staff = useQuery(projectListQueries.list()).data?.staff === true;
 
   const go = (next: { search?: string; page?: number }) => {
     const values = { search: next.search ?? search, page: String(next.page ?? 1) };
@@ -19,7 +21,7 @@ export function UsersPage() {
 
   return (
     <div className="grid gap-4">
-      <h1 className="text-3xl font-bold tracking-tight">Пользователи</h1>
+      <h1 className="text-3xl font-bold tracking-tight">{staff ? "Команда" : "Пользователи"}</h1>
       <SearchBox
         value={search}
         label="Поиск пользователей"

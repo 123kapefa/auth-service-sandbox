@@ -100,4 +100,17 @@ describe("navItems", () => {
     );
     expect(item).toMatchObject({ to: "/external-login" });
   });
+
+  it("вход сотрудников: только «Команда» и журнал, без настроек проектов", () => {
+    const main = session(
+      ["users.view", "audit.view", "users.roles.manage", "sign-in.manage", "branding.manage"],
+      [app("auth-api", ["users.roles.manage"], true)],
+    );
+
+    expect(navItems(accessOf(main), true).map((item) => item.label)).toEqual([
+      "Обзор",
+      "Команда",
+      "Журнал",
+    ]);
+  });
 });

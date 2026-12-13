@@ -32,15 +32,22 @@ public static class AdminErrors
             "Роли с правами управления (роли, их выдача, учётные данные людей, способы входа, сервисы проекта) выдаются только рабочим аккаунтам — тем, кто входит в админку "
             + "через вход сотрудников. Обычному аккаунту проекта такую роль выдать нельзя: пригласите коллегу в рабочий аккаунт.");
 
+    /// <summary>Во входе сотрудников роли не выдаются из админки: главный админ назначается только на сервере (19.7, ADR 0039).</summary>
+    public static Error StaffRolesOnServer() =>
+        Error.Authorization(
+            STAFF_ROLES_ON_SERVER,
+            "Во входе сотрудников права назначаются только на сервере: главный админ — командой scripts/project/main-admin.py. Права в проектах выдают админы проектов.");
+
     public static Error OwnerProtected() =>
         Error.Authorization(
             OWNER_PROTECTED,
-            "Это защищённый владелец проекта: другие админы не могут менять его доступ, блокировать его и сбрасывать ему пароль и второй фактор. "
-            + "Защиту снимает только тот, у кого есть доступ к серверу (scripts/project/owner.py).");
+            "Это защищённый владелец проекта или главный админ: другие админы не могут менять его доступ, блокировать его и сбрасывать ему пароль и второй фактор. "
+            + "Защиту снимает только тот, у кого есть доступ к серверу (scripts/project/owner.py; у главного админа — scripts/project/main-admin.py).");
 
     /// <summary>Код отказа «защищённый владелец»: по нему интерфейс показывает понятное сообщение.</summary>
     public const string OWNER_PROTECTED = "users.owner_protected";
     public const string STAFF_ONLY_ROLE = "roles.staff_only";
+    public const string STAFF_ROLES_ON_SERVER = "roles.staff_server_only";
 
     /// <summary>Свою учётную запись блокировать и разблокировать нельзя.</summary>
     public static Error SelfRestriction() =>

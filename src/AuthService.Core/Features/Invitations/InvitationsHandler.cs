@@ -75,6 +75,11 @@ public sealed class InvitationsHandler(
         ArgumentNullException.ThrowIfNull(caller);
         ArgumentNullException.ThrowIfNull(request);
 
+        if (installation.Value.IsStaff)
+        {
+            return AdminErrors.StaffRolesOnServer(); // во входе сотрудников приглашений на роли нет: коллег приглашают в проектах
+        }
+
         ValidationResult validation = await validator.ValidateAsync(request, cancellationToken);
         if (!validation.IsValid)
         {

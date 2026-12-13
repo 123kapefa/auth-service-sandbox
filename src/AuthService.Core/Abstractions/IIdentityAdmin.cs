@@ -247,7 +247,7 @@ public sealed record IdentityUser(
     DateTimeOffset? ConsentAt = null,
     string? ConsentChannel = null,
     bool NewDeviceNoticesOff = false,
-    bool OwnerProtected = false,
+    bool OwnerProtected = false, // защищённый владелец (ADR 0035) или главный админ (ADR 0039): из админки не ограничивается
     string? StaffEmail = null,
     bool StaffEmailVerified = false,
     string? StaffPhone = null);

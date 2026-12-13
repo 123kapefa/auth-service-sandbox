@@ -12,7 +12,7 @@ import { Button, Card, FieldError } from "@/shared/ui";
  */
 export function NoAccessPage({ activeMode }: { activeMode: string | null }) {
   const modes = useQuery(adminSessionQueries.modes());
-  const projects = useQuery(projectListQueries.list()).data;
+  const projects = useQuery(projectListQueries.list()).data?.projects;
   const otherModes = (modes.data ?? []).filter((mode) => mode !== activeMode);
   const switchMode = useMutation({
     mutationFn: adminSessionApi.switchMode,

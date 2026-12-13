@@ -1,2 +1,2 @@
 export { projectListApi, projectListQueries } from "./api";
-export { type InstallationProject } from "./types";
+export { type InstallationProject, type InstallationProjects } from "./types";

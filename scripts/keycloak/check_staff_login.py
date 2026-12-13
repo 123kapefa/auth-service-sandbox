@@ -208,6 +208,12 @@ def run(master):
     check("повторная связь — без ошибок (правка на месте)", subprocess.run(link, capture_output=True).returncode, 0)
     staff, shop = Admin(STAFF, master), Admin(SHOP, master)
 
+    def shop_user_of(staff_user_id):
+        for u in shop.call("GET", "/users?max=200"):
+            if any(link.get("userId") == staff_user_id for link in shop.call("GET", f"/users/{u['id']}/federated-identity") or []):
+                return shop.call("GET", f"/users/{u['id']}")
+        return None
+
     print("1. Обязательные настройки связи и realm сотрудников")
     idp = shop.call("GET", "/identity-provider/instances/staff")
     cfg = idp["config"]
@@ -250,6 +256,7 @@ def run(master):
     jar2, q = browser_login("carol")
     at = claims(tokens(q)["access_token"]) if q else {}
     check("главный админ получает роль admin проекта", "admin" in (at.get("role") or []), True)
+    check("аккаунт главного админа в проекте помечен (админы проекта его не ограничивают, 19.7)", ((shop_user_of(carol) or {}).get("attributes") or {}).get("main_admin"), ["true"])
 
     print("3. «Войти заново» (prompt=login) спрашивает пароль и фактор, auth_time и mfa_at обновляются вместе")
     before = at.get("auth_time", 0)
@@ -272,6 +279,7 @@ def run(master):
         shop.call("POST", f"/users/{u['id']}/logout")
     _, q = browser_login("dave", otp_shift=1)
     check("отметку сняли — роль admin снята", "admin" in (claims(tokens(q)["access_token"]).get("role") or []), False)
+    check("и метка главного админа в аккаунте проекта снята вместе с ней (19.7)", "main_admin" in ((shop_user_of(dave) or {}).get("attributes") or {}), False)
 
     print("5. Блокировка рабочего аккаунта: сессия и refresh проекта умирают сразу")
     jar3, q = browser_login("alice", otp_shift=1)
@@ -352,11 +360,6 @@ def run(master):
     check("режим выключен — те же права возвращаются (значит, режет именно он)", bool((permissions_of_oscar() or set()) & privileged), True)
 
     print("8. Подтверждённые адрес и номер из токена staff попадают в аккаунт проекта (19.6)")
-    def shop_user_of(staff_user_id):
-        for u in shop.call("GET", "/users?max=200"):
-            if any(link.get("userId") == staff_user_id for link in shop.call("GET", f"/users/{u['id']}/federated-identity") or []):
-                return shop.call("GET", f"/users/{u['id']}")
-        return None
     gina = add_staff_user(staff, "gina", phone="+79990000123")
     _, q = browser_login("gina")
     mine = shop_user_of(gina)

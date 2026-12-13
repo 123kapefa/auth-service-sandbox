@@ -65,9 +65,10 @@ describe("NoAccessPage", () => {
 
   it("на входе сотрудников показан весь список проектов ссылками на их админки", async () => {
     vi.spyOn(adminSessionApi, "modes").mockResolvedValue([]);
-    vi.spyOn(projectListApi, "list").mockResolvedValue([
-      { code: "shop", name: "Магазин", url: "https://shop.company.com/" },
-    ]);
+    vi.spyOn(projectListApi, "list").mockResolvedValue({
+      staff: false,
+      projects: [{ code: "shop", name: "Магазин", url: "https://shop.company.com/" }],
+    });
     renderWithProviders(<NoAccessPage activeMode={null} />);
 
     expect(await screen.findByRole("link", { name: "Магазин" })).toHaveAttribute(

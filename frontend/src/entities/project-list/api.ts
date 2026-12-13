@@ -1,17 +1,15 @@
 import { queryOptions } from "@tanstack/react-query";
 import { apiClient, type Envelope, EnvelopeError, unwrap } from "@/shared/api";
-import { type InstallationProject } from "./types";
+import { type InstallationProjects } from "./types";
 
 export const projectListApi = {
   /**
    * Проекты установки. 404 — это обычный проект, а не вход сотрудников: списка нет, и это не ошибка (null).
    * Остальные ошибки — как есть.
    */
-  list: async (): Promise<InstallationProject[] | null> => {
+  list: async (): Promise<InstallationProjects | null> => {
     try {
-      return unwrap(
-        await apiClient.get<Envelope<{ projects: InstallationProject[] }>>("/auth/projects"),
-      ).projects;
+      return unwrap(await apiClient.get<Envelope<InstallationProjects>>("/auth/projects"));
     } catch (error) {
       if (error instanceof EnvelopeError && error.status === 404) {
         return null;

@@ -24,9 +24,10 @@ export function AppShell({ session }: { session: AdminSession }) {
     // Адрес выхода на сервере входа (вход сотрудников) завершает и вход сотрудников; иначе — на главную.
     onSettled: (redirectTo) => window.location.assign(redirectTo ?? "/"),
   });
-  const projects = useQuery(projectListQueries.list()).data;
+  const installation = useQuery(projectListQueries.list()).data;
+  const projects = installation?.projects;
   const openApp = useMatch("/apps/:clientId/*")?.params.clientId;
-  const items = navItems(accessOf(session));
+  const items = navItems(accessOf(session), installation?.staff === true);
   const project = items.filter((item) => !item.app);
   const apps = items.filter((item) => item.app);
 

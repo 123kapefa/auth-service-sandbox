@@ -110,6 +110,9 @@ def project_provider(project, staff_realm, public, internal, client_id, secret):
          "config": {"claim": "main_admin", "claim.value": "true", "role": f"auth-api.admin", "syncMode": "FORCE"}},
         # Подтверждённые адрес и номер рабочего аккаунта → атрибуты аккаунта проекта (обновляются при каждом входе). Приглашение коллеги принимается по ним (19.6);
         # правит их только вход сотрудников: из админки и самим человеком атрибуты не меняются (политика неуправляемых атрибутов ADMIN_EDIT).
+        # Метка главного админа в аккаунте проекта: админы проекта не ограничивают главного (защита как у владельца, ADR 0039); снята отметка в staff — при входе снимается и здесь.
+        {"name": "main-admin-mark", "identityProviderMapper": "oidc-user-attribute-idp-mapper",
+         "config": {"claim": "main_admin", "user.attribute": "main_admin", "syncMode": "FORCE"}},
         {"name": "staff-email", "identityProviderMapper": "oidc-user-attribute-idp-mapper",
          "config": {"claim": "email", "user.attribute": "staff_email", "syncMode": "FORCE"}},
         {"name": "staff-email-verified", "identityProviderMapper": "oidc-user-attribute-idp-mapper",

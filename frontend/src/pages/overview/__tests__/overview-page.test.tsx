@@ -2,11 +2,11 @@ import { QueryClient } from "@tanstack/react-query";
 import { screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { adminSessionQueries, type AdminSession } from "@/entities/admin-session";
-import { projectListQueries, type InstallationProject } from "@/entities/project-list";
+import { projectListQueries, type InstallationProjects } from "@/entities/project-list";
 import { renderWithProviders } from "@/test/render";
 import { OverviewPage } from "../ui/overview-page";
 
-function renderWith(session: AdminSession, projects: InstallationProject[] | null = null) {
+function renderWith(session: AdminSession, projects: InstallationProjects | null = null) {
   const queryClient = new QueryClient();
   queryClient.setQueryData(adminSessionQueries.me().queryKey, session);
   queryClient.setQueryData(projectListQueries.list().queryKey, projects);
@@ -39,10 +39,16 @@ describe("OverviewPage", () => {
   });
 
   it("на входе сотрудников показан весь список проектов ссылками на их адреса", () => {
-    renderWith({ id: "1", phone: null, activeMode: "admin", permissions: [], apps: [] }, [
-      { code: "shop", name: "Магазин", url: "https://shop.company.com" },
-      { code: "crm", name: "CRM", url: "https://crm.company.com" },
-    ]);
+    renderWith(
+      { id: "1", phone: null, activeMode: "admin", permissions: [], apps: [] },
+      {
+        staff: true,
+        projects: [
+          { code: "shop", name: "Магазин", url: "https://shop.company.com" },
+          { code: "crm", name: "CRM", url: "https://crm.company.com" },
+        ],
+      },
+    );
 
     expect(screen.getByRole("link", { name: "Магазин" })).toHaveAttribute(
       "href",

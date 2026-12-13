@@ -37,6 +37,6 @@ public sealed class ProjectsEndpoint : IEndpoint
         }
 
         return Result.Success<ProjectsResponse, Error>(
-            new ProjectsResponse([.. installation.Value.Projects.Select(project => new ProjectResponse(project.Code, project.Name, project.Url))]));
+            new ProjectsResponse([.. installation.Value.Projects.Select(project => new ProjectResponse(project.Code, project.Name, project.Url))], installation.Value.IsStaff));
     }
 }

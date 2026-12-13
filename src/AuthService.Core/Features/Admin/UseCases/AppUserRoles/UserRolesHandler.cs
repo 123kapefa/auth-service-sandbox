@@ -1,3 +1,4 @@
+using AuthService.Core.Features.Installation;
 using AuthService.Contracts.Admin;
 using AuthService.Core.Abstractions;
 using AuthService.Core.Authorization;
@@ -41,6 +42,7 @@ public sealed class UserRolesHandler(
     AdminAudit audit,
     OwnRights ownRights,
     StaffOnlyRule staffOnly,
+    IOptions<InstallationOptions> installation,
     TimeProvider timeProvider,
     UserEvents userEvents)
 {
@@ -103,6 +105,11 @@ public sealed class UserRolesHandler(
     {
         ArgumentNullException.ThrowIfNull(actor);
         ArgumentNullException.ThrowIfNull(names);
+
+        if (installation.Value.IsStaff)
+        {
+            return AdminErrors.StaffRolesOnServer(); // вход сотрудников: роли в нём — только команда на сервере
+        }
 
         if (actor.Id == userId)
         {

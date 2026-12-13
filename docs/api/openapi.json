@@ -15232,6 +15232,10 @@
             "items": {
               "$ref": "#/components/schemas/ProjectResponse"
             }
+          },
+          "staff": {
+            "type": "boolean",
+            "default": false
           }
         }
       },

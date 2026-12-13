@@ -78,6 +78,48 @@ public sealed class StaffOnlyRoleTests : IClassFixture<AuthServiceWebFactory>
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
+    // Вход сотрудников (19.7): роли в нём назначаются только на сервере (main-admin.py), ни выдачей роли, ни приглашением.
+    [Fact]
+    public async Task OnStaffInstance_RolesAreNotGrantedFromTheAdminUi()
+    {
+        using HttpClient client = StaffClient();
+
+        HttpResponseMessage response = await client.PutAsJsonAsync(
+            new Uri($"/auth/admin/apps/sandbox-api/users/{TestUser.Customer.Id}/roles", UriKind.Relative), new { roles = new[] { "support" } });
+
+        await AssertErrorAsync(response, HttpStatusCode.Forbidden, "roles.staff_server_only");
+        Assert.Empty(_keycloak.RoleChanges);
+    }
+
+    [Fact]
+    public async Task OnStaffInstance_InvitationsToRolesAreRefused()
+    {
+        using HttpClient client = StaffClient();
+
+        HttpResponseMessage response = await client.PostAsJsonAsync(
+            new Uri("/auth/admin/apps/sandbox-api/invitations", UriKind.Relative), new { channel = "email", address = "a@example.com", roles = new[] { "support" } });
+
+        await AssertErrorAsync(response, HttpStatusCode.Forbidden, "roles.staff_server_only");
+    }
+
+    [Fact]
+    public async Task OnStaffInstance_ProjectsAnswerMarksStaff()
+    {
+        using HttpClient client = StaffClient();
+
+        HttpResponseMessage response = await client.GetAsync(new Uri("/auth/projects", UriKind.Relative));
+
+        using JsonDocument body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.True(body.RootElement.GetProperty("result").GetProperty("staff").GetBoolean());
+    }
+
+    private HttpClient StaffClient()
+    {
+        HttpClient client = _factory.WithWebHostBuilder(builder => builder.UseSetting("Installation:Role", "Staff")).CreateClient();
+        client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _factory.CreateToken(TestUser.AdminInAdminMode, DateTimeOffset.UtcNow));
+        return client;
+    }
+
     private async Task<HttpResponseMessage> GrantAsync(string role, bool staffLogin)
     {
         using HttpClient client = _factory.WithWebHostBuilder(builder => builder.UseSetting("Installation:StaffLogin", staffLogin ? "true" : "false")).CreateClient();

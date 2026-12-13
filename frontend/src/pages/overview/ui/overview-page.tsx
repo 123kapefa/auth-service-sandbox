@@ -9,12 +9,12 @@ import { ProjectsCard } from "./projects-card";
 /** Обзор: что вызвавшему доступно — уровень проекта и приложения под управлением. */
 export function OverviewPage() {
   const { data: session } = useSuspenseQuery(adminSessionQueries.me());
-  const { data: projects } = useSuspenseQuery(projectListQueries.list());
+  const { data: installation } = useSuspenseQuery(projectListQueries.list());
   const access = accessOf(session);
 
   return (
     <div className="grid gap-4 md:grid-cols-2">
-      {projects && <ProjectsCard projects={projects} />}
+      {installation && <ProjectsCard projects={installation.projects} />}
       <Card>
         <CardTitle>Проект</CardTitle>
         {access.projectUsers || access.projectAudit ? (

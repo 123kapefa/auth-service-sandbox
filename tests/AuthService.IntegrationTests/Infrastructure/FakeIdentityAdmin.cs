@@ -741,7 +741,8 @@ public sealed class FakeIdentityAdmin : IIdentityAdmin
         user.Attributes.TryGetValue("active_mode", out string? mode);
         _accounts[id] = new Account(
             new IdentityUser(id, user.Username, user.Email, phone, mode, true, DateTimeOffset.UtcNow, EmailVerified: user.EmailVerified,
-                OwnerProtected: user.Attributes.TryGetValue(UserAttributes.OWNER, out string? owner) && owner == UserAttributes.OWNER_PROTECTED),
+                OwnerProtected: (user.Attributes.TryGetValue(UserAttributes.OWNER, out string? owner) && owner == UserAttributes.OWNER_PROTECTED)
+                    || (user.Attributes.TryGetValue(UserAttributes.MAIN_ADMIN, out string? main) && main == "true")),
             [],
             false,
             []);
