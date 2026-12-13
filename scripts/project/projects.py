@@ -60,15 +60,22 @@ def find(entries, code):
     return next((entry for entry in entries if entry["code"] == code), None)
 
 
+def safe_name(name):
+    """Название попадает в комментарии и значения YAML и nginx: перевод строки и управляющие знаки ломают файл («$» экранируется при записи значения)."""
+    if not name or len(name) > 100 or any(ord(char) < 32 or char in '\x7f#`\\"' for char in name):
+        raise SystemExit("Название проекта — от 1 до 100 знаков без переводов строки, кавычек, обратной косой черты, «#» и «`»")
+    return name
+
+
 def validate(code, domain, entries):
     """Ошибка в виде текста или None."""
-    if not CODE.match(code):
+    if not CODE.fullmatch(code):
         return "Код проекта — латиница в нижнем регистре, цифры и дефис, от 2 до 31 знака, с буквы"
     if code == "master":
         return "Код master занят Keycloak"
     if find(entries, code):
         return f"Проект {code} уже есть в реестре"
-    if not DOMAIN.match(domain):
+    if not DOMAIN.fullmatch(domain):
         return f"«{domain}» — не домен (shop.company.com): адрес проекта — домен или поддомен, пути на общем домене не поддерживаются"
     if any(entry["domain"] == domain for entry in entries):
         return f"Домен {domain} уже занят другим проектом"
@@ -121,7 +128,7 @@ def _env_lines(entry, entries):
         for index, other in enumerate(others):
             lines += [
                 f"Installation__Projects__{index}__Code: {other['code']}",
-                f"Installation__Projects__{index}__Name: {json.dumps(other['name'], ensure_ascii=False)}",
+                f"Installation__Projects__{index}__Name: {json.dumps(other['name'].replace('$', '$$'), ensure_ascii=False)}",
                 f"Installation__Projects__{index}__Url: https://{other['domain']}",
             ]
     return lines

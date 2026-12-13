@@ -130,10 +130,10 @@ public final class AppRolesMapper extends AbstractOIDCProtocolMapper
         }
         List<String> permissions = AppRoles.permissionsOf(client, user, activeMode);
         if (StaffOnlyRules.enabled(session.getContext().getRealm()::getAttribute)
-            && !StaffOnlyRules.viaStaff(userSession.getNote(StaffOnlyRules.SESSION_NOTE_PROVIDER))) {
-            // Проект со входом сотрудников (19.5, 19.9): права управления — только в сессии, начатой через вход сотрудников. Обычный аккаунт проекта их не получает,
+            && !StaffOnlyRules.viaStaff(userSession.getBrokerUserId(), staffLinkUserId(session, user))) {
+            // Проект со входом сотрудников (19.5, 19.9): права области админки — только в сессии, начатой через вход сотрудников. Обычный аккаунт проекта их не получает,
             // какая бы роль ему ни была выдана, а рабочий аккаунт, вошедший в проект своим паролем на публичной странице (подбор пароля), — тоже.
-            permissions = StaffOnlyRules.withoutManagement(permissions);
+            permissions = StaffOnlyRules.withoutAdminArea(permissions);
         }
         token.getOtherClaims().put("permissions", permissions);
         // Step-up (17.5): уровень подтверждения прав с защитой и время последнего второго фактора — сервис проверяет без похода в каталог.
@@ -156,6 +156,11 @@ public final class AppRolesMapper extends AbstractOIDCProtocolMapper
      */
     static void keepServiceRole(Map<String, Object> claims) {
         claims.putIfAbsent("role", List.of());
+    }
+
+    private static String staffLinkUserId(KeycloakSession session, UserModel user) {
+        org.keycloak.models.FederatedIdentityModel link = session.users().getFederatedIdentity(session.getContext().getRealm(), user, StaffOnlyRules.STAFF_ALIAS);
+        return link == null ? null : link.getUserId();
     }
 
     // Версия — число (миллисекунды); нет или не число — claim не кладётся (сервис считает её нулём).

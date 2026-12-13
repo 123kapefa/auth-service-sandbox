@@ -88,9 +88,10 @@ public sealed class LoginHandler(
         }
 
         string resolvedReturn = returnUrls.Resolve(returnTo);
+        string? idpHint = viaStaff && installation.Value.StaffLogin ? STAFF_IDP : IdpHintFor(resolvedReturn);
         Result<AuthorizationRequest, Error> request =
             await identityProvider.CreateAuthorizationRequestAsync(
-                callbackUrl, reauthenticate, accountAction, BrandingApps.Normalize(app), viaStaff && installation.Value.StaffLogin ? STAFF_IDP : IdpHintFor(resolvedReturn), cancellationToken);
+                callbackUrl, reauthenticate, accountAction, BrandingApps.Normalize(app), idpHint, cancellationToken);
         if (request.IsFailure)
         {
             return request.Error;
@@ -98,7 +99,7 @@ public sealed class LoginHandler(
 
         return new LoginStart(
             request.Value.Url,
-            new LoginState(request.Value.State, request.Value.CodeVerifier, resolvedReturn, accountAction is null ? null : action));
+            new LoginState(request.Value.State, request.Value.CodeVerifier, resolvedReturn, accountAction is null ? null : action, ViaStaff: idpHint is not null));
     }
 
     /// <summary>

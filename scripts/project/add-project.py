@@ -75,7 +75,8 @@ def connect(entry, entries, enforce=True):
         staff.call("POST", "/clients", desired)
         existing = staff.client(client_id)
     else:
-        staff.call("PUT", f"/clients/{existing['id']}/client-secret", {"type": "secret", "value": secret}, ok=(200, 204))
+        # У Keycloak нет PUT /client-secret (только GET и POST «сгенерировать»): секрет задаётся обновлением клиента.
+        staff.call("PUT", f"/clients/{existing['id']}", {**existing, "secret": secret})
     role = staff.call("GET", f"/clients/{api['id']}/roles/{PERMISSION}", ok=(404,))
     if role is None:
         # kind=permission — так права отличаются от ролей (режимов): плагин кладёт в токен ключа только права. Сервис входа сотрудников при старте дополняет описание (каталог прав).
@@ -94,6 +95,10 @@ def add_existing(args, entries):
     """Действующий проект: в реестр и связь со входом сотрудников (если staff уже добавлен); значения для .env его сервиса — на экран."""
     if args.code == projects.STAFF:
         raise SystemExit("--existing — для действующего проекта, не для входа сотрудников")
+    projects.safe_name(args.name)
+    problem = projects.validate(args.code, args.domain, entries)
+    if problem:
+        raise SystemExit(problem)
     entry = projects.external(args.code, args.name, args.domain)
     entries.append(entry)
     projects.save(entries)
@@ -106,12 +111,16 @@ def add_existing(args, entries):
     if args.no_keycloak:
         return
     secret = connect(entry, entries, enforce=False)  # режим «управление только через вход сотрудников» включает adopt-staff.py --enforce, когда у админов есть рабочие аккаунты
+    projects.write_env(entry, {**projects.read_env(entry), "StaffDirectory__ClientSecret": secret})  # запоминаем: повторная связь не должна менять ключ действующего сервиса
     print("В .env установки (действующий сервис проекта) добавьте и перезапустите его (docker compose up -d auth-service) после adopt-staff.py --apply:")
     print("  AUTH_STAFF_LOGIN=true")
     print(f"  AUTH_STAFF_SERVICE_URL=http://{projects.service_name(staff)}:8080")
     print(f"  AUTH_STAFF_TOKEN_URL={projects.KEYCLOAK_INTERNAL}/realms/{projects.STAFF}/protocol/openid-connect/token")
     print(f"  AUTH_STAFF_CLIENT_ID={entry['code']}-colleagues")
     print(f"  AUTH_STAFF_CLIENT_SECRET={secret}")
+    others = [other for other in entries if other["code"] not in (projects.STAFF, entry["code"])]
+    for index, other in enumerate([entry] + others):
+        print(f"  Installation__Projects__{index}__Code={other['code']}  Installation__Projects__{index}__Name={other['name']}  Installation__Projects__{index}__Url=https://{other['domain']}  # переключатель проектов")
 
 
 def main():
@@ -131,12 +140,14 @@ def main():
         entry = projects.find(entries, args.code)
         if entry is None or entry["role"] == "Staff" or projects.staff_entry(entries) is None:
             raise SystemExit("--connect: нужен добавленный проект (не staff) и добавленный staff")
-        secret = connect(entry, entries)
+        # Действующий проект: режим «управление только через вход сотрудников» включает только adopt-staff.py --enforce, когда у админов есть рабочие аккаунты.
+        secret = connect(entry, entries, enforce=not entry.get("external"))
         projects.write_env(entry, {**projects.read_env(entry), "StaffDirectory__ClientSecret": secret})
         projects.render(entries)
         print(f"Проект {args.code} связан со входом сотрудников; применить: scripts/project/compose-all.sh up -d")
         return
 
+    projects.safe_name(args.name)
     problem = projects.validate(args.code, args.domain, entries)
     if problem:
         raise SystemExit(problem)
@@ -162,7 +173,7 @@ def main():
     if entry["role"] == "Staff":
         for other in entries:
             if other["code"] != projects.STAFF and not args.no_keycloak:
-                secret = connect(other, entries)
+                secret = connect(other, entries, enforce=not other.get("external"))
                 projects.write_env(other, {**projects.read_env(other), "StaffDirectory__ClientSecret": secret})
             elif other["code"] != projects.STAFF:
                 projects.write_env(other, {**projects.read_env(other), "StaffDirectory__ClientSecret": token()})

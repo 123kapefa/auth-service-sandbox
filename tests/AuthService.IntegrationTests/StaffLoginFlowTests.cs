@@ -92,6 +92,17 @@ public sealed class StaffLoginFlowTests
     }
 
     [Fact]
+    public async Task Callback_OfAnOrdinaryLogin_DoesNotStoreIdToken_SoLogoutInTheAccountStaysDirect()
+    {
+        _keycloak.TokenResult = FakeIdentityProvider.Tokens("access-1", "refresh-1") with { IdToken = "id-1" };
+        using HttpClient browser = StaffBrowser();
+
+        HttpResponseMessage response = await CallbackAsync(browser, returnTo: "/account/");
+
+        Assert.DoesNotContain(Cookies(response), cookie => cookie.Name == AuthCookies.ID_TOKEN);
+    }
+
+    [Fact]
     public async Task Logout_WithIdToken_ReturnsBrowserLogoutUrl_AndDoesNotEndSessionDirectly()
     {
         using HttpClient browser = StaffBrowser();
@@ -157,9 +168,9 @@ public sealed class StaffLoginFlowTests
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
-    private async Task<HttpResponseMessage> CallbackAsync(HttpClient browser)
+    private async Task<HttpResponseMessage> CallbackAsync(HttpClient browser, string returnTo = "/admin/")
     {
-        HttpResponseMessage login = await browser.GetAsync(new Uri("/auth/login?return_to=/me/", UriKind.Relative));
+        HttpResponseMessage login = await browser.GetAsync(new Uri($"/auth/login?return_to={Uri.EscapeDataString(returnTo)}", UriKind.Relative));
         string loginCookie = Assert.Single(Cookies(login), cookie => cookie.Name == LOGIN_COOKIE).Value.ToString();
         using var request = new HttpRequestMessage(HttpMethod.Get, new Uri($"/auth/callback?code=c&state={_keycloak.LastAuthorization!.State}", UriKind.Relative));
         request.Headers.Add("Cookie", $"{LOGIN_COOKIE}={loginCookie}");

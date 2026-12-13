@@ -17,16 +17,12 @@ namespace AuthService.Infrastructure.Keycloak;
 internal sealed partial class HttpStaffDirectory(
     HttpClient httpClient,
     IOptions<StaffDirectoryOptions> options,
+    StaffTokenCache cache,
     TimeProvider timeProvider,
-    ILogger<HttpStaffDirectory> logger) : IStaffDirectory, IDisposable
+    ILogger<HttpStaffDirectory> logger) : IStaffDirectory
 {
-    private static readonly TimeSpan _tokenReserve = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan s_reserve = TimeSpan.FromSeconds(30);
 
-    private readonly SemaphoreSlim _tokenLock = new(1, 1);
-    private string? _token;
-    private DateTimeOffset _tokenUntil;
-
-    public void Dispose() => _tokenLock.Dispose();
 
     public async Task<UnitResult<Error>> EnsureColleagueAccountAsync(string channel, string address, CancellationToken cancellationToken)
     {
@@ -69,12 +65,12 @@ internal sealed partial class HttpStaffDirectory(
 
     private async Task<string?> TokenAsync(StaffDirectoryOptions settings, CancellationToken cancellationToken)
     {
-        await _tokenLock.WaitAsync(cancellationToken);
+        await cache.Lock.WaitAsync(cancellationToken);
         try
         {
-            if (_token is not null && timeProvider.GetUtcNow() < _tokenUntil)
+            if (cache.Token is not null && timeProvider.GetUtcNow() < cache.Until)
             {
-                return _token;
+                return cache.Token;
             }
 
             using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(settings.TokenUrl))
@@ -99,13 +95,13 @@ internal sealed partial class HttpStaffDirectory(
                 return null;
             }
 
-            _token = body.AccessToken;
-            _tokenUntil = timeProvider.GetUtcNow().AddSeconds(Math.Max(0, body.ExpiresIn)) - _tokenReserve;
-            return _token;
+            cache.Token = body.AccessToken;
+            cache.Until = timeProvider.GetUtcNow().AddSeconds(Math.Max(0, body.ExpiresIn)) - s_reserve;
+            return cache.Token;
         }
         finally
         {
-            _tokenLock.Release();
+            cache.Lock.Release();
         }
     }
 
@@ -124,4 +120,19 @@ internal sealed partial class HttpStaffDirectory(
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Вход сотрудников недоступен.")]
     private static partial void LogUnreachable(ILogger logger, Exception exception);
+}
+
+/// <summary>
+/// Кэш токена ключа проекта во входе сотрудников. Типизированный HttpClient создаётся заново на каждую зависимость, поэтому состояние живёт в этом объекте — один на процесс
+/// (регистрируется singleton). Настройки ключа одни, поэтому кэш один.
+/// </summary>
+internal sealed class StaffTokenCache : IDisposable
+{
+    public SemaphoreSlim Lock { get; } = new(1, 1);
+
+    public string? Token { get; set; }
+
+    public DateTimeOffset Until { get; set; }
+
+    public void Dispose() => Lock.Dispose();
 }

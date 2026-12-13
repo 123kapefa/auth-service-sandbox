@@ -32,7 +32,11 @@ public sealed class AuthCookieWriter(IOptions<AuthCookieOptions> options, IOptio
 
     private string RefreshPath => _options.Secure ? "/" : AUTH_PATH;
 
-    public void SetTokens(HttpResponse response, TokenSet tokens)
+    /// <param name="response">Ответ, в который пишутся cookie.</param>
+    /// <param name="tokens">Новые токены.</param>
+    /// <param name="request">Запрос (обновление, смена режима): ID-токен обновляется только если он уже лежит в cookie запроса.</param>
+    /// <param name="viaStaff">Вход начат через вход сотрудников (callback): только такой вход получает cookie с ID-токеном, чтобы «Выйти» завершало и вход сотрудников (19.4).</param>
+    public void SetTokens(HttpResponse response, TokenSet tokens, HttpRequest? request = null, bool viaStaff = false)
     {
         ArgumentNullException.ThrowIfNull(response);
         ArgumentNullException.ThrowIfNull(tokens);
@@ -40,7 +44,7 @@ public sealed class AuthCookieWriter(IOptions<AuthCookieOptions> options, IOptio
         // Cookie живёт столько же, сколько токен в ней: просроченный JWT браузер никуда не отправит.
         response.Cookies.Append(AccessTokenName, tokens.AccessToken, Build("/", tokens.AccessTokenExpiresAt));
         response.Cookies.Append(RefreshTokenName, tokens.RefreshToken, Build(RefreshPath, tokens.RefreshTokenExpiresAt));
-        if (StaffLogin && !string.IsNullOrEmpty(tokens.IdToken))
+        if (StaffLogin && !string.IsNullOrEmpty(tokens.IdToken) && (viaStaff || (request is not null && request.Cookies.ContainsKey(IdTokenName))))
         {
             // Живёт как refresh-токен; просроченный ID-токен Keycloak для выхода принимает.
             response.Cookies.Append(IdTokenName, tokens.IdToken, Build(RefreshPath, tokens.RefreshTokenExpiresAt));

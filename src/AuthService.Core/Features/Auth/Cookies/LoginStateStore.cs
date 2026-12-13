@@ -8,9 +8,10 @@ namespace AuthService.Core.Features.Auth.Cookies;
 
 /// <summary>
 /// Что нужно помнить между уходом на страницу входа и возвратом в callback; Action — действие с учётной записью;
+/// ViaStaff — вход начат через вход сотрудников (19.4): только такому входу сервис запоминает ID-токен для выхода каскадом; остальные входы проекта (покупатели, кабинет) выходят как раньше.
 /// InvitationId — вход по ссылке приглашения (14.7): после входа приглашение принимается. Id, а не токен ссылки.
 /// </summary>
-public sealed record LoginState(string State, string CodeVerifier, string ReturnTo, string? Action = null, Guid? InvitationId = null);
+public sealed record LoginState(string State, string CodeVerifier, string ReturnTo, string? Action = null, Guid? InvitationId = null, bool ViaStaff = false);
 
 /// <summary>
 /// Состояние входа — в зашифрованной одноразовой cookie на 10 минут: сервер ничего не хранит,

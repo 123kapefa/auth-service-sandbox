@@ -93,7 +93,8 @@ def ensure_staff_account(staff, kind, value):
     """Рабочий аккаунт на адрес: найти или создать (без пароля, как в colleague-accounts). (id, логин, создан)."""
     found = staff.call("GET", f"/users?username={urllib.parse.quote(value)}&exact=true")
     if not found and kind == "email":
-        found = staff.call("GET", f"/users?email={urllib.parse.quote(value)}&exact=true")
+        # По почте — только у подтверждённой: чужой неподтверждённый адрес в рабочем аккаунте не должен подхватывать привязку админа проекта.
+        found = [user for user in staff.call("GET", f"/users?email={urllib.parse.quote(value)}&exact=true") or [] if user.get("emailVerified")]
     if found:
         return found[0]["id"], found[0]["username"], False
     body = {"username": value, "enabled": True}
@@ -161,7 +162,11 @@ def main():
     if args.apply:
         public = args.public.rstrip("/")
         internal = (args.internal or args.public).rstrip("/")
-        subprocess.run([str(HERE / "link-staff.py"), args.project, "--staff-realm", args.staff_realm, "--public", public, "--internal", internal, "--no-enforce"], check=True, capture_output=True)
+        linked_run = subprocess.run([str(HERE / "link-staff.py"), args.project, "--staff-realm", args.staff_realm, "--public", public, "--internal", internal, "--no-enforce"],
+                                    capture_output=True, text=True, check=False)
+        if linked_run.returncode:
+            sys.stderr.write(linked_run.stdout + linked_run.stderr)
+            raise SystemExit("Связь со входом сотрудников не создана (link-staff.py): см. сообщение выше")
         created = bound = skipped = 0
         for item in plan:
             if item["linked"]:
@@ -181,7 +186,7 @@ def main():
 
     # --enforce
     mains = staff.call("GET", "/users?q=main_admin:true&max=100") or []
-    ready = [m for m in mains if any(c.get("type") == "otp" for c in staff.call("GET", f"/users/{m['id']}/credentials") or [])]
+    ready = [m for m in mains if m.get("enabled", True) and any(c.get("type") == "otp" for c in staff.call("GET", f"/users/{m['id']}/credentials") or [])]
     if not ready:
         raise SystemExit("Нет главного админа с настроенным вторым фактором в staff: пусть войдёт через вход сотрудников и настроит его (иначе управлять проектом станет некому). "
                          "Главного назначают так: --apply --main-admin <почта или номер>")

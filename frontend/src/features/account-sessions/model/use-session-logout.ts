@@ -34,9 +34,9 @@ export function useLogoutEverywhere() {
   return useMutation({
     mutationFn: async () => {
       await accountDevicesApi.terminateOthers();
-      await accountProfileApi.logout();
+      return accountProfileApi.logout();
     },
-    onSuccess: () => window.location.assign("/"),
+    onSuccess: (redirectTo) => window.location.assign(redirectTo ?? "/"),
     onError: (error) => notifyError("выйти везде", error),
   });
 }

@@ -11,7 +11,7 @@ import { AppShell } from "@/widgets/app-shell";
 export function SessionGate() {
   const { data: session } = useSuspenseQuery(adminSessionQueries.me());
   const { data: installation } = useSuspenseQuery(projectListQueries.list());
-  return accessOf(session).any || installation ? (
+  return accessOf(session).any || installation?.staff ? (
     <AppShell session={session} />
   ) : (
     <NoAccessPage activeMode={session.activeMode} />

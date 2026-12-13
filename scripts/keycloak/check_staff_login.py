@@ -229,6 +229,10 @@ def run(master):
           f"{KC}/realms/{SHOP}/broker/staff/endpoint/logout_response")
     check("права управления — только рабочим аккаунтам (режим realm включён)", shop.call("GET", "").get("attributes", {}).get("platform.staff-only-admin"), "true")
     check("аккаунт по коду в staff не создаётся (приглашённому заводит его проект узким ключом)", staff.call("GET", "").get("attributes", {}).get("platform.sign-up-by-code"), "false")
+    locked = {a: (staff.call("GET", f"/authentication/required-actions/{a}", ok=(404,)) or {}).get("enabled") for a in ("delete_credential", "UPDATE_EMAIL", "UPDATE_PROFILE")}
+    check("сотрудник сам не удаляет второй фактор и не правит почту и профиль (действия выключены)", locked, {"delete_credential": False, "UPDATE_EMAIL": False, "UPDATE_PROFILE": False})
+    email_attribute = next(a for a in staff.call("GET", "/users/profile")["attributes"] if a["name"] == "email")
+    check("почту в рабочем аккаунте правит только админ", email_attribute["permissions"]["edit"], ["admin"])
     check("регистрации в staff нет", staff.call("GET", "").get("registrationAllowed"), False)
     totp_action = staff.call("GET", "/authentication/required-actions/CONFIGURE_TOTP")
     check("второй фактор обязателен новым аккаунтам", (totp_action["enabled"], totp_action["defaultAction"]), (True, True))
@@ -281,6 +285,22 @@ def run(master):
     check("отметку сняли — роль admin снята", "admin" in (claims(tokens(q)["access_token"]).get("role") or []), False)
     check("и метка главного админа в аккаунте проекта снята вместе с ней (19.7)", "main_admin" in ((shop_user_of(dave) or {}).get("attributes") or {}), False)
 
+    # Обычный админ проекта (роль admin выдана ему в проекте, он не главный) при входе через staff роль не теряет: раньше стандартный маппер роли при каждом входе снимал её (ревью 19.9).
+    erik = add_staff_user(staff, "erik")
+    api_client = shop.client("auth-api")
+    shop.call("POST", "/users", {"username": "erik-project", "enabled": True, "requiredActions": []})
+    erik_shop = shop.call("GET", "/users?username=erik-project&exact=true")[0]["id"]
+    shop.call("POST", f"/users/{erik_shop}/federated-identity/staff", {"identityProvider": "staff", "userId": erik, "userName": "erik"})
+    shop.call("POST", f"/users/{erik_shop}/role-mappings/clients/{api_client['id']}", [shop.role(api_client["id"], "admin")])
+    roles_of_erik = lambda: sorted(r["name"] for r in shop.call("GET", f"/users/{erik_shop}/role-mappings/clients/{api_client['id']}") or [])
+    jar_erik, q = browser_login("erik")
+    check("обычный админ вошёл через staff в свой аккаунт, роль admin осталась", (q is not None, roles_of_erik()), (True, ["admin"]))
+    for shift in (1, -1):
+        _, q = browser_login("erik", otp_shift=shift)
+        if q:
+            break
+    check("и после повторного входа роль на месте (раньше маппер снимал её при каждом входе)", (q is not None, roles_of_erik()), (True, ["admin"]))
+
     print("5. Блокировка рабочего аккаунта: сессия и refresh проекта умирают сразу")
     jar3, q = browser_login("alice", otp_shift=1)
     t = tokens(q)
@@ -312,8 +332,9 @@ def run(master):
     check("выход браузером с id_token_hint возвращает на адрес возврата", logout_in_browser(jar, t["id_token"]), True)
     check("сессия входа сотрудников завершена", len(staff.call("GET", f"/users/{erin}/sessions") or []), 0)
     check("токен проекта больше не действует", call("GET", f"{KC}/realms/{SHOP}/protocol/openid-connect/userinfo", headers={"Authorization": f"Bearer {t['access_token']}"})[0], 401)
-    _, q = browser_login("erin", otp_shift=1)
-    check("после выхода вход снова спрашивает пароль и фактор (тихого входа нет)", LAST_PAGE != "login.ftl" or q is not None, True)
+    # Живая сессия пропустила бы любого без формы; после выхода форма обязательна, и с несуществующим логином вход не проходит.
+    _, q = browser_login("nobody-here", jar=jar)
+    check("после выхода тихого входа нет: прежнему браузеру снова показывают форму", q is None, True)
 
     # ID-токен живёт столько же, сколько access-токен. По просроченному Keycloak сессию не находит: браузер вернётся на сайт, а вход сотрудников останется живым.
     # Поэтому сервис перед выходом обновляет токены по refresh-токену и выходит со свежим ID-токеном.

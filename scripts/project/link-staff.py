@@ -9,8 +9,9 @@
   - синхронизация FORCE; mfa_at из входа сотрудников → заметка сессии проекта (второй фактор засчитывается проекту, ADR 0031);
   - отметка главного админа (атрибут main_admin=true на рабочем аккаунте) → роль admin в auth-api проекта при каждом входе, снята отметка — роли нет при следующем входе;
   - кнопки на публичной странице входа проекта нет (hideOnLogin): админка проекта сама отправляет на вход сотрудников (kc_idp_hint=staff).
-  - права управления (роли и их выдача, учётные данные людей, способы входа, сервисы) в токене получают только аккаунты, привязанные к провайдеру staff (19.5, атрибут realm
-    platform.staff-only-admin): уже выданные обычным аккаунтам роли перестают давать эти права сразу. Действующую установку с админами — только по порядку из 19.9.
+  - права области админки (люди, роли, способы входа, сервисы, журнал и т. д.) есть в токене только в сессии, начатой через вход сотрудников (19.5, 19.9, атрибут realm
+    platform.staff-only-admin): вход паролем в проект их не даёт никому, а уже выданные обычным аккаунтам роли перестают их давать сразу. Действующую установку с админами —
+    только по порядку из 19.9 (adopt-staff.py; link-staff.py --no-enforce не включает режим).
 Адреса: --public — Keycloak для браузера (https://keycloak.company.com), --internal — Keycloak для самого Keycloak при запросах между realm (по умолчанию = --public).
   scripts/project/link-staff.py shop --public https://keycloak.company.com
 """
@@ -105,9 +106,10 @@ def project_provider(project, staff_realm, public, internal, client_id, secret):
         # Второй фактор из входа сотрудников → заметка сессии mfa_at (плагин учитывает её в mfa_at проекта; значения claim — регулярное выражение «любое число»).
         {"name": "mfa_at", "identityProviderMapper": "oidc-user-session-note-idp-mapper",
          "config": {"claims": json.dumps([{"key": "mfa_at", "value": "[0-9]+"}]), "are.claim.values.regex": "true", "syncMode": "FORCE"}},
-        # Главный админ → роль admin проекта; снята отметка — при следующем входе роли нет (FORCE).
-        {"name": "main-admin", "identityProviderMapper": "oidc-role-idp-mapper",
-         "config": {"claim": "main_admin", "claim.value": "true", "role": f"auth-api.admin", "syncMode": "FORCE"}},
+        # Главный админ → роль admin проекта; снята отметка — при следующем входе роли нет. Маппер плагина, а не стандартный «Claim to Role»: стандартный при FORCE снимает роль
+        # у каждого, у кого claim не совпал, то есть у любого обычного админа проекта, вошедшего через staff. Этот отбирает только роль, выданную им самим (ревью 19.9).
+        {"name": "main-admin", "identityProviderMapper": "platform-main-admin-role",
+         "config": {"role": "auth-api.admin", "syncMode": "FORCE"}},
         # Подтверждённые адрес и номер рабочего аккаунта → атрибуты аккаунта проекта (обновляются при каждом входе). Приглашение коллеги принимается по ним (19.6);
         # правит их только вход сотрудников: из админки и самим человеком атрибуты не меняются (политика неуправляемых атрибутов ADMIN_EDIT).
         # Метка главного админа в аккаунте проекта: админы проекта не ограничивают главного (защита как у владельца, ADR 0039); снята отметка в staff — при входе снимается и здесь.
@@ -123,6 +125,10 @@ def project_provider(project, staff_realm, public, internal, client_id, secret):
     have = {m["name"]: m for m in (admin.call("GET", f"/identity-provider/instances/{ALIAS}/mappers") or [])}
     for mapper in mappers:
         body = {**mapper, "identityProviderAlias": ALIAS}
+        if mapper["name"] in have and have[mapper["name"]].get("identityProviderMapper") != mapper["identityProviderMapper"]:
+            # Был другой тип маппера (стандартный Claim to Role до 19.9): заменяем, а не правим на месте.
+            admin.call("DELETE", f"/identity-provider/instances/{ALIAS}/mappers/{have[mapper['name']]['id']}")
+            del have[mapper["name"]]
         if mapper["name"] in have:
             admin.call("PUT", f"/identity-provider/instances/{ALIAS}/mappers/{have[mapper['name']]['id']}", {**body, "id": have[mapper["name"]]["id"]})
         else:

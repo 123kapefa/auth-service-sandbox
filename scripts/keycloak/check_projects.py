@@ -92,7 +92,7 @@ def part_keycloak():
     print("2. Keycloak: realm, связь со входом сотрудников, ключ приглашения коллег")
     work = Path(tempfile.mkdtemp(prefix="auth-projects-kc-"))
     master = master_token()
-    codes = ("staff", "check-shop", "check-crm")
+    codes = ("staff", "check-shop", "check-crm", "check-old")
 
     def clean():
         import urllib.request
@@ -113,8 +113,8 @@ def part_keycloak():
         if shop.returncode:
             print(shop.stdout, shop.stderr)
         check("второй проект добавлен", add(work, "check-crm", "CRM", "crm.company.test", **env).returncode, 0)
-        admin = {code: Admin(code, master) for code in codes}
-        check("realm всех трёх есть и у проектов есть клиенты шаблона", all(admin[c].client("auth-api") and admin[c].client("auth-bff") for c in codes), True)
+        admin = {code: Admin(code, master) for code in codes[:3]}
+        check("realm всех трёх есть и у проектов есть клиенты шаблона", all(admin[c].client("auth-api") and admin[c].client("auth-bff") for c in codes[:3]), True)
         idp = admin["check-shop"].call("GET", "/identity-provider/instances/staff")
         check("проект связан со входом сотрудников (passMaxAge, FORCE)", (idp["config"].get("passMaxAge"), idp["config"].get("syncMode")), ("true", "FORCE"))
         check("у проекта нет чужих провайдеров (crm не связан с shop)", [i["alias"] for i in admin["check-shop"].call("GET", "/identity-provider/instances")], ["staff"])
@@ -127,6 +127,21 @@ def part_keycloak():
         check("токен ключа проекта: только право «создать приглашение коллеги»", payload.get("permissions"), ["service.colleagues.invite"])
         aud = payload.get("aud")
         check("токен ключа адресован сервису входа сотрудников", "auth-api" in (aud if isinstance(aud, list) else [aud]), True)
+        # Действующий проект (ревью 19.9): вносится в реестр без экземпляра, режим «управление только через staff» не включается, повторная связь не меняет ключ.
+        sys.path.insert(0, str(ROOT / "scripts/keycloak"))
+        import check_staff_login as legacy
+        legacy.create_realm(master, "check-old", "Действующий", 8093)
+        existing = add(work, "check-old", "Действующий", "old.company.test", "--existing", **env)
+        check("действующий проект внесён в реестр (--existing)", existing.returncode, 0)
+        if existing.returncode:
+            print(existing.stdout, existing.stderr)
+        old_realm = Admin("check-old", master).call("GET", "")
+        check("режим «управление только через staff» у действующего проекта НЕ включён", (old_realm.get("attributes") or {}).get("platform.staff-only-admin"), None)
+        check("экземпляр и прокси действующему проекту не пишутся", (work / "projects/check-old/compose.yaml").exists(), False)
+        first = (work / "projects/check-old/env").read_text(encoding="utf-8")
+        again = add(work, "check-old", "Действующий", "old.company.test", "--connect", **env)
+        check("повторная связь (--connect) проходит и не меняет ключ действующего сервиса", (again.returncode, (work / "projects/check-old/env").read_text(encoding="utf-8")), (0, first))
+        check("и режим по-прежнему не включён", (Admin("check-old", master).call("GET", "").get("attributes") or {}).get("platform.staff-only-admin"), None)
         # Проект не видит людей соседа: человек из shop не находится в crm.
         admin["check-shop"].call("POST", "/users", {"username": "only-in-shop", "enabled": True})
         check("человек одного проекта не виден в другом", (len(admin["check-shop"].call("GET", "/users?username=only-in-shop&exact=true")), len(admin["check-crm"].call("GET", "/users?username=only-in-shop&exact=true"))), (1, 0))

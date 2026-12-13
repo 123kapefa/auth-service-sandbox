@@ -13,14 +13,14 @@ class StaffOnlyRulesTest {
 
     @Test
     void managementPermissionsAreRemoved_otherPermissionsStayInOrder() {
-        List<String> all = List.of("profile.view", "users.roles.manage", "audit.view", "roles.manage", "users.credentials.manage", "sign-in.manage", "services.manage", "users.block");
+        List<String> all = List.of("profile.view", "users.roles.manage", "audit.view", "orders.view", "roles.manage", "users.credentials.manage", "sign-in.manage", "services.manage", "users.block", "users.phone.change", "invitations.manage");
 
-        assertEquals(List.of("profile.view", "audit.view", "users.block"), StaffOnlyRules.withoutManagement(all));
+        assertEquals(List.of("profile.view", "orders.view"), StaffOnlyRules.withoutAdminArea(all));
     }
 
     @Test
     void everyPrivilegedPermissionOfTheSecondFactorRuleIsCovered() {
-        assertTrue(StaffOnlyRules.withoutManagement(AdminSecondFactorRules.PRIVILEGED_PERMISSIONS).isEmpty());
+        assertTrue(StaffOnlyRules.withoutAdminArea(AdminSecondFactorRules.PRIVILEGED_PERMISSIONS).isEmpty());
     }
 
     @Test
@@ -38,10 +38,21 @@ class StaffOnlyRulesTest {
     }
 
     @Test
-    void onlyTheStaffProviderSessionKeepsManagement() {
-        assertTrue(StaffOnlyRules.viaStaff("staff"));
-        assertFalse(StaffOnlyRules.viaStaff(null));
-        assertFalse(StaffOnlyRules.viaStaff("yandex"));
-        assertFalse(StaffOnlyRules.viaStaff("Staff"));
+    void onlyASessionWithTheStaffUserOfTheLinkKeepsAdminArea() {
+        assertTrue(StaffOnlyRules.viaStaff("staff.user-1", "user-1"));
+        assertFalse(StaffOnlyRules.viaStaff(null, "user-1")); // сессия паролем: пользователя на стороне провайдера нет
+        assertFalse(StaffOnlyRules.viaStaff("staff.user-1", null)); // аккаунт не привязан
+        assertFalse(StaffOnlyRules.viaStaff("yandex.user-1", "user-1")); // сессия через другой провайдер
+        assertFalse(StaffOnlyRules.viaStaff("staff.other", "user-1")); // сессия чужим рабочим аккаунтом
+    }
+
+    @Test
+    void mainAdminRoleIsGrantedAndRevokedOnlyByTheMapperThatGrantedIt() {
+        assertEquals(MainAdminRoleMapper.Action.GRANT, MainAdminRoleMapper.decide(true, false, false));
+        assertEquals(MainAdminRoleMapper.Action.NONE, MainAdminRoleMapper.decide(true, true, false));
+        assertEquals(MainAdminRoleMapper.Action.REVOKE, MainAdminRoleMapper.decide(false, true, true));
+        // Обычный админ с ролью admin, вошедший через staff без отметки главного: роль остаётся.
+        assertEquals(MainAdminRoleMapper.Action.NONE, MainAdminRoleMapper.decide(false, true, false));
+        assertEquals(MainAdminRoleMapper.Action.NONE, MainAdminRoleMapper.decide(false, false, false));
     }
 }

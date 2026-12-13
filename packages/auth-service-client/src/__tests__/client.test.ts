@@ -346,8 +346,18 @@ describe("logout", () => {
   it("401 (сессии уже нет) — не ошибка, refresh не запускается", async () => {
     const { client, fetchMock } = setup([fail(401, "auth.unauthorized", "AUTHENTICATION")]);
 
-    await expect(client.logout()).resolves.toBeUndefined();
+    await expect(client.logout()).resolves.toEqual({ redirectTo: null });
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("вход через вход сотрудников: адрес выхода из ответа — браузер переходит на него, результат его тоже содержит", async () => {
+    const assign = vi.fn();
+    vi.stubGlobal("window", { location: { assign } });
+    const { client } = setup([ok({ redirectTo: "https://id.example.com/realms/shop/protocol/openid-connect/logout?id_token_hint=x" })]);
+
+    await expect(client.logout()).resolves.toEqual({ redirectTo: "https://id.example.com/realms/shop/protocol/openid-connect/logout?id_token_hint=x" });
+    expect(assign).toHaveBeenCalledWith("https://id.example.com/realms/shop/protocol/openid-connect/logout?id_token_hint=x");
+    vi.unstubAllGlobals();
   });
 
   it("другая ошибка пробрасывается", async () => {

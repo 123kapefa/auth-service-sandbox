@@ -10,12 +10,12 @@ namespace AuthService.IntegrationTests;
 /// <summary>19.3–19.4: GET /auth/projects — список проектов установки у входа сотрудников и у проекта со входом сотрудников; в обычном проекте — 404; без входа — 401.</summary>
 public sealed class ProjectsEndpointTests(AuthServiceWebFactory factory) : IClassFixture<AuthServiceWebFactory>
 {
-    private HttpClient ClientFor(Action<IWebHostBuilder> configure, bool signedIn = true)
+    private HttpClient ClientFor(Action<IWebHostBuilder> configure, bool signedIn = true, TestUser? user = null)
     {
         HttpClient client = factory.WithWebHostBuilder(configure).CreateClient();
         if (signedIn)
         {
-            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", factory.CreateToken(TestUser.Customer));
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", factory.CreateToken(user ?? TestUser.AdminInAdminMode));
         }
 
         return client;
@@ -46,6 +46,32 @@ public sealed class ProjectsEndpointTests(AuthServiceWebFactory factory) : IClas
         using JsonDocument body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         JsonElement project = Assert.Single(body.RootElement.GetProperty("result").GetProperty("projects").EnumerateArray());
         Assert.Equal(("shop", "Магазин", "https://shop.company.com"), (project.GetProperty("code").GetString(), project.GetProperty("name").GetString(), project.GetProperty("url").GetString()));
+    }
+
+    [Fact]
+    public async Task ProjectWithStaffLogin_HidesTheListFromAPersonWithoutAdminRights()
+    {
+        using HttpClient client = ClientFor(builder =>
+        {
+            builder.UseSetting("Installation:StaffLogin", "true");
+            Projects(builder);
+        }, user: TestUser.Customer);
+
+        HttpResponseMessage response = await client.GetAsync(new Uri("/auth/projects", UriKind.Relative));
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task StaffInstance_ShowsTheListToAnyWorkAccount()
+    {
+        using HttpClient client = ClientFor(builder =>
+        {
+            builder.UseSetting("Installation:Role", "Staff");
+            Projects(builder);
+        }, user: TestUser.Customer);
+
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(new Uri("/auth/projects", UriKind.Relative))).StatusCode);
     }
 
     [Fact]

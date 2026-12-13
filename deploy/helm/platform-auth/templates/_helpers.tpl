@@ -61,17 +61,21 @@ auth.projectIssues — текст первой найденной ошибки �
 {{- if eq $code "master" -}}{{- fail "projects: код master занят Keycloak" -}}{{- end -}}
 {{- if hasKey $seen $code -}}{{- fail (printf "projects: код «%s» повторяется" $code) -}}{{- end -}}
 {{- $_ := set $seen $code true -}}
+{{- if and $.Values.realm (eq $code $.Values.realm) -}}{{- fail (printf "projects[%d].code «%s» совпадает с основным проектом (realm): два экземпляра на один realm" $index $code) -}}{{- end -}}
 {{- $url := required (printf "projects[%d].url: нужен внешний адрес сервиса проекта (https://shop.company.com)" $index) $p.url -}}
 {{- $host := (urlParse $url).hostname -}}
 {{- $path := (urlParse $url).path | default "" -}}
 {{- if or (not $host) (and $path (ne $path "/")) -}}{{- fail (printf "projects[%d].url «%s»: адрес проекта — домен или поддомен без пути (на общем домене у проектов были бы общие cookie)" $index $url) -}}{{- end -}}
 {{- if hasKey $hosts $host -}}{{- fail (printf "projects: адрес %s занят двумя проектами" $host) -}}{{- end -}}
+{{- if and $.Values.realm $.Values.publicUrls.service (eq $host (urlParse $.Values.publicUrls.service).hostname) -}}{{- fail (printf "projects: адрес %s занят основным проектом" $host) -}}{{- end -}}
 {{- $_ := set $hosts $host true -}}
 {{- $db := default (printf "auth_service_%s" (replace "-" "_" $code)) $p.database -}}
 {{- if hasKey $dbs $db -}}{{- fail (printf "projects: база %s у двух проектов — данные проектов не должны смешиваться" $db) -}}{{- end -}}
 {{- $_ := set $dbs $db true -}}
+{{- if and $.Values.realm (eq $db $.Values.database.name) -}}{{- fail (printf "projects: база %s — та же, что у основного проекта (database.name)" $db) -}}{{- end -}}
 {{- if not $.Values.redisFromSecret -}}
 {{- $rdb := required (printf "projects[%d].redisDb: нужен номер базы Redis (у каждого проекта свой, 1–15)" $index) $p.redisDb -}}
+{{- if or (lt (int $rdb) 1) (gt (int $rdb) 15) -}}{{- fail (printf "projects[%d].redisDb %v: от 1 до 15 (0 — база основного проекта)" $index $rdb) -}}{{- end -}}
 {{- if hasKey $redis (toString $rdb) -}}{{- fail (printf "projects: база Redis %v у двух проектов — отметки отзыва токенов не должны смешиваться" $rdb) -}}{{- end -}}
 {{- $_ := set $redis (toString $rdb) true -}}
 {{- end -}}
