@@ -8,6 +8,7 @@
 Job остаётся до следующего развёртывания — его лог: kubectl logs job/<релиз>-migrator.
 */}}
 {{- $base := include "auth.name" . -}}
+{{- if or .Values.realm (not .Values.projects) }}
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -51,6 +52,53 @@ spec:
           securityContext:
             allowPrivilegeEscalation: false
             capabilities: { drop: [ALL] }
+{{- end }}
+{{- range $.Values.projects }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ $base }}-migrator-{{ .code }}
+  labels:
+    {{- include "auth.labels" $ | nindent 4 }}
+    app.kubernetes.io/name: migrator-{{ .code }}
+  annotations:
+    helm.sh/hook: post-install,pre-upgrade
+    helm.sh/hook-weight: "0"
+    helm.sh/hook-delete-policy: before-hook-creation
+spec:
+  backoffLimit: {{ $.Values.migrations.backoffLimit }}
+  activeDeadlineSeconds: {{ $.Values.migrations.activeDeadlineSeconds }}
+  template:
+    metadata:
+      labels:
+        {{- include "auth.labels" $ | nindent 8 }}
+        app.kubernetes.io/name: migrator-{{ .code }}
+    spec:
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1654
+      {{- with $.Values.images.pullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: migrator
+          image: {{ include "auth.image" (dict "root" $ "image" $.Values.images.service) }}
+          imagePullPolicy: {{ $.Values.images.pullPolicy }}
+          # База проекта создаётся мигратором, если её ещё нет (19.8): отдельного шага «создать базу» нет.
+          command: ["./efbundle"]
+          env:
+            {{- include "auth.secretEnv" (dict "root" $ "name" "AUTH_DB_PASSWORD" "key" "AUTH_DB_PASSWORD") | nindent 12 }}
+            - name: AUTH_CONNECTION_STRING
+              value: {{ include "auth.dbConnectionFor" (dict "root" $ "name" (default (printf "auth_service_%s" (replace "-" "_" .code)) .database)) | quote }}
+          resources:
+            {{- toYaml $.Values.migrations.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+{{- end }}
 ---
 apiVersion: batch/v1
 kind: Job

@@ -79,6 +79,25 @@ tracing:
   # Какие трассы Keycloak записывает: always_off — никакие; parentbased_always_on — те, что начал сервис входа (при заданном адресе).
   sampler: always_off
 
+# Несколько проектов на одной установке (19.8, ADR 0039, docs/projects.md). Основной проект — realm выше (прежняя установка на один проект); для установки на несколько
+# проектов оставьте realm пустым и перечислите проекты здесь, вход сотрудников — проект с кодом staff и role: Staff. У каждого проекта: realm (код), свой экземпляр
+# сервиса, своя база данных на общем сервере Postgres, свой номер базы Redis, свой адрес — домен или поддомен (пути на общем домене не поддерживаются: общие cookie).
+# Секреты проекта — в том же Secret, с кодом проекта в конце: AUTH_BFF_CLIENT_SECRET_SHOP, STAFFDIR_CLIENT_SECRET_SHOP (и по желанию AUTH_BFF_CLIENT_SECRET_PREVIOUS_SHOP,
+# AUTH_REGISTRATION_TOKEN_SHOP; при redisFromSecret — AUTH_REDIS_SHOP).
+#   projects:
+#     - code: staff
+#       role: Staff
+#       name: Сотрудники
+#       url: https://admin.company.com
+#       redisDb: 1
+#     - code: shop
+#       name: Магазин
+#       url: https://shop.company.com
+#       redisDb: 2
+#       # database: auth_service_shop    # по умолчанию auth_service_<код>
+#       # returnOrigins: [https://shop.company.com]   # по умолчанию — url
+projects: []
+
 service:
   # Что делать, когда Redis с отметками отзыва недоступен: Open (токен пропускается, вход живёт, отзыв на это время не
   # работает) или Closed (токен не принимается, 503). docs/environments.md, «Сбои Redis и капчи».

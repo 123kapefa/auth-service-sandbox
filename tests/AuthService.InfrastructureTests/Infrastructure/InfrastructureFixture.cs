@@ -117,6 +117,9 @@ public sealed class InfrastructureFixture : IAsyncLifetime
         await admin.GetServer(admin.GetEndPoints()[0]).FlushDatabaseAsync();
     }
 
+    /// <summary>Строка подключения к Postgres набора (база по умолчанию).</summary>
+    public string PostgresConnectionString => _postgres.GetConnectionString();
+
     public async Task<NpgsqlConnection> OpenDatabaseAsync()
     {
         var connection = new NpgsqlConnection(_postgres.GetConnectionString());

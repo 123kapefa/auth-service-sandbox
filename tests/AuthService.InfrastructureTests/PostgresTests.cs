@@ -5,6 +5,7 @@ using AuthService.Domain.Sessions;
 using AuthService.Infrastructure.Postgres;
 using AuthService.InfrastructureTests.Infrastructure;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using Xunit;
@@ -49,6 +50,46 @@ public sealed class MigrationsTests(InfrastructureFixture fixture)
                 "login_devices", "outbox_messages", "processed_external_events", "service_keys",
             ],
             tables);
+    }
+
+    /// <summary>
+    /// 19.8: мигратор (efbundle) каждого нового проекта сам создаёт его базу на общем сервере — отдельный шаг «создать базу» при добавлении проекта не нужен
+    /// (scripts/project/add-project.py). Нужны права на создание баз, у владельца сервера они есть.
+    /// </summary>
+    [Fact]
+    public async Task Migrate_CreatesTheProjectDatabase_WhenItDoesNotExist()
+    {
+        string name = "auth_service_check_" + Guid.NewGuid().ToString("N")[..8];
+        var builder = new NpgsqlConnectionStringBuilder(fixture.PostgresConnectionString) { Database = name };
+        // Как в боевой регистрации: строка подключения другого проекта, остальное то же.
+        var configuration = new Microsoft.Extensions.Configuration.ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>(StringComparer.Ordinal) { ["ConnectionStrings:AuthDb"] = builder.ConnectionString })
+            .Build();
+        var services = new ServiceCollection();
+        services.AddInfrastructurePostgres(configuration);
+        await using ServiceProvider provider = services.BuildServiceProvider();
+        try
+        {
+            await using (AsyncServiceScope scope = provider.CreateAsyncScope())
+            {
+                AuthDbContext db = scope.ServiceProvider.GetRequiredService<AuthDbContext>();
+                await db.Database.MigrateAsync();
+                Assert.Empty(await db.Database.GetPendingMigrationsAsync());
+            }
+
+            // Проект не видит данных соседа: база своя, таблицы пусты.
+            await using AsyncServiceScope other = provider.CreateAsyncScope();
+            Assert.False(await other.ServiceProvider.GetRequiredService<AuthDbContext>().Set<AuthService.Domain.Invitations.Invitation>().AnyAsync());
+        }
+        finally
+        {
+            NpgsqlConnection.ClearAllPools();
+            await using NpgsqlConnection admin = await fixture.OpenDatabaseAsync();
+            #pragma warning disable CA2100 // имя базы — наше, из Guid
+            await using var drop = new NpgsqlCommand($"drop database if exists \"{name}\" with (force)", admin);
+#pragma warning restore CA2100
+            await drop.ExecuteNonQueryAsync();
+        }
     }
 
     [Fact]

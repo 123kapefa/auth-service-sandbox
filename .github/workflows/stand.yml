@@ -203,6 +203,10 @@ jobs:
       - name: check-main-admin
         if: ${{ !cancelled() && steps.up.outcome == 'success' }}
         run: scripts/keycloak/check-main-admin.sh 2>&1 | tee -a stand-logs/check-main-admin.log
+      # Несколько проектов на одной установке (19.8): реестр, файлы экземпляров, секреты, compose; с Keycloak стенда — realm, связь со входом сотрудников, ключ приглашения коллег.
+      - name: check-projects
+        if: ${{ !cancelled() && steps.up.outcome == 'success' }}
+        run: scripts/keycloak/check-projects.sh 2>&1 | tee -a stand-logs/check-projects.log
       - name: check-migration
         if: ${{ !cancelled() && steps.up.outcome == 'success' }}
         run: scripts/keycloak/check-migration.sh 2>&1 | tee -a stand-logs/check-migration.log

@@ -36,8 +36,52 @@ app.kubernetes.io/name: {{ .component }}
 
 {{/* Строка подключения к базе сервиса; пароль — переменная AUTH_DB_PASSWORD, объявленная раньше в env. */}}
 {{- define "auth.dbConnection" -}}
-Host={{ include "auth.dbHost" . }};Port={{ .Values.database.port }};Database={{ .Values.database.name }};Username={{ .Values.database.user }};Password=$(AUTH_DB_PASSWORD){{ with .Values.database.options }};{{ . }}{{ end }}
+{{ include "auth.dbConnectionFor" (dict "root" . "name" .Values.database.name) }}
 {{- end -}}
+
+{{/* То же для базы конкретного проекта (19.8): общий сервер Postgres, своя база на проект. dict "root" . "name" <база> */}}
+{{- define "auth.dbConnectionFor" -}}
+Host={{ include "auth.dbHost" .root }};Port={{ .root.Values.database.port }};Database={{ .name }};Username={{ .root.Values.database.user }};Password=$(AUTH_DB_PASSWORD){{ with .root.Values.database.options }};{{ . }}{{ end }}
+{{- end -}}
+
+{{/*
+Проекты установки (19.8, ADR 0039): values.projects — по записи на проект и (необязательно) вход сотрудников (role: Staff). Код — как у realm
+(латиница, цифры, дефис); код и адрес не повторяются; у каждого своя база данных (по умолчанию auth_service_<код>) и номер базы Redis.
+auth.projectIssues — текст первой найденной ошибки или пусто (helm fail — в service.yaml).
+*/}}
+{{- define "auth.projectValidate" -}}
+{{- $seen := dict -}}
+{{- $hosts := dict -}}
+{{- $staff := 0 -}}
+{{- $dbs := dict -}}
+{{- $redis := dict -}}
+{{- range $index, $p := .Values.projects -}}
+{{- $code := required (printf "projects[%d].code: нужен код проекта" $index) $p.code -}}
+{{- if not (regexMatch "^[a-z][a-z0-9-]*[a-z0-9]$" $code) -}}{{- fail (printf "projects[%d].code «%s»: строчная латиница, цифры и дефис, с буквы" $index $code) -}}{{- end -}}
+{{- if eq $code "master" -}}{{- fail "projects: код master занят Keycloak" -}}{{- end -}}
+{{- if hasKey $seen $code -}}{{- fail (printf "projects: код «%s» повторяется" $code) -}}{{- end -}}
+{{- $_ := set $seen $code true -}}
+{{- $url := required (printf "projects[%d].url: нужен внешний адрес сервиса проекта (https://shop.company.com)" $index) $p.url -}}
+{{- $host := (urlParse $url).hostname -}}
+{{- $path := (urlParse $url).path | default "" -}}
+{{- if or (not $host) (and $path (ne $path "/")) -}}{{- fail (printf "projects[%d].url «%s»: адрес проекта — домен или поддомен без пути (на общем домене у проектов были бы общие cookie)" $index $url) -}}{{- end -}}
+{{- if hasKey $hosts $host -}}{{- fail (printf "projects: адрес %s занят двумя проектами" $host) -}}{{- end -}}
+{{- $_ := set $hosts $host true -}}
+{{- $db := default (printf "auth_service_%s" (replace "-" "_" $code)) $p.database -}}
+{{- if hasKey $dbs $db -}}{{- fail (printf "projects: база %s у двух проектов — данные проектов не должны смешиваться" $db) -}}{{- end -}}
+{{- $_ := set $dbs $db true -}}
+{{- if not $.Values.redisFromSecret -}}
+{{- $rdb := required (printf "projects[%d].redisDb: нужен номер базы Redis (у каждого проекта свой, 1–15)" $index) $p.redisDb -}}
+{{- if hasKey $redis (toString $rdb) -}}{{- fail (printf "projects: база Redis %v у двух проектов — отметки отзыва токенов не должны смешиваться" $rdb) -}}{{- end -}}
+{{- $_ := set $redis (toString $rdb) true -}}
+{{- end -}}
+{{- if eq (default "Project" $p.role) "Staff" -}}{{- $staff = add $staff 1 -}}{{- if ne $code "staff" -}}{{- fail "projects: вход сотрудников (role: Staff) — проект с кодом staff" -}}{{- end -}}{{- end -}}
+{{- end -}}
+{{- if gt $staff 1 -}}{{- fail "projects: вход сотрудников один" -}}{{- end -}}
+{{- end -}}
+
+{{/* Секреты проекта называются как у основного, с кодом в конце: AUTH_BFF_CLIENT_SECRET_SHOP (код — прописными, дефис — подчёркивание). */}}
+{{- define "auth.projectKey" -}}{{ .base }}_{{ .code | upper | replace "-" "_" }}{{- end -}}
 
 {{/* secretEnv <имя переменной> <ключ Secret> [optional] */}}
 {{- define "auth.secretEnv" -}}
