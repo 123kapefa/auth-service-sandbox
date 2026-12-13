@@ -144,6 +144,8 @@ def main():
     parser.add_argument("--staff-realm", default="staff")
     parser.add_argument("--public", required=True, help="адрес Keycloak для браузера, например https://keycloak.company.com")
     parser.add_argument("--internal", help="адрес Keycloak для запросов между realm (по умолчанию --public)")
+    parser.add_argument("--no-enforce", action="store_true",
+                        help="не включать режим «права управления — только через вход сотрудников»: для действующей установки с админами, пока у них нет рабочих аккаунтов (adopt-staff.py)")
     args = parser.parse_args()
     public = args.public.rstrip("/")
     internal = (args.internal or args.public).rstrip("/")
@@ -154,7 +156,8 @@ def main():
             raise SystemExit(f"Realm {admin.realm} не из шаблона проекта (нет клиента auth-api)")
     client, secret = staff_client(staff, args.project, public, internal)
     project_provider(project, args.staff_realm, public, internal, client["clientId"], secret)
-    require_staff_for_management(project)
+    if not args.no_enforce:
+        require_staff_for_management(project)
     print(f"Проект {args.project} связан со входом сотрудников {args.staff_realm}: клиент {client['clientId']}, провайдер {ALIAS}")
 
 

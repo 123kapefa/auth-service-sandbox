@@ -207,6 +207,10 @@ jobs:
       - name: check-projects
         if: ${{ !cancelled() && steps.up.outcome == 'success' }}
         run: scripts/keycloak/check-projects.sh 2>&1 | tee -a stand-logs/check-projects.log
+      # Переход действующей установки на вход сотрудников (19.9): план, привязка админов, включение режима, откат — на копии установки (два временных realm).
+      - name: check-adopt-staff
+        if: ${{ !cancelled() && steps.up.outcome == 'success' }}
+        run: scripts/keycloak/check-adopt-staff.sh 2>&1 | tee -a stand-logs/check-adopt-staff.log
       - name: check-migration
         if: ${{ !cancelled() && steps.up.outcome == 'success' }}
         run: scripts/keycloak/check-migration.sh 2>&1 | tee -a stand-logs/check-migration.log

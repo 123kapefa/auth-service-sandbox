@@ -343,7 +343,7 @@ def run(master):
 
     # Права в токене — активного режима: оба в режиме admin (у главного админа он выбирается при первом входе в админку).
     shop_carol = None
-    jar, q = login_any_shift("carol")  # привязанный аккаунт в проекте появляется при первом входе через staff (логин — служебный, ищем по привязке)
+    jar, q = browser_login("carol", jar=jar2)  # живая сессия staff из раздела 3: тихий вход без нового кода (коды TOTP зависят от окна и не годятся для повтора); привязанный аккаунт в проекте появляется при первом входе через staff (логин — служебный, ищем по привязке)
     for u in shop.call("GET", "/users?max=200"):
         if any(link.get("userId") == carol for link in shop.call("GET", f"/users/{u['id']}/federated-identity") or []):
             shop_carol = u
@@ -355,6 +355,13 @@ def run(master):
     ordinary = permissions_of_oscar()
     check("обычный аккаунт проекта с той же ролью admin прав управления не получает", (ordinary is not None, ordinary is not None and not (ordinary & privileged)), (True, True))
     check("остальные права обычного аккаунта на месте", ordinary is not None and bool(ordinary & carol_permissions), True)
+    # Рабочий аккаунт, вошедший в проект своим паролем на публичной странице (подбор пароля), прав управления не получает: права — только в сессии, начатой через staff (19.9).
+    shop.call("PUT", f"/users/{shop_carol['id']}/reset-password", {"type": "password", "value": "Pw-12345-check", "temporary": False}, ok=(200, 204))
+    status, t = call("POST", f"{KC}/realms/{SHOP}/protocol/openid-connect/token",
+                     {"grant_type": "password", "client_id": "check-web", "username": shop_carol["username"], "password": "Pw-12345-check", "scope": "openid"}, form=True)
+    own_password = set(claims(t["access_token"]).get("permissions") or []) if status == 200 else None
+    check("привязанный рабочий аккаунт, вошедший в проект паролем, прав управления не получает", (own_password is not None, own_password is not None and not (own_password & privileged)), (True, True))
+    check("а в сессии через staff те же права есть (см. выше)", bool(carol_permissions & privileged), True)
     realm = shop.call("GET", "")
     shop.call("PUT", "", {"attributes": {**realm["attributes"], "platform.staff-only-admin": "false"}})
     check("режим выключен — те же права возвращаются (значит, режет именно он)", bool((permissions_of_oscar() or set()) & privileged), True)

@@ -75,10 +75,16 @@ def validate(code, domain, entries):
     return None
 
 
+def external(code, name, domain):
+    """Действующий проект, который уже работает на своём экземпляре (auth-service основного compose.yaml): в реестре — для списка проектов и связи со входом сотрудников,
+    файлов экземпляра и прокси ему не пишется."""
+    return {"code": code, "name": name, "domain": domain, "role": "Project", "external": True, "port": None, "redisDb": None, "database": None}
+
+
 def allocate(entries, code, name, domain):
     """Новая запись: порт, база Redis и база данных — по первому свободному."""
-    taken_ports = {entry["port"] for entry in entries}
-    taken_redis = {entry["redisDb"] for entry in entries}
+    taken_ports = {entry["port"] for entry in entries if entry.get("port")}
+    taken_redis = {entry["redisDb"] for entry in entries if entry.get("redisDb")}
     port = next(candidate for candidate in range(FIRST_PORT, FIRST_PORT + 200) if candidate not in taken_ports)
     redis = next((candidate for candidate in range(1, REDIS_DATABASES) if candidate not in taken_redis), None)
     if redis is None:
@@ -229,6 +235,8 @@ def render(entries):
     base = projects_dir()
     base.mkdir(parents=True, exist_ok=True)
     for entry in entries:
+        if entry.get("external"):
+            continue
         directory = base / entry["code"]
         directory.mkdir(parents=True, exist_ok=True)
         (directory / "compose.yaml").write_text(render_compose(entry, entries), encoding="utf-8")
@@ -267,7 +275,8 @@ def main():
     entries = load()
     if args.command == "list":
         for entry in entries:
-            print(f"{entry['code']:<16} {entry['role']:<8} https://{entry['domain']:<32} порт {entry['port']}, Redis {entry['redisDb']}, база {entry['database']}")
+            where = "действующий экземпляр auth-service" if entry.get("external") else f"порт {entry['port']}, Redis {entry['redisDb']}, база {entry['database']}"
+            print(f"{entry['code']:<16} {entry['role']:<8} https://{entry['domain']:<32} {where}")
         if not entries:
             print("Проектов нет")
         return

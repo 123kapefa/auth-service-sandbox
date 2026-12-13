@@ -36,4 +36,12 @@ class StaffOnlyRulesTest {
         assertTrue(ProjectSignInRealm.signUpByCode(Map.of(ProjectSignInRealm.SIGN_UP_BY_CODE, "true")::get));
         assertFalse(ProjectSignInRealm.signUpByCode(Map.of(ProjectSignInRealm.SIGN_UP_BY_CODE, "false")::get));
     }
+
+    @Test
+    void onlyTheStaffProviderSessionKeepsManagement() {
+        assertTrue(StaffOnlyRules.viaStaff("staff"));
+        assertFalse(StaffOnlyRules.viaStaff(null));
+        assertFalse(StaffOnlyRules.viaStaff("yandex"));
+        assertFalse(StaffOnlyRules.viaStaff("Staff"));
+    }
 }

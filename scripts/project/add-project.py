@@ -49,12 +49,12 @@ def create_realm(entry, secret):
         run([str(HERE / "setup-staff.py"), entry["code"]])
 
 
-def connect(entry, entries):
+def connect(entry, entries, enforce=True):
     """Связь проекта со входом сотрудников: провайдер staff и ключ «создать приглашение коллеги». Идемпотентно. Возвращает секрет ключа."""
     from keycloak_admin import Admin  # noqa: E402
 
     public = os.environ.get("AUTH_KEYCLOAK_URL") or os.environ.get("KC") or "http://localhost:8180"
-    run([str(HERE / "link-staff.py"), entry["code"], "--staff-realm", projects.STAFF, "--public", public, "--internal", INTERNAL_KEYCLOAK])
+    run([str(HERE / "link-staff.py"), entry["code"], "--staff-realm", projects.STAFF, "--public", public, "--internal", INTERNAL_KEYCLOAK] + ([] if enforce else ["--no-enforce"]))
     staff = Admin(projects.STAFF)
     api = staff.client("auth-api")
     client_id = f"{entry['code']}-colleagues"
@@ -90,12 +90,39 @@ def connect(entry, entries):
     return secret
 
 
+def add_existing(args, entries):
+    """Действующий проект: в реестр и связь со входом сотрудников (если staff уже добавлен); значения для .env его сервиса — на экран."""
+    if args.code == projects.STAFF:
+        raise SystemExit("--existing — для действующего проекта, не для входа сотрудников")
+    entry = projects.external(args.code, args.name, args.domain)
+    entries.append(entry)
+    projects.save(entries)
+    projects.render(entries)
+    staff = projects.staff_entry(entries)
+    print(f"Действующий проект «{args.name}» ({args.code}) внесён в реестр: https://{args.domain}. Экземпляр и прокси не менялись.")
+    if staff is None:
+        print("Входа сотрудников ещё нет: добавьте его (add-project.py staff «Сотрудники» <домен>), затем повторите с --connect.")
+        return
+    if args.no_keycloak:
+        return
+    secret = connect(entry, entries, enforce=False)  # режим «управление только через вход сотрудников» включает adopt-staff.py --enforce, когда у админов есть рабочие аккаунты
+    print("В .env установки (действующий сервис проекта) добавьте и перезапустите его (docker compose up -d auth-service) после adopt-staff.py --apply:")
+    print("  AUTH_STAFF_LOGIN=true")
+    print(f"  AUTH_STAFF_SERVICE_URL=http://{projects.service_name(staff)}:8080")
+    print(f"  AUTH_STAFF_TOKEN_URL={projects.KEYCLOAK_INTERNAL}/realms/{projects.STAFF}/protocol/openid-connect/token")
+    print(f"  AUTH_STAFF_CLIENT_ID={entry['code']}-colleagues")
+    print(f"  AUTH_STAFF_CLIENT_SECRET={secret}")
+
+
 def main():
     parser = argparse.ArgumentParser(description="Добавить проект на установку")
     parser.add_argument("code", help="код проекта (realm): латиница, цифры, дефис; staff — вход сотрудников")
     parser.add_argument("name", help="название проекта")
     parser.add_argument("domain", help="адрес проекта: домен или поддомен (shop.company.com)")
     parser.add_argument("--no-keycloak", action="store_true", help="только реестр и файлы, без realm и связи со входом сотрудников")
+    parser.add_argument("--existing", action="store_true",
+                        help="действующий проект (realm уже есть и работает на auth-service основного compose.yaml): только в реестр (список проектов, связь со входом сотрудников); "
+                             "печатает значения для .env действующего сервиса. Права и роли не трогает — переход админов: adopt-staff.py")
     parser.add_argument("--connect", action="store_true", help="для уже добавленного проекта: доделать связь со входом сотрудников (если staff добавили позже)")
     args = parser.parse_args()
 
@@ -113,6 +140,9 @@ def main():
     problem = projects.validate(args.code, args.domain, entries)
     if problem:
         raise SystemExit(problem)
+    if args.existing:
+        add_existing(args, entries)
+        return
     entry = projects.allocate(entries, args.code, args.name, args.domain)
     bff_secret = token()
     env = {"Keycloak__ClientSecret": bff_secret}

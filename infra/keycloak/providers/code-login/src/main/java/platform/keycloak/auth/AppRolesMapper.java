@@ -130,8 +130,9 @@ public final class AppRolesMapper extends AbstractOIDCProtocolMapper
         }
         List<String> permissions = AppRoles.permissionsOf(client, user, activeMode);
         if (StaffOnlyRules.enabled(session.getContext().getRealm()::getAttribute)
-            && session.users().getFederatedIdentity(session.getContext().getRealm(), user, StaffOnlyRules.STAFF_ALIAS) == null) {
-            // Проект со входом сотрудников (19.5): обычный аккаунт проекта прав управления не получает, какая бы роль ему ни была выдана.
+            && !StaffOnlyRules.viaStaff(userSession.getNote(StaffOnlyRules.SESSION_NOTE_PROVIDER))) {
+            // Проект со входом сотрудников (19.5, 19.9): права управления — только в сессии, начатой через вход сотрудников. Обычный аккаунт проекта их не получает,
+            // какая бы роль ему ни была выдана, а рабочий аккаунт, вошедший в проект своим паролем на публичной странице (подбор пароля), — тоже.
             permissions = StaffOnlyRules.withoutManagement(permissions);
         }
         token.getOtherClaims().put("permissions", permissions);
