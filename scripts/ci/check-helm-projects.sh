@@ -29,8 +29,8 @@ EXPECT=" 3 /; 1 /realms/crm; 1 /realms/shop; 1 /realms/staff; 1 /resources;"
 [ "$PATHS" = "$EXPECT" ] && ok "Ingress: realm каждого проекта и ничего лишнего ($PATHS)" || bad "пути Ingress: $PATHS"
 HOSTS=$(echo "$OUT" | grep -E '^    - host: ' | sed -E 's/^    - host: //' | sort | tr '\n' ' ')
 [ "$HOSTS" = "admin.company.com crm.company.com id.company.com shop.company.com " ] && ok "адреса: по домену на проект и Keycloak" || bad "адреса: $HOSTS"
-echo "$OUT" | grep -q 'name: StaffDirectory__ClientSecret' && echo "$OUT" | grep -q 'key: STAFFDIR_CLIENT_SECRET_SHOP' && echo "$OUT" | grep -q 'key: AUTH_BFF_CLIENT_SECRET_CRM' && ok "секреты проектов — ключи с кодом проекта" || bad "секреты проектов"
-echo "$OUT" | grep -q 'value: Staff' && echo "$OUT" | grep -q 'name: Installation__StaffLogin' && ok "роль Staff у входа сотрудников, StaffLogin у проектов" || bad "роли экземпляров"
+grep -q 'name: StaffDirectory__ClientSecret' <<<"$OUT" && grep -q 'key: STAFFDIR_CLIENT_SECRET_SHOP' <<<"$OUT" && grep -q 'key: AUTH_BFF_CLIENT_SECRET_CRM' <<<"$OUT" && ok "секреты проектов — ключи с кодом проекта" || bad "секреты проектов"
+grep -q 'value: Staff' <<<"$OUT" && grep -q 'name: Installation__StaffLogin' <<<"$OUT" && ok "роль Staff у входа сотрудников, StaffLogin у проектов" || bad "роли экземпляров"
 
 refused() {
   local name=$1; shift
