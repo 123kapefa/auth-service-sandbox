@@ -2,12 +2,14 @@ import { QueryClient } from "@tanstack/react-query";
 import { screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { adminSessionQueries, type AdminSession } from "@/entities/admin-session";
+import { projectListQueries, type InstallationProject } from "@/entities/project-list";
 import { renderWithProviders } from "@/test/render";
 import { OverviewPage } from "../ui/overview-page";
 
-function renderWith(session: AdminSession) {
+function renderWith(session: AdminSession, projects: InstallationProject[] | null = null) {
   const queryClient = new QueryClient();
   queryClient.setQueryData(adminSessionQueries.me().queryKey, session);
+  queryClient.setQueryData(projectListQueries.list().queryKey, projects);
   renderWithProviders(<OverviewPage />, queryClient);
 }
 
@@ -34,5 +36,27 @@ describe("OverviewPage", () => {
     );
     expect(screen.getByText(/как админ приложения/)).toBeInTheDocument();
     expect(screen.getByText(/Прав уровня проекта нет/)).toBeInTheDocument();
+  });
+
+  it("на входе сотрудников показан весь список проектов ссылками на их адреса", () => {
+    renderWith({ id: "1", phone: null, activeMode: "admin", permissions: [], apps: [] }, [
+      { code: "shop", name: "Магазин", url: "https://shop.company.com" },
+      { code: "crm", name: "CRM", url: "https://crm.company.com" },
+    ]);
+
+    expect(screen.getByRole("link", { name: "Магазин" })).toHaveAttribute(
+      "href",
+      "https://shop.company.com",
+    );
+    expect(screen.getByRole("link", { name: "CRM" })).toHaveAttribute(
+      "href",
+      "https://crm.company.com",
+    );
+  });
+
+  it("в обычном проекте списка проектов нет", () => {
+    renderWith({ id: "1", phone: null, activeMode: "admin", permissions: [], apps: [] });
+
+    expect(screen.queryByText("Проекты")).not.toBeInTheDocument();
   });
 });

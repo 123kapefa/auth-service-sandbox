@@ -31,7 +31,7 @@ public sealed class FirstSetupEndpoints : IEndpoint
     {
         NoStore(httpContext);
         return await handler.IsOpenAsync(cancellationToken)
-            ? Result.Success<FirstSetupStateResponse, Error>(new FirstSetupStateResponse(true))
+            ? Result.Success<FirstSetupStateResponse, Error>(new FirstSetupStateResponse(true, handler.IsStaff))
             : Result.Failure<FirstSetupStateResponse, Error>(FirstSetupErrors.Closed());
     }
 

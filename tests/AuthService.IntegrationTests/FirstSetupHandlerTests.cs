@@ -1,6 +1,7 @@
 using AuthService.Contracts.Auth;
 using AuthService.Core.Abstractions;
 using AuthService.Core.Features.FirstSetup;
+using AuthService.Core.Features.Installation;
 using AuthService.Domain.AuditLog;
 using AuthService.Domain.FirstSetup;
 using AuthService.IntegrationTests.Infrastructure;
@@ -33,6 +34,7 @@ public sealed class FirstSetupHandlerTests : IDisposable
     private readonly InMemoryAuditLog _audit = new();
     private readonly CapturingLoggerProvider _logs = new();
     private string _code = string.Empty;
+    private bool _staff;
 
     public FirstSetupHandlerTests() => _keycloak.SeedAppRoles();
 
@@ -57,6 +59,34 @@ public sealed class FirstSetupHandlerTests : IDisposable
         Assert.True(_factor.Current.Enabled);
         Assert.True(_store.IsClosed);
         Assert.True((await ProjectAdmins.AnyAsync(_keycloak, AUDIENCE, CancellationToken.None)).Value);
+    }
+
+    [Fact]
+    public async Task OnStaffInstance_CreatesMainAdmin_WithMarkAndRole_WithoutOwnerProtectionAndWithoutProjectSecondFactorSetting()
+    {
+        _staff = true;
+        await IssueAsync();
+
+        Result<FirstSetupResponse, Error> result = await HandleAsync(Request(protectOwner: true));
+
+        Assert.True(result.IsSuccess);
+        Assert.False(result.Value.OwnerProtected);
+        IReadOnlyDictionary<string, string> attributes = _keycloak.CreatedAttributes[result.Value.UserId];
+        Assert.Equal("true", attributes["main_admin"]);
+        Assert.DoesNotContain("platform.owner", attributes.Keys);
+        Assert.Contains("admin", (await _keycloak.GetClientRolesAsync(result.Value.UserId, AUDIENCE, CancellationToken.None)).Value);
+        Assert.False(_factor.Current.Enabled);
+        Assert.True(_store.IsClosed);
+    }
+
+    [Fact]
+    public async Task OnProjectInstance_NoMainAdminMark()
+    {
+        await IssueAsync();
+
+        Result<FirstSetupResponse, Error> result = await HandleAsync(Request());
+
+        Assert.DoesNotContain("main_admin", _keycloak.CreatedAttributes[result.Value.UserId].Keys);
     }
 
     [Fact]
@@ -301,6 +331,7 @@ public sealed class FirstSetupHandlerTests : IDisposable
             _audit,
             new FirstSetupRequestValidator(),
             Options.Create(new JwtAuthenticationOptions { Audience = AUDIENCE }),
+            Options.Create(new InstallationOptions { Role = _staff ? InstallationOptions.ROLE_STAFF : InstallationOptions.ROLE_PROJECT }),
             new FixedTime(s_now),
             loggers.CreateLogger<FirstSetupHandler>());
         return await handler.HandleAsync(request, CancellationToken.None);

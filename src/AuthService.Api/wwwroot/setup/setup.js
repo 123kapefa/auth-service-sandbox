@@ -68,7 +68,14 @@
 
   // Настройка закрыта — странице здесь делать нечего.
   fetch("/auth/first-setup", { headers: { "X-Requested-With": "XMLHttpRequest" }, cache: "no-store" })
-    .then(function (response) { if (response.status === 404) { navigate("/auth/login"); } })
+    .then(function (response) {
+      if (response.status === 404) { navigate("/auth/login"); return null; }
+      return readJson(response);
+    })
+    .then(function (state) {
+      // Вход сотрудников: создаётся главный админ, «защиты владельца» нет — поле не показываем.
+      if (state && state.result && state.result.staff) { document.getElementById("protect").closest(".field").hidden = true; }
+    })
     .catch(function () { /* сервис недоступен: форма всё равно покажет ошибку при отправке */ });
 
   form.addEventListener("submit", function (event) {
@@ -86,7 +93,7 @@
       email: document.getElementById("email").value,
       phone: document.getElementById("phone").value || null,
       password: password,
-      protectOwner: document.getElementById("protect").checked,
+      protectOwner: document.getElementById("protect").closest(".field").hidden ? null : document.getElementById("protect").checked,
     };
 
     submit.disabled = true;

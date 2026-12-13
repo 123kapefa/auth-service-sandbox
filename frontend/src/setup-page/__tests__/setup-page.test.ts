@@ -33,12 +33,17 @@ async function open(state: FakeResponse, ...answers: (FakeResponse | "network-er
     if (next === undefined) {
       return Promise.reject(new Error("неожиданная отправка"));
     }
-    return next === "network-error" ? Promise.reject(new TypeError("Failed to fetch")) : Promise.resolve(respond(next));
+    return next === "network-error"
+      ? Promise.reject(new TypeError("Failed to fetch"))
+      : Promise.resolve(respond(next));
   });
   vi.stubGlobal("fetch", fetchMock);
   Object.assign(window, { setupNavigate: (url: string) => navigations.push(url) });
 
-  document.body.innerHTML = (/<body[^>]*>([\s\S]*)<\/body>/.exec(pageHtml)?.[1] ?? "").replace(/<script[^>]*><\/script>/, "");
+  document.body.innerHTML = (/<body[^>]*>([\s\S]*)<\/body>/.exec(pageHtml)?.[1] ?? "").replace(
+    /<script[^>]*><\/script>/,
+    "",
+  );
   new Function(setupScript)();
   await flush();
 }
@@ -81,9 +86,19 @@ const errorText = (id: string) => {
   return box.hidden ? null : box.textContent;
 };
 
-const validForm = { code: "ABCDE-FGHJK", email: "owner@example.com", password: "Correct-Horse-Battery-9", repeat: "Correct-Horse-Battery-9" };
+const validForm = {
+  code: "ABCDE-FGHJK",
+  email: "owner@example.com",
+  password: "Correct-Horse-Battery-9",
+  repeat: "Correct-Horse-Battery-9",
+};
 
-const failure = (status: number, code: string, message: string, invalidField?: string): FakeResponse => ({
+const failure = (
+  status: number,
+  code: string,
+  message: string,
+  invalidField?: string,
+): FakeResponse => ({
   status,
   body: { isError: true, error: { messages: [{ code, message, invalidField }] } },
 });
@@ -106,6 +121,18 @@ describe("страница первичной настройки", () => {
     expect(el("form-view").hidden).toBe(false);
   });
 
+  it("вход сотрудников: «защиты владельца» нет, отправляется без неё", async () => {
+    await open(
+      { status: 200, body: { result: { open: true, staff: true } } },
+      { status: 200, body: { result: {} } },
+    );
+
+    expect(el("protect").closest(".field")?.hasAttribute("hidden")).toBe(true);
+    fill(validForm);
+    await submit();
+    expect(JSON.parse(postCall().init?.body as string).protectOwner).toBeNull();
+  });
+
   it("настройка закрыта (404) — уводит на обычный вход", async () => {
     await open({ status: 404 });
 
@@ -123,14 +150,23 @@ describe("страница первичной настройки", () => {
   });
 
   it("успех — отправляет данные как нужно сервису и показывает ссылку на вход", async () => {
-    await open({ status: 200 }, { status: 200, body: { result: { userId: "u", login: "owner@example.com", ownerProtected: true } } });
+    await open(
+      { status: 200 },
+      {
+        status: 200,
+        body: { result: { userId: "u", login: "owner@example.com", ownerProtected: true } },
+      },
+    );
     fill({ ...validForm, phone: "" });
 
     await submit();
 
     const post = postCall();
     expect(post.url).toBe("/auth/first-setup");
-    expect(post.init?.headers).toMatchObject({ "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest" });
+    expect(post.init?.headers).toMatchObject({
+      "Content-Type": "application/json",
+      "X-Requested-With": "XMLHttpRequest",
+    });
     expect(JSON.parse(post.init?.body as string)).toEqual({
       code: "ABCDE-FGHJK",
       email: "owner@example.com",
@@ -189,7 +225,10 @@ describe("страница первичной настройки", () => {
   });
 
   it("ошибка без поля — общее сообщение над кнопкой", async () => {
-    await open({ status: 200 }, failure(500, "first_setup.second_factor_not_enabled", "Не удалось включить второй фактор."));
+    await open(
+      { status: 200 },
+      failure(500, "first_setup.second_factor_not_enabled", "Не удалось включить второй фактор."),
+    );
     fill(validForm);
 
     await submit();
@@ -226,7 +265,10 @@ describe("страница первичной настройки", () => {
   });
 
   it("после ошибки следующая отправка очищает прежние сообщения", async () => {
-    await open({ status: 200 }, failure(403, "first_setup.code_rejected", "Код не подошёл."), { status: 200, body: { result: {} } });
+    await open({ status: 200 }, failure(403, "first_setup.code_rejected", "Код не подошёл."), {
+      status: 200,
+      body: { result: {} },
+    });
     fill(validForm);
     await submit();
     expect(errorText("code")).not.toBeNull();

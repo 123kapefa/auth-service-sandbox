@@ -409,6 +409,12 @@ public static class UserAttributes
     /// <summary>Значение <see cref="OWNER"/>: владелец защищён.</summary>
     public const string OWNER_PROTECTED = "protected";
 
+    /// <summary>
+    /// Метка главного админа на рабочем аккаунте в realm <c>staff</c> (19.3, ADR 0039): «true». Проект превращает её в роль админа проекта при каждом входе
+    /// сотрудников. Ставят и снимают только на сервере (scripts/project/main-admin.py) и первичная настройка; из админки — нельзя.
+    /// </summary>
+    public const string MAIN_ADMIN = "main_admin";
+
     public const string RESTRICTION_REASON = "restriction_reason";
     public const string RESTRICTED_AT = "restricted_at";
 

@@ -1,16 +1,20 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { accessOf, adminSessionQueries } from "@/entities/admin-session";
+import { projectListQueries } from "@/entities/project-list";
 import { Badge, Card, CardTitle } from "@/shared/ui";
 import { appTabs } from "@/widgets/app-section";
+import { ProjectsCard } from "./projects-card";
 
 /** Обзор: что вызвавшему доступно — уровень проекта и приложения под управлением. */
 export function OverviewPage() {
   const { data: session } = useSuspenseQuery(adminSessionQueries.me());
+  const { data: projects } = useSuspenseQuery(projectListQueries.list());
   const access = accessOf(session);
 
   return (
     <div className="grid gap-4 md:grid-cols-2">
+      {projects && <ProjectsCard projects={projects} />}
       <Card>
         <CardTitle>Проект</CardTitle>
         {access.projectUsers || access.projectAudit ? (
