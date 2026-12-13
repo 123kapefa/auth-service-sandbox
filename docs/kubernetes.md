@@ -94,6 +94,11 @@ Ingress публикует Keycloak только по путям `/realms/<ко�
 Учётка оператора входит по Kubernetes Auth, токеном ServiceAccount (`secrets.infisical.identityId`,
 `serviceAccount`), так что секрета на машине нет. Без оператора оба Secret создаются заранее с теми же ключами.
 
+### Несколько проектов
+
+Значение `projects` разворачивает отдельный экземпляр на каждый проект (Deployment, Service, PodDisruptionBudget, Job-мигратор, правила Ingress) и вход
+сотрудников (`role: Staff`). Для такой установки `realm` оставляют пустым. Порядок и ограничения — [projects-and-staff.md](projects-and-staff.md#kubernetes).
+
 ## Установка
 
 Пошагово, с тем, что нужно до установки (базы, Ingress, секреты, доступ к образам), созданием проекта и новой
