@@ -43,6 +43,9 @@ public sealed class AuthServiceWebFactory : WebApplicationFactory<Program>
     /// <summary>Подставной сервер входа вместо Keycloak.</summary>
     public FakeIdentityProvider IdentityProvider { get; } = new();
 
+    /// <summary>Вход сотрудников для проекта со StaffLogin (19.6): просьбы завести рабочий аккаунт приглашаемого.</summary>
+    public FakeStaffDirectory StaffDirectory { get; } = new();
+
     /// <summary>Отметки об отзыве в памяти вместо Redis.</summary>
     public InMemoryTokenRevocations Revocations { get; } = new();
 
@@ -261,6 +264,8 @@ public sealed class AuthServiceWebFactory : WebApplicationFactory<Program>
             services.AddSingleton<IOutboxStore>(Outbox);
             services.RemoveAll<ILoginDeviceStore>();
             services.AddSingleton<ILoginDeviceStore>(LoginDevices);
+            services.RemoveAll<IStaffDirectory>();
+            services.AddSingleton<IStaffDirectory>(StaffDirectory);
             services.RemoveAll<IProjectBranding>();
             services.AddSingleton<IProjectBranding>(Branding);
             services.RemoveAll<IProjectApps>();

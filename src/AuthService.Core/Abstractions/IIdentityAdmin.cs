@@ -247,7 +247,10 @@ public sealed record IdentityUser(
     DateTimeOffset? ConsentAt = null,
     string? ConsentChannel = null,
     bool NewDeviceNoticesOff = false,
-    bool OwnerProtected = false);
+    bool OwnerProtected = false,
+    string? StaffEmail = null,
+    bool StaffEmailVerified = false,
+    string? StaffPhone = null);
 
 /// <summary>Сессия пользователя на сервере входа.</summary>
 /// <param name="Id">Id сессии (claim sid в токенах этой сессии).</param>
@@ -414,6 +417,15 @@ public static class UserAttributes
     /// сотрудников. Ставят и снимают только на сервере (scripts/project/main-admin.py) и первичная настройка; из админки — нельзя.
     /// </summary>
     public const string MAIN_ADMIN = "main_admin";
+
+    /// <summary>
+    /// Подтверждённые адрес и номер рабочего аккаунта (19.6): их пишет в аккаунт проекта только вход сотрудников (синхронизация провайдера staff при каждом входе, значения —
+    /// из подписанного токена staff). Приглашение коллеги принимается по ним, а не по почте и номеру самого аккаунта проекта. Из админки и самим человеком не меняются.
+    /// </summary>
+    public const string STAFF_EMAIL = "staff_email";
+
+    public const string STAFF_EMAIL_VERIFIED = "staff_email_verified";
+    public const string STAFF_PHONE = "staff_phone";
 
     public const string RESTRICTION_REASON = "restriction_reason";
     public const string RESTRICTED_AT = "restricted_at";

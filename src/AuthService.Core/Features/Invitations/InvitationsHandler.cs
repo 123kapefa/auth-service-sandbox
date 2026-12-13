@@ -3,6 +3,7 @@ using AuthService.Core.Abstractions;
 using AuthService.Core.Authorization;
 using AuthService.Core.Features.Admin;
 using AuthService.Core.Features.Admin.UseCases.AppUserRoles;
+using AuthService.Core.Features.Installation;
 using AuthService.Domain.AuditLog;
 using AuthService.Domain.Invitations;
 using CSharpFunctionalExtensions;
@@ -30,7 +31,8 @@ public sealed class InvitationsHandler(
     AppCatalog catalog,
     IIdentityAdmin identityAdmin,
     OwnRights ownRights,
-    StaffOnlyRule staffOnly,
+    IStaffDirectory staffDirectory,
+    IOptions<InstallationOptions> installation,
     AdminAudit audit,
     IOptions<InvitationOptions> options,
     TimeProvider timeProvider)
@@ -86,6 +88,13 @@ public sealed class InvitationsHandler(
         if (roles.IsFailure)
         {
             return roles.Error;
+        }
+
+        // Проект со входом сотрудников (19.6): коллеге нужен рабочий аккаунт в staff — просим завести его до создания приглашения, без него ссылка бесполезна.
+        UnitResult<Error> account = await EnsureStaffAccountAsync(channel, address, cancellationToken);
+        if (account.IsFailure)
+        {
+            return account.Error;
         }
 
         DateTimeOffset now = timeProvider.GetUtcNow();
@@ -145,6 +154,12 @@ public sealed class InvitationsHandler(
         if (roles.IsFailure)
         {
             return roles.Error;
+        }
+
+        UnitResult<Error> account = await EnsureStaffAccountAsync(invitation.Channel, invitation.Address, cancellationToken);
+        if (account.IsFailure)
+        {
+            return account.Error;
         }
 
         string token = Invitation.NewToken();
@@ -282,12 +297,6 @@ public sealed class InvitationsHandler(
             return AdminErrors.RoleAboveOwnRights(missing.Value);
         }
 
-        UnitResult<Error> staffAccount = staffOnly.CheckInvitation(permissions);
-        if (staffAccount.IsFailure)
-        {
-            return staffAccount.Error;
-        }
-
         if (permissions.Overlaps(UserRolesHandler.PrivilegedPermissions)
             && (caller.AuthenticatedAt is not { } loggedIn || timeProvider.GetUtcNow() - loggedIn > UserRolesHandler.RecentLogin))
         {
@@ -296,4 +305,9 @@ public sealed class InvitationsHandler(
 
         return Result.Success<IReadOnlyList<string>, Error>(roles);
     }
+
+    private Task<UnitResult<Error>> EnsureStaffAccountAsync(InvitationChannel channel, string address, CancellationToken cancellationToken) =>
+        installation.Value.StaffLogin
+            ? staffDirectory.EnsureColleagueAccountAsync(channel == InvitationChannel.Email ? "email" : "phone", address, cancellationToken)
+            : Task.FromResult(UnitResult.Success<Error>());
 }

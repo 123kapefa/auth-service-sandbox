@@ -150,6 +150,14 @@ public sealed class FakeIdentityAdmin : IIdentityAdmin
         _accounts[user.Id] = _accounts[user.Id] with { User = _accounts[user.Id].User with { EmailVerified = verified } };
     }
 
+    /// <summary>Подтверждённые адрес и номер рабочего аккаунта, как их кладёт в аккаунт проекта синхронизация провайдера staff (19.6).</summary>
+    public void SetStaffContacts(TestUser user, string? email = null, bool emailVerified = false, string? phone = null)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+        Account account = _accounts[user.Id];
+        _accounts[user.Id] = account with { User = account.User with { StaffEmail = email, StaffEmailVerified = emailVerified, StaffPhone = phone } };
+    }
+
     /// <summary>Привязать пользователю внешний вход (yandex, esia).</summary>
     public void Link(TestUser user, params string[] providers)
     {

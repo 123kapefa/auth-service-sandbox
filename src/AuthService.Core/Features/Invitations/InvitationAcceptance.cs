@@ -7,7 +7,9 @@ using AuthService.Core.Authorization;
 using AuthService.Domain.AuditLog;
 using AuthService.Domain.Invitations;
 using CSharpFunctionalExtensions;
+using AuthService.Core.Features.Installation;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.JsonWebTokens;
 using SharedKernel;
 
@@ -30,6 +32,7 @@ public sealed partial class InvitationAcceptance(
     IIdentityAdmin identityAdmin,
     UserAppRoles userRoles,
     UserRolesHandler roleChanges,
+    IOptions<InstallationOptions> installation,
     IAuditLog log,
     TimeProvider timeProvider,
     ILogger<InvitationAcceptance> logger)
@@ -96,7 +99,7 @@ public sealed partial class InvitationAcceptance(
             return InvitationErrors.Blocked();
         }
 
-        UnitResult<Error> address = CheckAddress(invitation, user.Value);
+        UnitResult<Error> address = installation.Value.StaffLogin ? CheckStaffAddress(invitation, user.Value) : CheckAddress(invitation, user.Value);
         if (address.IsFailure)
         {
             return address;
@@ -155,6 +158,25 @@ public sealed partial class InvitationAcceptance(
     }
 
     // Подтверждённый адрес: почта — только с emailVerified; номер в сервисе подтверждается кодом при входе или регистрации (атрибут phone).
+    /// <summary>
+    /// Проект со входом сотрудников (19.6): принимает только рабочий аккаунт, а адрес берёт из токена staff (атрибуты <c>staff_*</c>, их ставит только синхронизация провайдера):
+    /// подпись staff и есть доказательство, что адрес подтверждён кодом при входе. Почта и номер самого аккаунта проекта в расчёт не идут.
+    /// </summary>
+    private static UnitResult<Error> CheckStaffAddress(Invitation invitation, IdentityUser user)
+    {
+        string? confirmed = invitation.Channel == InvitationChannel.Email
+            ? (user.StaffEmailVerified ? user.StaffEmail : null)
+            : user.StaffPhone;
+        if (string.IsNullOrWhiteSpace(confirmed))
+        {
+            return InvitationErrors.AddressNotConfirmed();
+        }
+
+        return string.Equals(Invitation.NormalizeAddress(invitation.Channel, confirmed), invitation.Address, StringComparison.Ordinal)
+            ? UnitResult.Success<Error>()
+            : InvitationErrors.AddressMismatch();
+    }
+
     private static UnitResult<Error> CheckAddress(Invitation invitation, IdentityUser user)
     {
         string? confirmed = invitation.Channel == InvitationChannel.Email

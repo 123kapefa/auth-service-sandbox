@@ -142,6 +142,15 @@ def logout_in_browser(jar, id_token):
     return False
 
 
+def login_any_shift(user, **kw):
+    """Вход с кодом, который Keycloak ещё не видел: код зависит от 30-секундного окна, и при смене окна посреди прогона сдвиг, свободный минуту назад, уже занят."""
+    for shift in (-1, 0, 1):
+        jar, q = browser_login(user, otp_shift=shift, **kw)
+        if q:
+            return jar, q
+    return jar, None
+
+
 def tokens(params):
     status, t = call("POST", f"{KC}/realms/{SHOP}/protocol/openid-connect/token",
                      {"grant_type": "authorization_code", "client_id": "check-web", "code": params["code"][0], "redirect_uri": CB}, form=True)
@@ -160,11 +169,13 @@ def create_realm(master, realm, name, port):
     assert status == 201, f"realm {realm}: {status}"
 
 
-def add_staff_user(staff, name, otp=True, main_admin=False):
-    user = {"username": name, "enabled": True, "email": f"{name}@staff-check.test", "emailVerified": True, "firstName": name, "lastName": "Check",
+def add_staff_user(staff, name, otp=True, main_admin=False, email_verified=True, phone=None):
+    user = {"username": name, "enabled": True, "email": f"{name}@staff-check.test", "emailVerified": email_verified, "firstName": name, "lastName": "Check",
             "credentials": [{"type": "password", "value": "Pw-12345-check", "temporary": False}], "requiredActions": []}
     if main_admin:
         user["attributes"] = {"main_admin": ["true"]}
+    if phone:
+        user["attributes"] = {**user.get("attributes", {}), "phone": [phone]}
     if otp:
         user["credentials"].append({"type": "otp", "secretData": json.dumps({"value": OTP_SECRET}), "credentialData": json.dumps(
             {"subType": "totp", "digits": 6, "period": 30, "algorithm": "HmacSHA1", "counter": 0})})
@@ -211,6 +222,7 @@ def run(master):
     check("выход из проекта вернётся из staff по адресу провайдера (19.4)", client["attributes"].get("post.logout.redirect.uris"),
           f"{KC}/realms/{SHOP}/broker/staff/endpoint/logout_response")
     check("права управления — только рабочим аккаунтам (режим realm включён)", shop.call("GET", "").get("attributes", {}).get("platform.staff-only-admin"), "true")
+    check("аккаунт по коду в staff не создаётся (приглашённому заводит его проект узким ключом)", staff.call("GET", "").get("attributes", {}).get("platform.sign-up-by-code"), "false")
     check("регистрации в staff нет", staff.call("GET", "").get("registrationAllowed"), False)
     totp_action = staff.call("GET", "/authentication/required-actions/CONFIGURE_TOTP")
     check("второй фактор обязателен новым аккаунтам", (totp_action["enabled"], totp_action["defaultAction"]), (True, True))
@@ -323,7 +335,7 @@ def run(master):
 
     # Права в токене — активного режима: оба в режиме admin (у главного админа он выбирается при первом входе в админку).
     shop_carol = None
-    jar, q = browser_login("carol", otp_shift=-1)  # привязанный аккаунт в проекте появляется при первом входе через staff (логин — служебный, ищем по привязке)
+    jar, q = login_any_shift("carol")  # привязанный аккаунт в проекте появляется при первом входе через staff (логин — служебный, ищем по привязке)
     for u in shop.call("GET", "/users?max=200"):
         if any(link.get("userId") == carol for link in shop.call("GET", f"/users/{u['id']}/federated-identity") or []):
             shop_carol = u
@@ -338,6 +350,28 @@ def run(master):
     realm = shop.call("GET", "")
     shop.call("PUT", "", {"attributes": {**realm["attributes"], "platform.staff-only-admin": "false"}})
     check("режим выключен — те же права возвращаются (значит, режет именно он)", bool((permissions_of_oscar() or set()) & privileged), True)
+
+    print("8. Подтверждённые адрес и номер из токена staff попадают в аккаунт проекта (19.6)")
+    def shop_user_of(staff_user_id):
+        for u in shop.call("GET", "/users?max=200"):
+            if any(link.get("userId") == staff_user_id for link in shop.call("GET", f"/users/{u['id']}/federated-identity") or []):
+                return shop.call("GET", f"/users/{u['id']}")
+        return None
+    gina = add_staff_user(staff, "gina", phone="+79990000123")
+    _, q = browser_login("gina")
+    mine = shop_user_of(gina)
+    attributes = (mine or {}).get("attributes") or {}
+    check("адрес, его подтверждение и номер рабочего аккаунта записаны в аккаунт проекта",
+          (attributes.get("staff_email"), attributes.get("staff_email_verified"), attributes.get("staff_phone")),
+          (["gina@staff-check.test"], ["true"], ["+79990000123"]))
+    check("почта самого аккаунта проекта не доверена (trustEmail=false): не подтверждена", (mine or {}).get("emailVerified"), False)
+    hank = add_staff_user(staff, "hank", email_verified=False)
+    _, q = browser_login("hank")
+    attributes = (shop_user_of(hank) or {}).get("attributes") or {}
+    check("неподтверждённая почта staff передаётся как неподтверждённая", attributes.get("staff_email_verified"), ["false"])
+    check("номера нет — атрибута нет", "staff_phone" in attributes, False)
+    # Атрибуты ставит только вход сотрудников: человек не может их выставить сам (политика неуправляемых атрибутов).
+    check("политика неуправляемых атрибутов проекта — только админ", shop.call("GET", "/users/profile").get("unmanagedAttributePolicy"), "ADMIN_EDIT")
 
 if __name__ == "__main__":
     main()

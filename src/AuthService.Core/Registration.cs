@@ -87,6 +87,7 @@ public static class Registration
         services.AddScoped<UserAppRoles>();
         services.AddScoped<OwnRights>();
         services.AddScoped<StaffOnlyRule>();
+        services.AddScoped<Features.Colleagues.ColleagueAccountsHandler>();
         services.AddScoped<UserRolesHandler>();
         services.AddScoped<AppUsersHandler>();
         services.AddScoped<ManagedApps>();

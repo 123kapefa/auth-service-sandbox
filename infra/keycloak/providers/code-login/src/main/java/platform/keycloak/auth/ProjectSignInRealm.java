@@ -121,6 +121,14 @@ final class ProjectSignInRealm {
         return settings(session, realm).on(method, today());
     }
 
+    /** Атрибут realm: «false» — незнакомый адрес по коду аккаунта не получает (вход сотрудников: аккаунт создаётся только по приглашению коллеги, 19.6). Нет атрибута — как раньше. */
+    static final String SIGN_UP_BY_CODE = "platform.sign-up-by-code";
+
+    /** Можно ли заводить аккаунт при первом входе по коду (если способ входа включён). */
+    static boolean signUpByCode(java.util.function.Function<String, String> realmAttribute) {
+        return !"false".equals(realmAttribute.apply(SIGN_UP_BY_CODE));
+    }
+
     static ProjectSignIn.Method method(CodeTarget.Channel channel) {
         return channel == CodeTarget.Channel.SMS ? ProjectSignIn.Method.PHONE : ProjectSignIn.Method.EMAIL;
     }

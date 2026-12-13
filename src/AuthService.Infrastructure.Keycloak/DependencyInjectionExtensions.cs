@@ -33,6 +33,8 @@ public static class DependencyInjectionExtensions
         services.AddSingleton<AppCatalogCache>();
         services.AddHttpClient<IIdentityAdmin, KeycloakAdminClient>();
         services.AddHttpClient<IServiceRegistry, KeycloakServiceRegistry>();
+        services.AddOptions<AuthService.Core.Features.Installation.StaffDirectoryOptions>().Bind(configuration.GetSection(AuthService.Core.Features.Installation.StaffDirectoryOptions.SECTION_NAME));
+        services.AddHttpClient<IStaffDirectory, HttpStaffDirectory>();
         services.AddHttpClient<IProjectBranding, KeycloakBranding>();
         services.AddHttpClient<IProjectApps, KeycloakProjectApps>();
         services.AddHttpClient<IProjectExternalLogin, KeycloakProjectExternalLogin>();

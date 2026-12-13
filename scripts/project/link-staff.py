@@ -48,6 +48,16 @@ def staff_client(staff, project, public, internal):
             {"name": "main_admin", "protocol": "openid-connect", "protocolMapper": "oidc-usermodel-attribute-mapper",
              "config": {"user.attribute": "main_admin", "claim.name": "main_admin", "jsonType.label": "String", "id.token.claim": "true",
                         "access.token.claim": "true", "userinfo.token.claim": "true"}},
+            # Адрес и номер рабочего аккаунта (19.6): подписанные staff, подтверждены кодом при входе. Проект принимает по ним приглашение коллеги.
+            {"name": "staff_email", "protocol": "openid-connect", "protocolMapper": "oidc-usermodel-property-mapper",
+             "config": {"user.attribute": "email", "claim.name": "email", "jsonType.label": "String", "id.token.claim": "true",
+                        "access.token.claim": "true", "userinfo.token.claim": "true"}},
+            {"name": "staff_email_verified", "protocol": "openid-connect", "protocolMapper": "oidc-usermodel-property-mapper",
+             "config": {"user.attribute": "emailVerified", "claim.name": "email_verified", "jsonType.label": "boolean", "id.token.claim": "true",
+                        "access.token.claim": "true", "userinfo.token.claim": "true"}},
+            {"name": "staff_phone", "protocol": "openid-connect", "protocolMapper": "oidc-usermodel-attribute-mapper",
+             "config": {"user.attribute": "phone", "claim.name": "phone", "jsonType.label": "String", "id.token.claim": "true",
+                        "access.token.claim": "true", "userinfo.token.claim": "true"}},
         ],
     }
     if existing is None:
@@ -98,6 +108,14 @@ def project_provider(project, staff_realm, public, internal, client_id, secret):
         # Главный админ → роль admin проекта; снята отметка — при следующем входе роли нет (FORCE).
         {"name": "main-admin", "identityProviderMapper": "oidc-role-idp-mapper",
          "config": {"claim": "main_admin", "claim.value": "true", "role": f"auth-api.admin", "syncMode": "FORCE"}},
+        # Подтверждённые адрес и номер рабочего аккаунта → атрибуты аккаунта проекта (обновляются при каждом входе). Приглашение коллеги принимается по ним (19.6);
+        # правит их только вход сотрудников: из админки и самим человеком атрибуты не меняются (политика неуправляемых атрибутов ADMIN_EDIT).
+        {"name": "staff-email", "identityProviderMapper": "oidc-user-attribute-idp-mapper",
+         "config": {"claim": "email", "user.attribute": "staff_email", "syncMode": "FORCE"}},
+        {"name": "staff-email-verified", "identityProviderMapper": "oidc-user-attribute-idp-mapper",
+         "config": {"claim": "email_verified", "user.attribute": "staff_email_verified", "syncMode": "FORCE"}},
+        {"name": "staff-phone", "identityProviderMapper": "oidc-user-attribute-idp-mapper",
+         "config": {"claim": "phone", "user.attribute": "staff_phone", "syncMode": "FORCE"}},
     ]
     have = {m["name"]: m for m in (admin.call("GET", f"/identity-provider/instances/{ALIAS}/mappers") or [])}
     for mapper in mappers:

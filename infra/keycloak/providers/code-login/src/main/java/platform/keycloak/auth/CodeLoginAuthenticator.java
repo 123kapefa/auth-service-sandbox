@@ -124,7 +124,8 @@ public final class CodeLoginAuthenticator implements Authenticator {
     private static boolean methodDisabled(AuthenticationFlowContext context, CodeTarget target) {
         UserModel user = findUser(context.getSession(), context.getRealm(), target);
         if (user == null) {
-            return !ProjectSignInRealm.on(context.getSession(), context.getRealm(), ProjectSignInRealm.method(target.channel()));
+            return !ProjectSignInRealm.on(context.getSession(), context.getRealm(), ProjectSignInRealm.method(target.channel()))
+                || !ProjectSignInRealm.signUpByCode(context.getRealm()::getAttribute);
         }
         return SignInMethods.isDisabled(context.getSession(), context.getRealm(), user, signInMethod(target.channel()));
     }
@@ -136,7 +137,8 @@ public final class CodeLoginAuthenticator implements Authenticator {
     private void signIn(AuthenticationFlowContext context, CodeTarget target, CodeState state) {
         UserModel user = findUser(context.getSession(), context.getRealm(), target);
         if (user == null) {
-            if (!ProjectSignInRealm.on(context.getSession(), context.getRealm(), ProjectSignInRealm.method(target.channel()))) {
+            if (!ProjectSignInRealm.on(context.getSession(), context.getRealm(), ProjectSignInRealm.method(target.channel()))
+                || !ProjectSignInRealm.signUpByCode(context.getRealm()::getAttribute)) {
                 // Код не уходил (methodDisabled), но запрос мог прийти в обход формы — нового пользователя нет.
                 context.getEvent().detail(SignInMethods.EVENT_REASON, "sign_up_off_in_project");
                 fail(context, target, state, "platformCodeExpired");
@@ -158,6 +160,11 @@ public final class CodeLoginAuthenticator implements Authenticator {
             Response challenge = form(context, target, state).setError(Messages.ACCOUNT_DISABLED).createForm(FORM);
             context.failureChallenge(AuthenticationFlowError.USER_DISABLED, challenge);
             return;
+        }
+
+        if (target.channel() == CodeTarget.Channel.EMAIL && !user.isEmailVerified()) {
+            // Код из письма — доказательство, что адрес принадлежит человеку (приглашение коллеги принимается по подтверждённому адресу, 19.6).
+            user.setEmailVerified(true);
         }
 
         context.setUser(user);

@@ -39,7 +39,8 @@ public sealed class LoginHandler(
         Uri callbackUrl,
         CancellationToken cancellationToken,
         string? level = null,
-        Guid? currentUserId = null)
+        Guid? currentUserId = null,
+        bool viaStaff = false)
     {
         if (!string.IsNullOrEmpty(level))
         {
@@ -89,7 +90,7 @@ public sealed class LoginHandler(
         string resolvedReturn = returnUrls.Resolve(returnTo);
         Result<AuthorizationRequest, Error> request =
             await identityProvider.CreateAuthorizationRequestAsync(
-                callbackUrl, reauthenticate, accountAction, BrandingApps.Normalize(app), IdpHintFor(resolvedReturn), cancellationToken);
+                callbackUrl, reauthenticate, accountAction, BrandingApps.Normalize(app), viaStaff && installation.Value.StaffLogin ? STAFF_IDP : IdpHintFor(resolvedReturn), cancellationToken);
         if (request.IsFailure)
         {
             return request.Error;

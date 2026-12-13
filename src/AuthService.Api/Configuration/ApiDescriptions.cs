@@ -91,6 +91,7 @@ internal static class ApiDescriptions
         ["GET /auth/services/users/{userId}"] = "Пользователь по идентификатору",
         ["GET /auth/services/users"] = "Поиск пользователей",
         ["GET /auth/services/users/{userId}/access"] = "Проверить доступ пользователя к приложению",
+        ["POST /auth/services/colleague-accounts"] = "Завести рабочий аккаунт приглашаемого коллеги (только вход сотрудников, ключ проекта с правом service.colleagues.invite)",
         ["PUT /auth/services/catalog"] = "Объявить каталог прав и ролей приложения",
         ["GET /auth/projects"] = "Проекты установки (только вход сотрудников; в обычном проекте — 404)",
         ["GET /auth/admin/me"] = "Административные права текущего пользователя",

@@ -42,7 +42,7 @@ public sealed class InviteEndpoint : IEndpoint
         }
 
         Result<LoginStart, Error> start = await login.Handle(
-            null, false, null, null, opened.Value.ClientId, CallbackUrl.For(httpContext.Request), cancellationToken);
+            null, false, null, null, opened.Value.ClientId, CallbackUrl.For(httpContext.Request), cancellationToken, viaStaff: true);
         if (start.IsFailure)
         {
             return new EndpointResult<LoginStart>(start);

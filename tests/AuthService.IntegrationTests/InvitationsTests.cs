@@ -43,6 +43,7 @@ public sealed class InvitationsTests
         factory.AuditLog.Reset();
         factory.Invitations.Reset();
         factory.IdentityProvider.Reset();
+        factory.StaffDirectory.Reset();
         _keycloak.Add(TestUser.AdminInAdminMode, [AuthModes.ADMIN]);
         _keycloak.Add(_appAdmin, []);
         _keycloak.SetAppRoles(_appAdmin, FakeIdentityAdmin.MANAGER_1C, "admin");
@@ -623,6 +624,136 @@ public sealed class InvitationsTests
     }
 
     // Токены в тестах: ссылка показывается один раз, поэтому токен запоминается при создании.
+    // ───────────────── проект со входом сотрудников (19.6, ADR 0039) ─────────────────
+
+    // Ссылка открывается, человек входит через staff (подставной сервер входа выдаёт токен user) и возвращается в callback того же проекта со StaffLogin.
+    private async Task<(HttpResponseMessage Open, HttpResponseMessage Callback)> AcceptViaStaffAsync(string token, TestUser user)
+    {
+        using HttpClient browser = _factory.WithWebHostBuilder(builder => builder.UseSetting("Installation:StaffLogin", "true"))
+            .CreateClient(new Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = false });
+        HttpResponseMessage open = await browser.GetAsync(new Uri($"/auth/invite/{token}", UriKind.Relative));
+        Assert.Equal(HttpStatusCode.Redirect, open.StatusCode);
+        string cookie = SetCookie(open, LOGIN_COOKIE).Value.ToString();
+        string state = _factory.IdentityProvider.LastAuthorization!.State;
+        _factory.IdentityProvider.TokenResult = FakeIdentityProvider.Tokens(_factory.CreateToken(user), "refresh-1");
+        return (open, await Callback(browser, cookie, $"code=c&state={state}"));
+    }
+
+    [Fact]
+    public async Task StaffLogin_Link_LeadsToStaffLogin_NotToTheProjectLoginPage()
+    {
+        string id = await CreateIdAsync(EMAIL);
+
+        await AcceptViaStaffAsync(TokenOf(id), _invitee);
+
+        Assert.Equal("staff", _factory.IdentityProvider.LastIdpHint);
+        Assert.Equal("manager-1c", _factory.IdentityProvider.LastApp);
+    }
+
+    private async Task<HttpResponseMessage> CreateInStaffProjectAsync(string channel, string address, params string[] roles)
+    {
+        using HttpClient client = _factory.WithWebHostBuilder(builder => builder.UseSetting("Installation:StaffLogin", "true")).CreateClient();
+        client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _factory.CreateToken(TestUser.AdminInAdminMode, DateTimeOffset.UtcNow));
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(APP, UriKind.Relative)) { Content = JsonContent.Create(new { channel, address, roles }) };
+        return await client.SendAsync(request);
+    }
+
+    [Fact]
+    public async Task StaffLogin_Create_AsksStaffForWorkAccount_WithNormalizedAddress()
+    {
+        Assert.Equal(HttpStatusCode.OK, (await CreateInStaffProjectAsync("email", "  New.Staff@Example.com ", "operator")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await CreateInStaffProjectAsync("phone", "8 (999) 000-00-77", "operator")).StatusCode);
+
+        Assert.Equal([("email", "new.staff@example.com"), ("phone", "79990000077")], _factory.StaffDirectory.Requests);
+    }
+
+    [Fact]
+    public async Task StaffLogin_Create_StaffUnavailable_NothingStored()
+    {
+        _factory.StaffDirectory.Unavailable = true;
+
+        HttpResponseMessage response = await CreateInStaffProjectAsync("email", EMAIL, "operator");
+
+        await AssertErrorAsync(response, HttpStatusCode.InternalServerError, "invitation.staff_unavailable");
+        Assert.Empty(_factory.Invitations.Items);
+    }
+
+    [Fact]
+    public async Task Create_InPlainProject_DoesNotCallStaff()
+    {
+        await CreateIdAsync(EMAIL);
+
+        Assert.Empty(_factory.StaffDirectory.Requests);
+    }
+
+    [Fact]
+    public async Task StaffLogin_Resend_AsksStaffAgain_AndFailureLeavesOldLink()
+    {
+        string id = await CreateIdAsync(EMAIL);
+        using HttpClient client = _factory.WithWebHostBuilder(builder => builder.UseSetting("Installation:StaffLogin", "true")).CreateClient();
+        client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _factory.CreateToken(TestUser.AdminInAdminMode, DateTimeOffset.UtcNow));
+        _factory.StaffDirectory.Unavailable = true;
+
+        HttpResponseMessage failed = await client.PostAsync(new Uri($"{APP}/{id}/resend", UriKind.Relative), content: null);
+        await AssertErrorAsync(failed, HttpStatusCode.InternalServerError, "invitation.staff_unavailable");
+        (_, HttpResponseMessage oldLink) = await AcceptViaStaffAsync(TokenOf(id), _invitee); // прежняя ссылка действует
+
+        Assert.NotEqual(HttpStatusCode.NotFound, oldLink.StatusCode);
+        _factory.StaffDirectory.Unavailable = false;
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsync(new Uri($"{APP}/{id}/resend", UriKind.Relative), content: null)).StatusCode);
+        Assert.Equal([("email", EMAIL)], _factory.StaffDirectory.Requests.Where(request => request.Address == EMAIL).Distinct().ToList());
+    }
+
+    [Fact]
+    public async Task Link_InPlainProject_HasNoStaffHint()
+    {
+        string id = await CreateIdAsync(EMAIL);
+
+        await OpenAsync(TokenOf(id));
+
+        Assert.Null(_factory.IdentityProvider.LastIdpHint);
+    }
+
+    [Fact]
+    public async Task StaffLogin_Accept_UsesAddressConfirmedByStaff_NotTheProjectAccountEmail()
+    {
+        string id = await CreateIdAsync(EMAIL);
+
+        // Почта самого аккаунта проекта совпадает и подтверждена (_invitee), но от staff подтверждений нет — не принимается.
+        (_, HttpResponseMessage none) = await AcceptViaStaffAsync(TokenOf(id), _invitee);
+        Assert.Equal("/account/?invitation_error=invitation.address_not_confirmed", none.Headers.Location!.ToString());
+
+        // staff передал адрес, но не подтверждённый.
+        _keycloak.SetStaffContacts(_invitee, EMAIL, emailVerified: false);
+        (_, HttpResponseMessage unverified) = await AcceptViaStaffAsync(TokenOf(id), _invitee);
+        Assert.Equal("/account/?invitation_error=invitation.address_not_confirmed", unverified.Headers.Location!.ToString());
+
+        // Подтверждённый чужой адрес.
+        _keycloak.SetStaffContacts(_invitee, "someone.else@example.com", emailVerified: true);
+        (_, HttpResponseMessage other) = await AcceptViaStaffAsync(TokenOf(id), _invitee);
+        Assert.Equal("/account/?invitation_error=invitation.address_mismatch", other.Headers.Location!.ToString());
+        Assert.Equal(InvitationStatus.Pending, _factory.Invitations.Items.Single().Status);
+
+        // Подтверждённый адрес приглашения (регистр не важен).
+        _keycloak.SetStaffContacts(_invitee, EMAIL.ToUpperInvariant(), emailVerified: true);
+        (_, HttpResponseMessage accepted) = await AcceptViaStaffAsync(TokenOf(id), _invitee);
+        Assert.Equal("/account/?invitation=accepted", accepted.Headers.Location!.ToString());
+        Assert.Equal(["operator"], (await _keycloak.GetClientRolesAsync(_invitee.Id, APP_ID, default)).Value);
+    }
+
+    [Fact]
+    public async Task StaffLogin_Accept_PhoneInvitation_ByStaffPhone()
+    {
+        JsonElement issued = await ResultAsync(await CreateAsync(TestUser.AdminInAdminMode, "phone", "+7 999 000-00-10", "operator"));
+        (_, string token) = Parse(issued);
+
+        _keycloak.SetStaffContacts(_invitee, phone: "+7 999 111-11-11");
+        Assert.Equal("/account/?invitation_error=invitation.address_mismatch", (await AcceptViaStaffAsync(token, _invitee)).Callback.Headers.Location!.ToString());
+
+        _keycloak.SetStaffContacts(_invitee, phone: "+79990000010");
+        Assert.Equal("/account/?invitation=accepted", (await AcceptViaStaffAsync(token, _invitee)).Callback.Headers.Location!.ToString());
+    }
+
     private readonly Dictionary<string, string> _tokens = [];
 
     private string TokenOf(string id) => _tokens[id];

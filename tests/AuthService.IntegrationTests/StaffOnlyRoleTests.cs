@@ -78,26 +78,6 @@ public sealed class StaffOnlyRoleTests : IClassFixture<AuthServiceWebFactory>
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
-    [Theory]
-    [InlineData(true, new[] { "roles.manage" }, true)]
-    [InlineData(true, new[] { "users.credentials.manage" }, true)]
-    [InlineData(true, new[] { "sign-in.manage", "users.view" }, true)]
-    [InlineData(true, new[] { "users.view", "audit.view" }, false)]
-    [InlineData(false, new[] { "roles.manage" }, false)]
-    public void Invitation_OnManagementRole_RefusedOnlyWithStaffLogin(bool staffLogin, string[] permissions, bool refused)
-    {
-        var rule = new AuthService.Core.Features.Admin.StaffOnlyRule(
-            _keycloak, Microsoft.Extensions.Options.Options.Create(new AuthService.Core.Features.Installation.InstallationOptions { StaffLogin = staffLogin }));
-
-        CSharpFunctionalExtensions.UnitResult<SharedKernel.Error> result = rule.CheckInvitation(new HashSet<string>(permissions));
-
-        Assert.Equal(refused, result.IsFailure);
-        if (refused)
-        {
-            Assert.Equal("roles.staff_only", result.Error.Messages[0].Code);
-        }
-    }
-
     private async Task<HttpResponseMessage> GrantAsync(string role, bool staffLogin)
     {
         using HttpClient client = _factory.WithWebHostBuilder(builder => builder.UseSetting("Installation:StaffLogin", staffLogin ? "true" : "false")).CreateClient();

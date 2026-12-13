@@ -11,8 +11,8 @@ namespace AuthService.Core.Features.Admin;
 /// «Права управления — только у рабочих аккаунтов» (19.5, ADR 0039). Проект со входом сотрудников (<c>Installation:StaffLogin</c>): роль, в составе которой есть право
 /// управления (<see cref="AdminSecondFactorRequirement.PrivilegedPermissions"/>: роли и их выдача, учётные данные людей, способы входа, сервисы проекта), выдаётся
 /// только аккаунту, привязанному ко входу сотрудников; обычному аккаунту проекта — отказ. Вторая половина — в токене: плагин Keycloak не кладёт права управления
-/// аккаунту без привязки (<c>StaffOnlyRules</c>), поэтому и уже выданная роль до админки не достаёт. Приглашение (создаёт обычный аккаунт) на такую роль тоже отказано: для
-/// коллег — приглашение коллеги (рабочий аккаунт).
+/// аккаунту без привязки (<c>StaffOnlyRules</c>), поэтому и уже выданная роль до админки не достаёт. Приглашение коллеги (19.6) выдаёт роль при принятии тем же путём, и принимает его только рабочий аккаунт
+/// (адрес берётся из токена staff), поэтому отдельной проверки при создании приглашения нет.
 /// </summary>
 public sealed class StaffOnlyRule(IIdentityAdmin identityAdmin, IOptions<InstallationOptions> installation)
 {
@@ -45,8 +45,4 @@ public sealed class StaffOnlyRule(IIdentityAdmin identityAdmin, IOptions<Install
 
         return linked.Value.Contains(STAFF_PROVIDER, StringComparer.Ordinal) ? UnitResult.Success<Error>() : AdminErrors.StaffOnlyRole();
     }
-
-    /// <summary>Приглашение на роль с правами: создаёт обычный аккаунт проекта, поэтому на роль с правом управления отказ.</summary>
-    public UnitResult<Error> CheckInvitation(IReadOnlySet<string> permissions) =>
-        Enabled && IsManagement(permissions) ? AdminErrors.StaffOnlyRole() : UnitResult.Success<Error>();
 }

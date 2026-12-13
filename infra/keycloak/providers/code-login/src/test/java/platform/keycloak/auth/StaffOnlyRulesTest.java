@@ -29,4 +29,11 @@ class StaffOnlyRulesTest {
         assertFalse(StaffOnlyRules.enabled(Map.of(StaffOnlyRules.ATTRIBUTE, "false")::get));
         assertFalse(StaffOnlyRules.enabled(Map.<String, String>of()::get));
     }
+
+    @Test
+    void signUpByCode_isAllowedUnlessRealmSaysFalse() {
+        assertTrue(ProjectSignInRealm.signUpByCode(Map.<String, String>of()::get));
+        assertTrue(ProjectSignInRealm.signUpByCode(Map.of(ProjectSignInRealm.SIGN_UP_BY_CODE, "true")::get));
+        assertFalse(ProjectSignInRealm.signUpByCode(Map.of(ProjectSignInRealm.SIGN_UP_BY_CODE, "false")::get));
+    }
 }

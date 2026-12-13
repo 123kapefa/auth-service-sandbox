@@ -75,7 +75,7 @@ public sealed class CreateInvitationRequestValidator : AbstractValidator<CreateI
         return false;
     }
 
-    private static bool IsAddress(string? channel, string? address)
+    internal static bool IsAddress(string? channel, string? address)
     {
         if (!TryParseChannel(channel, out InvitationChannel parsed) || string.IsNullOrWhiteSpace(address))
         {
