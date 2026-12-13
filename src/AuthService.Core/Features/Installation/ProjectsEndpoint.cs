@@ -14,7 +14,7 @@ namespace AuthService.Core.Features.Installation;
 
 /// <summary>
 /// GET /auth/projects — список проектов установки для переключателя в админке (19.3, ADR 0039). Только у экземпляра входа сотрудников
-/// (<c>Installation:Role=Staff</c>), в обычном проекте — 404, как несуществующий адрес. Любой вошедший рабочий аккаунт видит весь список: права
+/// (<c>Installation:Role=Staff</c>) и у проекта со входом сотрудников (<c>Installation:StaffLogin</c>), в обычном проекте — 404, как несуществующий адрес. Любой вошедший рабочий аккаунт видит весь список: права
 /// человека в проектах никто не сверяет, названия проектов внутри компании тайной не считаются.
 /// </summary>
 public sealed class ProjectsEndpoint : IEndpoint
@@ -26,7 +26,7 @@ public sealed class ProjectsEndpoint : IEndpoint
         [FromServices] IOptions<InstallationOptions> installation,
         [FromServices] CurrentUser caller)
     {
-        if (!installation.Value.IsStaff)
+        if (!installation.Value.ShowsProjects)
         {
             return Result.Failure<ProjectsResponse, Error>(Error.NotFound("projects.not_found", "Адрес не найден."));
         }

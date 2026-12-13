@@ -4,8 +4,14 @@ import { type AdminSession } from "./types";
 
 export const adminSessionApi = {
   me: async () => unwrap(await apiClient.get<Envelope<AdminSession>>("/auth/admin/me")),
-  logout: async () => {
-    await apiClient.post("/auth/logout");
+  /**
+   * Выйти. Адрес в ответе — только при входе в админку через вход сотрудников: на него надо перейти, тогда сервер входа завершит и вход сотрудников;
+   * null — переходить некуда (сессия уже завершена).
+   */
+  logout: async (): Promise<string | null> => {
+    const response =
+      await apiClient.post<Envelope<{ redirectTo: string | null } | null>>("/auth/logout");
+    return response.data?.result?.redirectTo ?? null;
   },
   /** Режимы, между которыми можно переключиться (GET /me/): у сотрудника с ролью покупателя — и customer. */
   modes: async () =>

@@ -21,6 +21,7 @@ import org.keycloak.models.IdentityProviderModel;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.RealmModel;
 import org.keycloak.models.UserModel;
+import org.keycloak.models.UserSessionModel;
 import org.keycloak.services.managers.AuthenticationManager;
 import org.keycloak.services.resource.RealmResourceProvider;
 import org.keycloak.util.JsonSerialization;
@@ -73,7 +74,9 @@ public final class StaffLogoutResource implements RealmResourceProvider {
         if (user != null) {
             // Как «Выйти везде» в админке Keycloak: токены, выданные до этого момента, перестают действовать, сессии завершаются, клиентам уходит back-channel logout.
             session.users().setNotBeforeForUser(realm, user, Time.currentTime());
-            session.sessions().getUserSessionsStream(realm, user).toList().forEach(userSession ->
+            // Сессия проекта в состоянии «выходит» — человек вышел из проекта сам и браузер ещё идёт через вход сотрудников обратно (19.4): её завершит Keycloak на
+            // возврате (logout_response). Завершить раньше — значит оставить браузер на ошибке «нет сессии» вместо возврата на сайт.
+            session.sessions().getUserSessionsStream(realm, user).filter(userSession -> userSession.getState() != UserSessionModel.State.LOGGING_OUT).toList().forEach(userSession ->
                 AuthenticationManager.backchannelLogout(session, realm, userSession, session.getContext().getUri(), session.getContext().getConnection(),
                     session.getContext().getRequestHeaders(), false));
             LOG.infof("Вход сотрудников завершил сессии рабочего аккаунта в проекте %s", realm.getName());

@@ -8524,7 +8524,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope"
+                  "$ref": "#/components/schemas/EnvelopeOfLogoutResponse"
                 }
               }
             }
@@ -13631,6 +13631,32 @@
           }
         }
       },
+      "EnvelopeOfLogoutResponse": {
+        "required": [
+          "result",
+          "error"
+        ],
+        "type": "object",
+        "properties": {
+          "result": {
+            "$ref": "#/components/schemas/LogoutResponse"
+          },
+          "error": {
+            "$ref": "#/components/schemas/Error"
+          },
+          "isError": {
+            "type": "boolean"
+          },
+          "timeGenerated": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "traceId": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
       "EnvelopeOfMeResponse": {
         "required": [
           "result",
@@ -14776,6 +14802,18 @@
             "items": {
               "$ref": "#/components/schemas/LoginHistoryItem"
             }
+          }
+        }
+      },
+      "LogoutResponse": {
+        "required": [
+          "redirectTo"
+        ],
+        "type": "object",
+        "properties": {
+          "redirectTo": {
+            "type": "string",
+            "nullable": true
           }
         }
       },

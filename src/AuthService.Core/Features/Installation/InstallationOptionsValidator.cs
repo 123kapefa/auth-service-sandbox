@@ -17,11 +17,16 @@ public sealed class InstallationOptionsValidator : IValidateOptions<Installation
             failures.Add("Installation:Role — Project или Staff.");
         }
 
-        if (!options.IsStaff)
+        if (options.IsStaff && options.StaffLogin)
+        {
+            failures.Add("Installation:StaffLogin задаётся только для Installation:Role=Project (во входе сотрудников своего входа через staff нет).");
+        }
+
+        if (!options.IsStaff && !options.StaffLogin)
         {
             if (options.Projects.Count > 0)
             {
-                failures.Add("Installation:Projects задаётся только для Installation:Role=Staff.");
+                failures.Add("Installation:Projects задаётся только для входа сотрудников (Role=Staff) и проекта со входом сотрудников (StaffLogin=true).");
             }
 
             return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);

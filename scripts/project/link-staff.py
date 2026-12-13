@@ -35,6 +35,8 @@ def staff_client(staff, project, public, internal):
             "backchannel.logout.url": f"{internal}/realms/{project}/platform-staff-logout",
             "backchannel.logout.session.required": "true",
             "backchannel.logout.revoke.offline.tokens": "true",
+            # Выход из проекта (19.4) ведёт браузер на выход из staff, и тот возвращает его в проект по этому адресу.
+            "post.logout.redirect.uris": f"{redirect}/logout_response",
         },
         "protocolMappers": [
             # Время второго фактора (mfa_at): маппер плагина кладёт его в access-токен и userinfo; клиент ролей — auth-api realm staff (ролей в нём не нужно).

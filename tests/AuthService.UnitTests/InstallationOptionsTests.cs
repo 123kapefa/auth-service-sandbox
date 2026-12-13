@@ -42,6 +42,16 @@ public sealed class InstallationOptionsTests
     public void UnknownRole_Fails() => Assert.True(Check(new InstallationOptions { Role = "Admin" }).Failed);
 
     [Fact]
-    public void ProjectsOnProjectInstance_Fail() =>
+    public void ProjectsOnPlainProjectInstance_Fail() =>
         Assert.True(Check(new InstallationOptions { Projects = [Project()] }).Failed);
+
+    [Fact]
+    public void StaffLogin_OnProjectInstance_IsValid() => Assert.True(Check(new InstallationOptions { StaffLogin = true }).Succeeded);
+
+    [Fact]
+    public void StaffLogin_OnStaffInstance_Fails() => Assert.True(Check(new InstallationOptions { Role = "Staff", StaffLogin = true }).Failed);
+
+    [Fact]
+    public void ProjectsOnProjectWithStaffLogin_AreValid_ForTheSwitcher() =>
+        Assert.True(Check(new InstallationOptions { StaffLogin = true, Projects = [Project()] }).Succeeded);
 }

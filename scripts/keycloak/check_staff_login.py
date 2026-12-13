@@ -124,6 +124,24 @@ def browser_login(user, jar=None, extra=None, otp_shift=0):
     return jar, None
 
 
+def logout_in_browser(jar, id_token):
+    """Выход проекта как браузер: end_session с id_token_hint; идём по переходам (проект → staff → проект) до адреса возврата. True — дошли до него."""
+    opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar), NoRedirect)
+    url = f"{KC}/realms/{SHOP}/protocol/openid-connect/logout?" + urllib.parse.urlencode({"id_token_hint": id_token, "post_logout_redirect_uri": CB})
+    for _ in range(10):
+        try:
+            opener.open(url)
+            return False
+        except urllib.error.HTTPError as e:
+            location = e.headers.get("Location")
+            if e.code not in (301, 302, 303, 307) or not location:
+                return False
+            if location.startswith(CB):
+                return True
+            url = urllib.parse.urljoin(url, location)
+    return False
+
+
 def tokens(params):
     status, t = call("POST", f"{KC}/realms/{SHOP}/protocol/openid-connect/token",
                      {"grant_type": "authorization_code", "client_id": "check-web", "code": params["code"][0], "redirect_uri": CB}, form=True)
@@ -190,6 +208,8 @@ def run(master):
     client = staff.client(f"{SHOP}-broker")
     check("back-channel logout клиента проекта → плагин проекта", client["attributes"].get("backchannel.logout.url"),
           f"{KC_INTERNAL}/realms/{SHOP}/platform-staff-logout")
+    check("выход из проекта вернётся из staff по адресу провайдера (19.4)", client["attributes"].get("post.logout.redirect.uris"),
+          f"{KC}/realms/{SHOP}/broker/staff/endpoint/logout_response")
     check("регистрации в staff нет", staff.call("GET", "").get("registrationAllowed"), False)
     totp_action = staff.call("GET", "/authentication/required-actions/CONFIGURE_TOTP")
     check("второй фактор обязателен новым аккаунтам", (totp_action["enabled"], totp_action["defaultAction"]), (True, True))
@@ -198,7 +218,7 @@ def run(master):
 
     print("2. Вход через staff")
     # Клиент проекта для проверки: токен с claim mfa_at и ролями — теми же маппером плагина, что у приложений проекта.
-    shop.call("POST", "/clients", {"clientId": "check-web", "publicClient": True, "standardFlowEnabled": True, "redirectUris": [CB], "protocolMappers": [
+    shop.call("POST", "/clients", {"clientId": "check-web", "publicClient": True, "standardFlowEnabled": True, "redirectUris": [CB], "attributes": {"post.logout.redirect.uris": "+"}, "protocolMappers": [
         {"name": "roles", "protocol": "openid-connect", "protocolMapper": "platform-app-roles",
          "config": {"roles.client": "auth-api", "access.token.claim": "true", "userinfo.token.claim": "true"}}]})
     alice = add_staff_user(staff, "alice")
@@ -263,6 +283,29 @@ def run(master):
     check("refresh проекта не работает", refresh(), 400)
     check("заблокированную не пускает заново", browser_login("alice", otp_shift=-1)[1], None)
 
+    print("6. «Выйти» в проекте завершает и вход сотрудников (19.4)")
+    erin = add_staff_user(staff, "erin")
+    jar, q = browser_login("erin")
+    t = tokens(q)
+    check("до выхода: сессия в staff и в проекте есть", (len(staff.call("GET", f"/users/{erin}/sessions") or []) > 0, bool(t.get("id_token"))), (True, True))
+    check("выход браузером с id_token_hint возвращает на адрес возврата", logout_in_browser(jar, t["id_token"]), True)
+    check("сессия входа сотрудников завершена", len(staff.call("GET", f"/users/{erin}/sessions") or []), 0)
+    check("токен проекта больше не действует", call("GET", f"{KC}/realms/{SHOP}/protocol/openid-connect/userinfo", headers={"Authorization": f"Bearer {t['access_token']}"})[0], 401)
+    _, q = browser_login("erin", otp_shift=1)
+    check("после выхода вход снова спрашивает пароль и фактор (тихого входа нет)", LAST_PAGE != "login.ftl" or q is not None, True)
+
+    # ID-токен живёт столько же, сколько access-токен. По просроченному Keycloak сессию не находит: браузер вернётся на сайт, а вход сотрудников останется живым.
+    # Поэтому сервис перед выходом обновляет токены по refresh-токену и выходит со свежим ID-токеном.
+    shop.call("PUT", "", {"accessTokenLifespan": 3})
+    frank = add_staff_user(staff, "frank")  # отдельный человек: у erin от прежних проверок остались открытые сессии
+    jar, q = browser_login("frank")
+    t = tokens(q)
+    time.sleep(5)
+    fresh = call("POST", f"{KC}/realms/{SHOP}/protocol/openid-connect/token",
+                 {"grant_type": "refresh_token", "client_id": "check-web", "refresh_token": t["refresh_token"]}, form=True)[1]
+    check("обновление по refresh-токену отдаёт свежий id_token", bool(fresh.get("id_token")) if isinstance(fresh, dict) else False, True)
+    if isinstance(fresh, dict) and fresh.get("id_token"):
+        check("выход со свежим id_token завершает вход сотрудников", (logout_in_browser(jar, fresh["id_token"]), len(staff.call("GET", f"/users/{frank}/sessions") or [])), (True, 0))
 
 if __name__ == "__main__":
     main()

@@ -1,4 +1,5 @@
 import { type InstallationProject } from "@/entities/project-list";
+import { ADMIN_BASE } from "@/shared/config/routes";
 import { Card, CardTitle } from "@/shared/ui";
 
 /**
@@ -15,7 +16,10 @@ export function ProjectsCard({ projects }: { projects: InstallationProject[] }) 
         <ul className="grid gap-3">
           {projects.map((project) => (
             <li key={project.code}>
-              <a href={project.url} className="font-medium underline-offset-2 hover:underline">
+              <a
+                href={`${project.url.replace(/\/$/, "")}${ADMIN_BASE}/`}
+                className="font-medium underline-offset-2 hover:underline"
+              >
                 {project.name}
               </a>
               <div className="text-xs text-muted-foreground">{project.code}</div>

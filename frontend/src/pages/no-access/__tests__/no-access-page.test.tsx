@@ -2,6 +2,7 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { adminSessionApi } from "@/entities/admin-session";
+import { projectListApi } from "@/entities/project-list";
 import { renderWithProviders } from "@/test/render";
 import { NoAccessPage } from "../ui/no-access-page";
 
@@ -30,7 +31,7 @@ describe("NoAccessPage", () => {
 
   it("«Войти другим пользователем» — выход и вход с возвратом в админку", async () => {
     vi.spyOn(adminSessionApi, "modes").mockResolvedValue(["customer"]);
-    const logout = vi.spyOn(adminSessionApi, "logout").mockResolvedValue();
+    const logout = vi.spyOn(adminSessionApi, "logout").mockResolvedValue(null);
     const location = mockLocation();
     renderWithProviders(<NoAccessPage activeMode="customer" />);
 
@@ -42,6 +43,36 @@ describe("NoAccessPage", () => {
     expect(logout).toHaveBeenCalled();
     await waitFor(() =>
       expect(location.assign).toHaveBeenCalledWith("/auth/login?return_to=%2Fadmin%2F"),
+    );
+  });
+
+  it("вход сотрудников: выход уводит на адрес выхода сервера входа, а не на вход проекта", async () => {
+    vi.spyOn(adminSessionApi, "modes").mockResolvedValue(["customer"]);
+    vi.spyOn(adminSessionApi, "logout").mockResolvedValue(
+      "https://id.company.com/realms/staff/logout?x=1",
+    );
+    const location = mockLocation();
+    renderWithProviders(<NoAccessPage activeMode="customer" />);
+
+    await userEvent.click(screen.getByRole("button", { name: "Войти другим пользователем" }));
+
+    await waitFor(() =>
+      expect(location.assign).toHaveBeenCalledWith(
+        "https://id.company.com/realms/staff/logout?x=1",
+      ),
+    );
+  });
+
+  it("на входе сотрудников показан весь список проектов ссылками на их админки", async () => {
+    vi.spyOn(adminSessionApi, "modes").mockResolvedValue([]);
+    vi.spyOn(projectListApi, "list").mockResolvedValue([
+      { code: "shop", name: "Магазин", url: "https://shop.company.com/" },
+    ]);
+    renderWithProviders(<NoAccessPage activeMode={null} />);
+
+    expect(await screen.findByRole("link", { name: "Магазин" })).toHaveAttribute(
+      "href",
+      "https://shop.company.com/admin/",
     );
   });
 });

@@ -141,6 +141,21 @@ export function SidebarLink({
   );
 }
 
+/** Пункт меню со ссылкой на другой адрес (переключатель проектов: у каждого проекта свой адрес), без номера. */
+export function SidebarExternalLink({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <li>
+      <a
+        href={href}
+        className="flex items-baseline gap-2.5 px-3 py-2.5 text-[15px] hover:bg-background"
+      >
+        <span className="w-[18px] shrink-0 font-mono text-[11px] text-muted-foreground">↗</span>
+        {children}
+      </a>
+    </li>
+  );
+}
+
 export function SidebarSubLink({ to, children }: { to: string; children: ReactNode }) {
   return (
     <li>

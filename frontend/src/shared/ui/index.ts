@@ -6,6 +6,13 @@ export { FieldError, Input, Label, Textarea } from "./input";
 export { EmptyState, ErrorState, Loading, PageLoading } from "./states";
 export { Pager } from "./pager";
 export { SearchBox } from "./search-box";
-export { Sidebar, SidebarGroup, SidebarLayout, SidebarLink, SidebarSubLink } from "./sidebar";
+export {
+  Sidebar,
+  SidebarExternalLink,
+  SidebarGroup,
+  SidebarLayout,
+  SidebarLink,
+  SidebarSubLink,
+} from "./sidebar";
 export { ThemeToggle } from "./theme-toggle";
 export { Toaster } from "./toaster";

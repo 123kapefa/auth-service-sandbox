@@ -1,6 +1,7 @@
 using AuthService.Core.Abstractions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Options;
+using AuthService.Core.Features.Installation;
 using PlatformAuth;
 
 namespace AuthService.Core.Features.Auth.Cookies;
@@ -10,7 +11,7 @@ namespace AuthService.Core.Features.Auth.Cookies;
 /// (<c>__Host-accessToken</c>, <c>__Host-refreshToken</c>): оба Path=/, без Domain — браузер не даст подменить их с соседнего
 /// поддомена. Локально по http (Secure невозможна) — простые <c>accessToken</c> (Path=/) и <c>refreshToken</c> (Path=/auth/).
 /// </summary>
-public sealed class AuthCookieWriter(IOptions<AuthCookieOptions> options)
+public sealed class AuthCookieWriter(IOptions<AuthCookieOptions> options, IOptions<InstallationOptions>? installation = null)
 {
     public const string AUTH_PATH = "/auth/";
 
@@ -24,6 +25,11 @@ public sealed class AuthCookieWriter(IOptions<AuthCookieOptions> options)
 
     // __Host- требует Path=/, поэтому refresh-cookie по https не сужена до /auth/; хост сервиса входа отдельный, а токен
     // защищён httpOnly, Secure и SameSite.
+    /// <summary>Имя cookie с ID-токеном (только при Installation:StaffLogin).</summary>
+    public string IdTokenName => AuthCookies.IdToken(_options.Secure);
+
+    private bool StaffLogin => installation?.Value.StaffLogin == true;
+
     private string RefreshPath => _options.Secure ? "/" : AUTH_PATH;
 
     public void SetTokens(HttpResponse response, TokenSet tokens)
@@ -34,6 +40,12 @@ public sealed class AuthCookieWriter(IOptions<AuthCookieOptions> options)
         // Cookie живёт столько же, сколько токен в ней: просроченный JWT браузер никуда не отправит.
         response.Cookies.Append(AccessTokenName, tokens.AccessToken, Build("/", tokens.AccessTokenExpiresAt));
         response.Cookies.Append(RefreshTokenName, tokens.RefreshToken, Build(RefreshPath, tokens.RefreshTokenExpiresAt));
+        if (StaffLogin && !string.IsNullOrEmpty(tokens.IdToken))
+        {
+            // Живёт как refresh-токен; просроченный ID-токен Keycloak для выхода принимает.
+            response.Cookies.Append(IdTokenName, tokens.IdToken, Build(RefreshPath, tokens.RefreshTokenExpiresAt));
+        }
+
         DeleteLegacyNames(response);
     }
 
@@ -45,6 +57,7 @@ public sealed class AuthCookieWriter(IOptions<AuthCookieOptions> options)
         // Имена без приставки (до перехода на https-имена) тоже снимаем: иначе старая cookie лежала бы в браузере до срока.
         response.Cookies.Delete(AccessTokenName, Build("/", expires: null));
         response.Cookies.Delete(RefreshTokenName, Build(RefreshPath, expires: null));
+        response.Cookies.Delete(IdTokenName, Build(RefreshPath, expires: null));
         DeleteLegacyNames(response);
     }
 
@@ -66,6 +79,14 @@ public sealed class AuthCookieWriter(IOptions<AuthCookieOptions> options)
         return request.Cookies.TryGetValue(RefreshTokenName, out string? token) && !string.IsNullOrWhiteSpace(token)
             ? token
             : null;
+    }
+
+    /// <summary>ID-токен из cookie запроса (только при Installation:StaffLogin).</summary>
+    public string? ReadIdToken(HttpRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        return StaffLogin && request.Cookies.TryGetValue(IdTokenName, out string? token) && !string.IsNullOrWhiteSpace(token) ? token : null;
     }
 
     /// <summary>Access-токен из cookie запроса (до обновления) — для сравнения с новым.</summary>

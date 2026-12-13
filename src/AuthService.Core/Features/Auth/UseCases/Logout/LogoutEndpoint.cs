@@ -1,3 +1,4 @@
+using AuthService.Contracts.Auth;
 using AuthService.Core.Features.Auth.Cookies;
 using CSharpFunctionalExtensions;
 using Framework.Endpoints;
@@ -10,22 +11,30 @@ using PlatformAuth;
 
 namespace AuthService.Core.Features.Auth.UseCases.Logout;
 
-/// <summary>POST /auth/logout — завершить сессию в Keycloak и удалить cookie (cookie удаляются в любом случае).</summary>
+/// <summary>
+/// POST /auth/logout — завершить сессию в Keycloak и удалить cookie (cookie удаляются в любом случае). Вход в админку через вход сотрудников (19.4): в ответе
+/// <c>redirectTo</c> — адрес выхода на сервере входа, на который страница уводит браузер (завершается и вход сотрудников).
+/// </summary>
 public sealed class LogoutEndpoint : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app) => app.MapPost("/auth/logout", Handle);
 
-    private static async Task<EndpointResult> Handle(
+    private static async Task<EndpointResult<LogoutResponse>> Handle(
         HttpContext httpContext,
         [FromServices] LogoutHandler handler,
         [FromServices] AuthCookieWriter cookies,
         [FromServices] CurrentUser user,
         CancellationToken cancellationToken)
     {
-        UnitResult<Error> logout;
+        Result<LogoutOutcome, Error> logout;
         try
         {
-            logout = await handler.Handle(cookies.ReadRefreshToken(httpContext.Request), user.SessionId, cancellationToken);
+            logout = await handler.HandleAsync(
+                cookies.ReadRefreshToken(httpContext.Request),
+                user.SessionId,
+                cookies.ReadIdToken(httpContext.Request),
+                CallbackUrl.PostLogout(httpContext.Request),
+                cancellationToken);
         }
         catch (Exception)
         {
@@ -35,6 +44,8 @@ public sealed class LogoutEndpoint : IEndpoint
 
         AuthMetrics.LoggedOut(logout.IsSuccess);
         cookies.Clear(httpContext.Response);
-        return logout;
+        return logout.IsFailure
+            ? Result.Failure<LogoutResponse, Error>(logout.Error)
+            : Result.Success<LogoutResponse, Error>(new LogoutResponse(logout.Value.RedirectTo?.ToString()));
     }
 }

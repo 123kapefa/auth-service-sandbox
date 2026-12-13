@@ -18,8 +18,17 @@ public sealed class InstallationOptions
     /// <summary><c>Project</c> или <c>Staff</c>.</summary>
     public string Role { get; init; } = ROLE_PROJECT;
 
-    /// <summary>Проекты установки (только для <c>Staff</c>).</summary>
+    /// <summary>
+    /// Вход в админку этого проекта — через вход сотрудников (19.4, ADR 0039): страница входа, открытая из админки (<c>return_to</c> под <c>/admin</c>), сразу ведёт в realm
+    /// <c>staff</c> (<c>kc_idp_hint=staff</c>), а «Выйти» завершает и вход сотрудников. Только для <c>Project</c>; на публичной странице входа проекта кнопки входа сотрудников нет.
+    /// </summary>
+    public bool StaffLogin { get; init; }
+
+    /// <summary>Проекты установки: для переключателя проектов; задаются у <c>Staff</c> и у проекта со <c>StaffLogin</c>.</summary>
     public IReadOnlyList<InstallationProject> Projects { get; init; } = [];
+
+    /// <summary>Список проектов показывается (вход сотрудников и проект, куда сотрудники входят через него).</summary>
+    public bool ShowsProjects => IsStaff || StaffLogin;
 
     public bool IsStaff => string.Equals(Role, ROLE_STAFF, StringComparison.Ordinal);
 }

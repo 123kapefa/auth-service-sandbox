@@ -46,11 +46,11 @@ describe("OverviewPage", () => {
 
     expect(screen.getByRole("link", { name: "Магазин" })).toHaveAttribute(
       "href",
-      "https://shop.company.com",
+      "https://shop.company.com/admin/",
     );
     expect(screen.getByRole("link", { name: "CRM" })).toHaveAttribute(
       "href",
-      "https://crm.company.com",
+      "https://crm.company.com/admin/",
     );
   });
 
