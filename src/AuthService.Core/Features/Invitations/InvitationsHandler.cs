@@ -30,6 +30,7 @@ public sealed class InvitationsHandler(
     AppCatalog catalog,
     IIdentityAdmin identityAdmin,
     OwnRights ownRights,
+    StaffOnlyRule staffOnly,
     AdminAudit audit,
     IOptions<InvitationOptions> options,
     TimeProvider timeProvider)
@@ -279,6 +280,12 @@ public sealed class InvitationsHandler(
         if (missing.Value.Length > 0)
         {
             return AdminErrors.RoleAboveOwnRights(missing.Value);
+        }
+
+        UnitResult<Error> staffAccount = staffOnly.CheckInvitation(permissions);
+        if (staffAccount.IsFailure)
+        {
+            return staffAccount.Error;
         }
 
         if (permissions.Overlaps(UserRolesHandler.PrivilegedPermissions)

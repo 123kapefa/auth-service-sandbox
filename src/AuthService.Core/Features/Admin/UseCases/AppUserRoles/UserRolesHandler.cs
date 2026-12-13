@@ -40,6 +40,7 @@ public sealed class UserRolesHandler(
     AccessChanges accessChanges,
     AdminAudit audit,
     OwnRights ownRights,
+    StaffOnlyRule staffOnly,
     TimeProvider timeProvider,
     UserEvents userEvents)
 {
@@ -152,6 +153,13 @@ public sealed class UserRolesHandler(
         if (revoked.IsFailure)
         {
             return revoked.Error;
+        }
+
+        // Права управления — только рабочему аккаунту (19.5): обычному аккаунту проекта такую роль не выдать.
+        UnitResult<Error> staffAccount = await staffOnly.CheckGrantAsync(userId, granted.Value, cancellationToken);
+        if (staffAccount.IsFailure)
+        {
+            return staffAccount;
         }
 
         // Нельзя выдать (и снять) роль, в которой есть права, которых нет у самого выдающего: иначе обладатель

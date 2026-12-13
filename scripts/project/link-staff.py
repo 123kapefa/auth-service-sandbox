@@ -9,6 +9,8 @@
   - синхронизация FORCE; mfa_at из входа сотрудников → заметка сессии проекта (второй фактор засчитывается проекту, ADR 0031);
   - отметка главного админа (атрибут main_admin=true на рабочем аккаунте) → роль admin в auth-api проекта при каждом входе, снята отметка — роли нет при следующем входе;
   - кнопки на публичной странице входа проекта нет (hideOnLogin): админка проекта сама отправляет на вход сотрудников (kc_idp_hint=staff).
+  - права управления (роли и их выдача, учётные данные людей, способы входа, сервисы) в токене получают только аккаунты, привязанные к провайдеру staff (19.5, атрибут realm
+    platform.staff-only-admin): уже выданные обычным аккаунтам роли перестают давать эти права сразу. Действующую установку с админами — только по порядку из 19.9.
 Адреса: --public — Keycloak для браузера (https://keycloak.company.com), --internal — Keycloak для самого Keycloak при запросах между realm (по умолчанию = --public).
   scripts/project/link-staff.py shop --public https://keycloak.company.com
 """
@@ -107,6 +109,14 @@ def project_provider(project, staff_realm, public, internal, client_id, secret):
     return api is not None
 
 
+def require_staff_for_management(project):
+    """19.5: права управления в токене получают только аккаунты, привязанные к провайдеру staff (плагин, StaffOnlyRules). Включает режим для всего realm проекта."""
+    realm = project.call("GET", "")
+    attributes = dict(realm.get("attributes") or {})
+    attributes["platform.staff-only-admin"] = "true"
+    project.call("PUT", "", {"attributes": attributes})
+
+
 def main():
     parser = argparse.ArgumentParser(description="Связь проекта со входом сотрудников")
     parser.add_argument("project", help="realm проекта")
@@ -123,6 +133,7 @@ def main():
             raise SystemExit(f"Realm {admin.realm} не из шаблона проекта (нет клиента auth-api)")
     client, secret = staff_client(staff, args.project, public, internal)
     project_provider(project, args.staff_realm, public, internal, client["clientId"], secret)
+    require_staff_for_management(project)
     print(f"Проект {args.project} связан со входом сотрудников {args.staff_realm}: клиент {client['clientId']}, провайдер {ALIAS}")
 
 

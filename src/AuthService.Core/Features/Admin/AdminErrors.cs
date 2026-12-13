@@ -25,6 +25,13 @@ public static class AdminErrors
     /// Защищённый владелец проекта (ADR 0035): другие админы не меняют его доступ — не блокируют, не закрывают доступ к приложению, не снимают роль,
     /// не сбрасывают пароль, второй фактор и способы входа, не завершают его сессии. Снимает защиту только тот, у кого есть доступ к серверу.
     /// </summary>
+    /// <summary>Права управления — только рабочему аккаунту, привязанному ко входу сотрудников (19.5, ADR 0039).</summary>
+    public static Error StaffOnlyRole() =>
+        Error.Authorization(
+            STAFF_ONLY_ROLE,
+            "Роли с правами управления (роли, их выдача, учётные данные людей, способы входа, сервисы проекта) выдаются только рабочим аккаунтам — тем, кто входит в админку "
+            + "через вход сотрудников. Обычному аккаунту проекта такую роль выдать нельзя: пригласите коллегу в рабочий аккаунт.");
+
     public static Error OwnerProtected() =>
         Error.Authorization(
             OWNER_PROTECTED,
@@ -33,6 +40,7 @@ public static class AdminErrors
 
     /// <summary>Код отказа «защищённый владелец»: по нему интерфейс показывает понятное сообщение.</summary>
     public const string OWNER_PROTECTED = "users.owner_protected";
+    public const string STAFF_ONLY_ROLE = "roles.staff_only";
 
     /// <summary>Свою учётную запись блокировать и разблокировать нельзя.</summary>
     public static Error SelfRestriction() =>

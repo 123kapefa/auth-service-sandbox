@@ -129,6 +129,11 @@ public final class AppRolesMapper extends AbstractOIDCProtocolMapper
             }
         }
         List<String> permissions = AppRoles.permissionsOf(client, user, activeMode);
+        if (StaffOnlyRules.enabled(session.getContext().getRealm()::getAttribute)
+            && session.users().getFederatedIdentity(session.getContext().getRealm(), user, StaffOnlyRules.STAFF_ALIAS) == null) {
+            // Проект со входом сотрудников (19.5): обычный аккаунт проекта прав управления не получает, какая бы роль ему ни была выдана.
+            permissions = StaffOnlyRules.withoutManagement(permissions);
+        }
         token.getOtherClaims().put("permissions", permissions);
         // Step-up (17.5): уровень подтверждения прав с защитой и время последнего второго фактора — сервис проверяет без похода в каталог.
         Map<String, String> stepUp = AppRoles.stepUpOf(client, permissions);

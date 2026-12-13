@@ -210,6 +210,7 @@ def run(master):
           f"{KC_INTERNAL}/realms/{SHOP}/platform-staff-logout")
     check("выход из проекта вернётся из staff по адресу провайдера (19.4)", client["attributes"].get("post.logout.redirect.uris"),
           f"{KC}/realms/{SHOP}/broker/staff/endpoint/logout_response")
+    check("права управления — только рабочим аккаунтам (режим realm включён)", shop.call("GET", "").get("attributes", {}).get("platform.staff-only-admin"), "true")
     check("регистрации в staff нет", staff.call("GET", "").get("registrationAllowed"), False)
     totp_action = staff.call("GET", "/authentication/required-actions/CONFIGURE_TOTP")
     check("второй фактор обязателен новым аккаунтам", (totp_action["enabled"], totp_action["defaultAction"]), (True, True))
@@ -218,7 +219,7 @@ def run(master):
 
     print("2. Вход через staff")
     # Клиент проекта для проверки: токен с claim mfa_at и ролями — теми же маппером плагина, что у приложений проекта.
-    shop.call("POST", "/clients", {"clientId": "check-web", "publicClient": True, "standardFlowEnabled": True, "redirectUris": [CB], "attributes": {"post.logout.redirect.uris": "+"}, "protocolMappers": [
+    shop.call("POST", "/clients", {"clientId": "check-web", "publicClient": True, "standardFlowEnabled": True, "redirectUris": [CB], "directAccessGrantsEnabled": True, "attributes": {"post.logout.redirect.uris": "+"}, "protocolMappers": [
         {"name": "roles", "protocol": "openid-connect", "protocolMapper": "platform-app-roles",
          "config": {"roles.client": "auth-api", "access.token.claim": "true", "userinfo.token.claim": "true"}}]})
     alice = add_staff_user(staff, "alice")
@@ -306,6 +307,37 @@ def run(master):
     check("обновление по refresh-токену отдаёт свежий id_token", bool(fresh.get("id_token")) if isinstance(fresh, dict) else False, True)
     if isinstance(fresh, dict) and fresh.get("id_token"):
         check("выход со свежим id_token завершает вход сотрудников", (logout_in_browser(jar, fresh["id_token"]), len(staff.call("GET", f"/users/{frank}/sessions") or [])), (True, 0))
+
+    print("7. Права управления — только у рабочих аккаунтов (19.5)")
+    api = shop.client("auth-api")
+    shop.call("POST", "/users", {"username": "oscar", "enabled": True, "email": "oscar@staff-check.test", "emailVerified": True, "requiredActions": [],
+                                 "credentials": [{"type": "password", "value": "Pw-12345-check", "temporary": False}]})
+    oscar = shop.call("GET", "/users?username=oscar&exact=true")[0]["id"]
+    shop.call("POST", f"/users/{oscar}/role-mappings/clients/{api['id']}", [shop.role(api["id"], "admin")])
+    privileged = {"users.roles.manage", "roles.manage", "users.credentials.manage", "sign-in.manage", "services.manage"}
+
+    def permissions_of_oscar():
+        status, t = call("POST", f"{KC}/realms/{SHOP}/protocol/openid-connect/token",
+                         {"grant_type": "password", "client_id": "check-web", "username": "oscar", "password": "Pw-12345-check", "scope": "openid"}, form=True)
+        return set(claims(t["access_token"]).get("permissions") or []) if status == 200 else None
+
+    # Права в токене — активного режима: оба в режиме admin (у главного админа он выбирается при первом входе в админку).
+    shop_carol = None
+    jar, q = browser_login("carol", otp_shift=-1)  # привязанный аккаунт в проекте появляется при первом входе через staff (логин — служебный, ищем по привязке)
+    for u in shop.call("GET", "/users?max=200"):
+        if any(link.get("userId") == carol for link in shop.call("GET", f"/users/{u['id']}/federated-identity") or []):
+            shop_carol = u
+    for found in (shop.call("GET", f"/users/{oscar}"), shop_carol):
+        shop.call("PUT", f"/users/{found['id']}", {**found, "attributes": {**(found.get("attributes") or {}), "active_mode": ["admin"]}})
+    jar, q = browser_login("carol", jar=jar)  # живая сессия staff в этом браузере: тихий вход, новый код не нужен
+    carol_permissions = set(claims(tokens(q)["access_token"]).get("permissions") or []) if q else set()
+    check("рабочий аккаунт с ролью admin получает права управления", bool(carol_permissions & privileged), True)
+    ordinary = permissions_of_oscar()
+    check("обычный аккаунт проекта с той же ролью admin прав управления не получает", (ordinary is not None, ordinary is not None and not (ordinary & privileged)), (True, True))
+    check("остальные права обычного аккаунта на месте", ordinary is not None and bool(ordinary & carol_permissions), True)
+    realm = shop.call("GET", "")
+    shop.call("PUT", "", {"attributes": {**realm["attributes"], "platform.staff-only-admin": "false"}})
+    check("режим выключен — те же права возвращаются (значит, режет именно он)", bool((permissions_of_oscar() or set()) & privileged), True)
 
 if __name__ == "__main__":
     main()
