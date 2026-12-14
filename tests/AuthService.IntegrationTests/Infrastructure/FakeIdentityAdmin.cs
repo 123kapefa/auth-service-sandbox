@@ -150,6 +150,14 @@ public sealed class FakeIdentityAdmin : IIdentityAdmin
         _accounts[user.Id] = _accounts[user.Id] with { User = _accounts[user.Id].User with { EmailVerified = verified } };
     }
 
+    /// <summary>Подтверждённые адрес и номер рабочего аккаунта, как их кладёт в аккаунт проекта синхронизация провайдера staff (19.6).</summary>
+    public void SetStaffContacts(TestUser user, string? email = null, bool emailVerified = false, string? phone = null)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+        Account account = _accounts[user.Id];
+        _accounts[user.Id] = account with { User = account.User with { StaffEmail = email, StaffEmailVerified = emailVerified, StaffPhone = phone } };
+    }
+
     /// <summary>Привязать пользователю внешний вход (yandex, esia).</summary>
     public void Link(TestUser user, params string[] providers)
     {
@@ -733,7 +741,8 @@ public sealed class FakeIdentityAdmin : IIdentityAdmin
         user.Attributes.TryGetValue("active_mode", out string? mode);
         _accounts[id] = new Account(
             new IdentityUser(id, user.Username, user.Email, phone, mode, true, DateTimeOffset.UtcNow, EmailVerified: user.EmailVerified,
-                OwnerProtected: user.Attributes.TryGetValue(UserAttributes.OWNER, out string? owner) && owner == UserAttributes.OWNER_PROTECTED),
+                OwnerProtected: (user.Attributes.TryGetValue(UserAttributes.OWNER, out string? owner) && owner == UserAttributes.OWNER_PROTECTED)
+                    || (user.Attributes.TryGetValue(UserAttributes.MAIN_ADMIN, out string? main) && main == "true")),
             [],
             false,
             []);

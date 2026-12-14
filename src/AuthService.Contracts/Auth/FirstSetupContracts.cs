@@ -18,4 +18,5 @@ public sealed record FirstSetupResponse(Guid UserId, string Login, bool OwnerPro
 
 /// <summary>GET /auth/first-setup: настройка открыта (иначе 404, причина не раскрывается).</summary>
 /// <param name="Open">Всегда true: закрытая настройка отвечает 404.</param>
-public sealed record FirstSetupStateResponse(bool Open);
+/// <param name="Staff">true — это вход сотрудников: создаётся главный админ, защиты владельца нет (её заменяет отметка главного админа).</param>
+public sealed record FirstSetupStateResponse(bool Open, bool Staff = false);

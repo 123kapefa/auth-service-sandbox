@@ -58,7 +58,7 @@ public sealed class SwitchModeEndpoint : IEndpoint
 
         if (switched.Value.Tokens is not null)
         {
-            cookies.SetTokens(httpContext.Response, switched.Value.Tokens);
+            cookies.SetTokens(httpContext.Response, switched.Value.Tokens, httpContext.Request);
         }
 
         return Result.Success<SwitchModeResponse, Error>(switched.Value.Response);

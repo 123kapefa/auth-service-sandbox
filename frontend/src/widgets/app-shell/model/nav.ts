@@ -11,8 +11,22 @@ export interface NavItem {
 }
 
 /** Разделы в меню — по тому, что вызвавшему доступно (проверяет всё равно сервер). */
-export function navItems(access: AdminAccess): NavItem[] {
+export function navItems(access: AdminAccess, staff = false): NavItem[] {
   const items: NavItem[] = [{ to: "/", label: "Обзор", end: true }];
+  if (staff) {
+    // Вход сотрудников (ADR 0039): общая админка — проекты (на обзоре), «Команда» (рабочие аккаунты: блокировка во всех проектах, сброс пароля и фактора) и журнал.
+    // Остальное — настройки проектов, они в админках проектов.
+    if (access.projectUsers) {
+      items.push({ to: "/users", label: "Команда" });
+    }
+
+    if (access.projectAudit) {
+      items.push({ to: "/journal", label: "Журнал" });
+    }
+
+    return items;
+  }
+
   if (access.projectUsers) {
     items.push({ to: "/users", label: "Пользователи" });
   }

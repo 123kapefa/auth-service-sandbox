@@ -35,6 +35,7 @@ internal sealed partial class KeycloakIdentityProvider(
         bool forceLogin,
         AccountActionRequest? action,
         string? app,
+        string? idpHint,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(redirectUri);
@@ -81,6 +82,12 @@ internal sealed partial class KeycloakIdentityProvider(
             };
         }
 
+        if (!string.IsNullOrEmpty(idpHint))
+        {
+            // Сразу во внешний вход (вход сотрудников): страницу входа проекта человек не видит.
+            parameters["kc_idp_hint"] = idpHint;
+        }
+
         if (!string.IsNullOrEmpty(app))
         {
             // Свой параметр запроса входа: Keycloak хранит его в сессии входа, плагин оформления берёт по нему
@@ -120,6 +127,25 @@ internal sealed partial class KeycloakIdentityProvider(
                 ["refresh_token"] = refreshToken,
             },
             cancellationToken);
+
+    public async Task<Result<Uri, Error>> GetBrowserLogoutUrlAsync(string idToken, Uri postLogoutRedirect, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(postLogoutRedirect);
+
+        Result<OpenIdConnectConfiguration, Error> configuration = await GetConfigurationAsync(cancellationToken);
+        if (configuration.IsFailure)
+        {
+            return configuration.Error;
+        }
+
+        // end_session_endpoint — адрес для браузера (внешний): сюда уходит человек, а не сервис.
+        string url = QueryHelpers.AddQueryString(configuration.Value.EndSessionEndpoint, new Dictionary<string, string?>(StringComparer.Ordinal)
+        {
+            ["id_token_hint"] = idToken,
+            ["post_logout_redirect_uri"] = postLogoutRedirect.ToString(),
+        });
+        return new Uri(url);
+    }
 
     public async Task<UnitResult<Error>> LogoutAsync(string refreshToken, CancellationToken cancellationToken)
     {
@@ -215,7 +241,8 @@ internal sealed partial class KeycloakIdentityProvider(
             tokens.AccessToken,
             now.AddSeconds(tokens.ExpiresIn),
             tokens.RefreshToken,
-            now.AddSeconds(tokens.RefreshExpiresIn));
+            now.AddSeconds(tokens.RefreshExpiresIn),
+            string.IsNullOrEmpty(tokens.IdToken) ? null : tokens.IdToken);
     }
 
     // Клиентские учётные данные — в теле формы (client_secret_post), как принимает Keycloak; при смене секрета — и прежний.
@@ -297,7 +324,8 @@ internal sealed partial class KeycloakIdentityProvider(
         [property: JsonPropertyName("access_token")] string AccessToken,
         [property: JsonPropertyName("expires_in")] int ExpiresIn,
         [property: JsonPropertyName("refresh_token")] string RefreshToken,
-        [property: JsonPropertyName("refresh_expires_in")] int RefreshExpiresIn);
+        [property: JsonPropertyName("refresh_expires_in")] int RefreshExpiresIn,
+        [property: JsonPropertyName("id_token")] string? IdToken = null);
 
     private sealed record OAuthError(
         [property: JsonPropertyName("error")] string? Error,

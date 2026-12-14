@@ -68,6 +68,8 @@ jobs:
                --set-string 'ingress.annotations.nginx\.ingress\.kubernetes\.io/use-regex=true' > /dev/null 2>&1; then
             echo "::error::Шаблон принял use-regex"; exit 1
           fi
+          # Несколько проектов на одной установке (19.8): вход сотрудников и два проекта — свои экземпляры, базы, Redis и адреса.
+          scripts/ci/check-helm-projects.sh
           helm lint --strict deploy/helm/platform-auth -f scripts/k8s/kind-values.yaml \
             --set secrets.create=true --set secrets.values.AUTH_DATA_PROTECTION_CERT=cGZ4 \
             --set-file keycloak.realmImport=infra/keycloak/realm/sandbox-realm.json

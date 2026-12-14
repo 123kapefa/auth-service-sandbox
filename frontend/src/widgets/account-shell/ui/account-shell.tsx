@@ -34,7 +34,7 @@ export function AccountShell({ profile }: { profile: AccountProfile }) {
 
   const logout = useMutation({
     mutationFn: accountProfileApi.logout,
-    onSettled: () => window.location.assign("/"),
+    onSettled: (redirectTo) => window.location.assign(redirectTo ?? "/"),
   });
 
   return (

@@ -125,7 +125,7 @@ public sealed class CallbackEndpoint : IEndpoint
                 : ReturnQuery.With(returnTo, "invitation_error", accepted.Error.Messages.Count > 0 ? accepted.Error.Messages[0].Code : "invitation.failed");
         }
 
-        cookies.SetTokens(httpContext.Response, completed.Value.Tokens);
+        cookies.SetTokens(httpContext.Response, completed.Value.Tokens, httpContext.Request, viaStaff: saved?.ViaStaff == true);
         // Адрес возврата проверяется ещё раз: он лежит в cookie, выданной до обновления правил проверки (cookie живёт 10 минут).
         return Results.Redirect(ReturnUrlValidator.ToLocation(returnUrls.Resolve(returnTo)));
     }

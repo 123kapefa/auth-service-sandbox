@@ -88,7 +88,7 @@ public sealed class KeycloakIdentityProviderTests(InfrastructureFixture fixture)
     public async Task AuthorizationRequest_PkceS256AndState()
     {
         AuthorizationRequest request = Success(await IdentityProvider.CreateAuthorizationRequestAsync(
-            s_callback, forceLogin: true, action: null, app: "sandbox-api", CancellationToken.None));
+            s_callback, forceLogin: true, action: null, app: "sandbox-api", idpHint: null, CancellationToken.None));
 
         Assert.StartsWith(Fixture.Issuer + "/protocol/openid-connect/auth", request.Url.ToString(), StringComparison.Ordinal);
         Assert.Equal("S256", KeycloakBrowser.Query(request.Url, "code_challenge_method"));
@@ -103,7 +103,7 @@ public sealed class KeycloakIdentityProviderTests(InfrastructureFixture fixture)
     {
         (_, string username) = await CreateUserAsync();
         AuthorizationRequest request = Success(await IdentityProvider.CreateAuthorizationRequestAsync(
-            s_callback, forceLogin: false, action: null, app: null, CancellationToken.None));
+            s_callback, forceLogin: false, action: null, app: null, idpHint: null, CancellationToken.None));
         using var browser = new KeycloakBrowser();
         Uri callback = await browser.SignInAsync(request.Url, username, PASSWORD);
 
@@ -163,7 +163,7 @@ public sealed class KeycloakIdentityProviderTests(InfrastructureFixture fixture)
     private async Task<(TokenSet Tokens, (string Code, string Verifier) Grant)> SignInAsync(string username)
     {
         AuthorizationRequest request = Success(await IdentityProvider.CreateAuthorizationRequestAsync(
-            s_callback, forceLogin: false, action: null, app: null, CancellationToken.None));
+            s_callback, forceLogin: false, action: null, app: null, idpHint: null, CancellationToken.None));
         using var browser = new KeycloakBrowser();
         Uri callback = await browser.SignInAsync(request.Url, username, PASSWORD);
 
@@ -370,7 +370,7 @@ public sealed class KeycloakAdminClientTests(InfrastructureFixture fixture) : Ke
     {
         Uri callback = new("http://localhost:8080/auth/callback");
         AuthorizationRequest request = Success(await IdentityProvider.CreateAuthorizationRequestAsync(
-            callback, forceLogin: false, action: null, app: null, CancellationToken.None));
+            callback, forceLogin: false, action: null, app: null, idpHint: null, CancellationToken.None));
         using var browser = new KeycloakBrowser();
         Uri returned = await browser.SignInAsync(request.Url, username, PASSWORD);
         Success(await IdentityProvider.ExchangeCodeAsync(

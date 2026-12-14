@@ -1,5 +1,6 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { adminSessionApi, adminSessionQueries } from "@/entities/admin-session";
+import { projectListQueries } from "@/entities/project-list";
 import { getErrorMessage } from "@/shared/api";
 import { ACCOUNT_BASE, ADMIN_BASE, loginUrl } from "@/shared/config/routes";
 import { Button, Card, FieldError } from "@/shared/ui";
@@ -11,6 +12,7 @@ import { Button, Card, FieldError } from "@/shared/ui";
  */
 export function NoAccessPage({ activeMode }: { activeMode: string | null }) {
   const modes = useQuery(adminSessionQueries.modes());
+  const projects = useQuery(projectListQueries.list()).data?.projects;
   const otherModes = (modes.data ?? []).filter((mode) => mode !== activeMode);
   const switchMode = useMutation({
     mutationFn: adminSessionApi.switchMode,
@@ -18,7 +20,7 @@ export function NoAccessPage({ activeMode }: { activeMode: string | null }) {
   });
   const switchUser = useMutation({
     mutationFn: adminSessionApi.logout,
-    onSettled: () => window.location.assign(loginUrl(`${ADMIN_BASE}/`)),
+    onSettled: (redirectTo) => window.location.assign(redirectTo ?? loginUrl(`${ADMIN_BASE}/`)),
   });
 
   return (
@@ -50,6 +52,24 @@ export function NoAccessPage({ activeMode }: { activeMode: string | null }) {
               id="switch-mode-error"
               message={getErrorMessage(switchMode.error, "Не удалось сменить режим")}
             />
+          </div>
+        )}
+        {projects && projects.length > 0 && (
+          // Вход сотрудников: сотруднику без прав в этом проекте показываем весь список — права в другом проекте у него могут быть (ADR 0039).
+          <div className="mb-3">
+            <p className="mb-1 text-sm text-muted-foreground">Проекты установки:</p>
+            <ul className="grid gap-1">
+              {projects.map((project) => (
+                <li key={project.code}>
+                  <a
+                    href={`${project.url.replace(/\/$/, "")}${ADMIN_BASE}/`}
+                    className="font-medium underline-offset-2 hover:underline"
+                  >
+                    {project.name}
+                  </a>
+                </li>
+              ))}
+            </ul>
           </div>
         )}
         <div className="flex flex-wrap gap-2">

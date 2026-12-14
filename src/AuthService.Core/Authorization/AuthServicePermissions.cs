@@ -92,7 +92,13 @@ public static class AuthServicePermissions
         /// </summary>
         public const string CATALOG_DECLARE = "service.catalog.declare";
 
-        public static IReadOnlyList<string> All { get; } = [USERS_READ, ACCESS_CHECK, CATALOG_DECLARE];
+        /// <summary>
+        /// Создать рабочий аккаунт приглашаемого коллеги (POST /auth/services/colleague-accounts, только вход сотрудников) — и больше ничего: ключ проекта в staff узкий (ADR 0039).
+        /// Аккаунт создаётся без пароля и без прав; войти в него может только владелец адреса (код на почту или номер).
+        /// </summary>
+        public const string COLLEAGUES_INVITE = "service.colleagues.invite";
+
+        public static IReadOnlyList<string> All { get; } = [USERS_READ, ACCESS_CHECK, CATALOG_DECLARE, COLLEAGUES_INVITE];
     }
 
     public static class Roles

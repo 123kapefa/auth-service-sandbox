@@ -1,16 +1,19 @@
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { Outlet, useMatch } from "react-router";
 import { accessOf, adminSessionApi, type AdminSession } from "@/entities/admin-session";
+import { projectListQueries } from "@/entities/project-list";
 import {
   Badge,
   Button,
   Sidebar,
+  SidebarExternalLink,
   SidebarGroup,
   SidebarLayout,
   SidebarLink,
   SidebarSubLink,
   ThemeToggle,
 } from "@/shared/ui";
+import { ADMIN_BASE } from "@/shared/config/routes";
 import { appTabs } from "@/widgets/app-section";
 import { navItems } from "../model/nav";
 
@@ -18,10 +21,13 @@ import { navItems } from "../model/nav";
 export function AppShell({ session }: { session: AdminSession }) {
   const logout = useMutation({
     mutationFn: adminSessionApi.logout,
-    onSettled: () => window.location.assign("/"),
+    // Адрес выхода на сервере входа (вход сотрудников) завершает и вход сотрудников; иначе — на главную.
+    onSettled: (redirectTo) => window.location.assign(redirectTo ?? "/"),
   });
+  const installation = useQuery(projectListQueries.list()).data;
+  const projects = installation?.projects;
   const openApp = useMatch("/apps/:clientId/*")?.params.clientId;
-  const items = navItems(accessOf(session));
+  const items = navItems(accessOf(session), installation?.staff === true);
   const project = items.filter((item) => !item.app);
   const apps = items.filter((item) => item.app);
 
@@ -55,6 +61,19 @@ export function AppShell({ session }: { session: AdminSession }) {
               </SidebarLink>
             ))}
           </SidebarGroup>
+          {projects && projects.length > 0 && (
+            // Переключатель проектов: вход сотрудников общий, повторного входа в другом проекте нет (ADR 0039).
+            <SidebarGroup label="Все проекты">
+              {projects.map((project) => (
+                <SidebarExternalLink
+                  key={project.code}
+                  href={`${project.url.replace(/\/$/, "")}${ADMIN_BASE}/`}
+                >
+                  {project.name}
+                </SidebarExternalLink>
+              ))}
+            </SidebarGroup>
+          )}
           {apps.length > 0 && (
             <SidebarGroup label="Приложения">
               {apps.map((item, index) => (

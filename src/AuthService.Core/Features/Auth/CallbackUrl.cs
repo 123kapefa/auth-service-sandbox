@@ -10,6 +10,13 @@ public static class CallbackUrl
 {
     public const string PATH = "/auth/callback";
 
+    /// <summary>Куда Keycloak возвращает браузер после выхода через вход сотрудников: главная сервиса (адрес разрешён клиенту сервиса в Keycloak).</summary>
+    public static Uri PostLogout(HttpRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return new Uri($"{request.Scheme}://{request.Host}/");
+    }
+
     public static Uri For(HttpRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);

@@ -55,7 +55,7 @@ public sealed class RefreshEndpoint : IEndpoint
         }
 
         string? previous = cookies.ReadAccessToken(httpContext.Request);
-        cookies.SetTokens(httpContext.Response, tokens.Value);
+        cookies.SetTokens(httpContext.Response, tokens.Value, httpContext.Request);
         return Result.Success<RefreshResponse, Error>(
             new RefreshResponse(tokens.Value.AccessTokenExpiresAt, AccessDiff.Between(previous, tokens.Value.AccessToken)));
     }

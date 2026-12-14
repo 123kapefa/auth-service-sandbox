@@ -31,6 +31,19 @@ public sealed class FakeIdentityProvider : IIdentityProvider
     /// <summary>Действие с учётной записью из последнего начала входа.</summary>
     public AccountActionRequest? LastAction { get; private set; }
 
+    /// <summary>Внешний вход, на который вели при последнем начале входа (kc_idp_hint).</summary>
+    public string? LastIdpHint { get; private set; }
+
+    /// <summary>Адрес выхода для браузера (end_session) и что у него спрашивали.</summary>
+    public Collection<(string IdToken, Uri PostLogoutRedirect)> BrowserLogouts { get; } = [];
+
+    public Task<Result<Uri, Error>> GetBrowserLogoutUrlAsync(string idToken, Uri postLogoutRedirect, CancellationToken cancellationToken)
+    {
+        BrowserLogouts.Add((idToken, postLogoutRedirect));
+        return Task.FromResult(Result.Success<Uri, Error>(
+            new Uri($"http://keycloak.test/logout?id_token_hint={Uri.EscapeDataString(idToken)}&post_logout_redirect_uri={Uri.EscapeDataString(postLogoutRedirect.ToString())}")));
+    }
+
     /// <summary>Приложение последнего входа (оформление страниц входа).</summary>
     public string? LastApp { get; private set; }
 
@@ -41,6 +54,8 @@ public sealed class FakeIdentityProvider : IIdentityProvider
         Exchanges.Clear();
         Refreshes.Clear();
         Logouts.Clear();
+        BrowserLogouts.Clear();
+        LastIdpHint = null;
         TokenResult = Tokens("access-1", "refresh-1");
         LogoutResult = UnitResult.Success<Error>();
         LogoutNoticeResult = IdentityProviderErrors.LogoutTokenInvalid();
@@ -51,8 +66,10 @@ public sealed class FakeIdentityProvider : IIdentityProvider
         bool forceLogin,
         AccountActionRequest? action,
         string? app,
+        string? idpHint,
         CancellationToken cancellationToken)
     {
+        LastIdpHint = idpHint;
         LastAction = action;
         LastApp = app;
         string state = Guid.NewGuid().ToString("N");

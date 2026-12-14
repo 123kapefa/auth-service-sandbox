@@ -21,7 +21,7 @@ function fakeClient(overrides: Partial<AuthClient> = {}): AuthClient {
     loginUrl: (options) => `https://auth.example.com/auth/login?return_to=${options?.returnTo ?? ""}`,
     me: vi.fn(async () => me),
     refresh: vi.fn(),
-    logout: vi.fn(async () => undefined),
+    logout: vi.fn(async () => ({ redirectTo: null })),
     modes: vi.fn(),
     switchMode: vi.fn(),
     request: vi.fn(),

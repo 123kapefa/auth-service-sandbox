@@ -1,0 +1,23 @@
+# Проверка чарта на нескольких проектах (scripts/ci/check-helm-projects.sh): вход сотрудников и два проекта на общем Postgres и Redis.
+publicUrls:
+  keycloak: https://id.company.com
+database:
+  host: db.company.com
+keycloakDatabase:
+  host: db.company.com
+redis: redis.company.com:6379
+projects:
+  - code: staff
+    role: Staff
+    name: Сотрудники
+    url: https://admin.company.com
+    redisDb: 1
+  - code: shop
+    name: Магазин
+    url: https://shop.company.com
+    redisDb: 2
+  - code: crm
+    name: CRM
+    url: https://crm.company.com
+    redisDb: 3
+    database: auth_service_crm_custom

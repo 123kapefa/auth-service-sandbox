@@ -35,6 +35,13 @@ final class SecondFactorAt {
     /** Заметка пользовательской сессии: время (секунды Unix) последнего подтверждения ключом доступа или предъявления фактора; 0 — вход без фактора. */
     static final String NOTE = "platform.second-factor.at";
 
+    /**
+     * Заметка сессии проекта со временем второго фактора, предъявленного во входе сотрудников (19.1, ADR 0039): её при каждом входе через
+     * провайдера staff ставит штатный маппер провайдера «User Session Note Mapper» (claim mfa_at → заметка mfa_at). Сессия проекта шагов
+     * потока с фактором не проходит, поэтому без этой заметки mfa_at в проекте был бы пуст. Заметка серверная: клиент подделать её не может.
+     */
+    static final String STAFF_NOTE = "mfa_at";
+
     /** Шаги потока, успешное прохождение которых — второй фактор. */
     static final Set<String> FACTORS = Set.of(
         "auth-otp-form", "auth-recovery-authn-code-form", "webauthn-authenticator", "webauthn-authenticator-passwordless");
@@ -63,16 +70,22 @@ final class SecondFactorAt {
             var execution = realm.getAuthenticationExecutionById(executionId);
             return execution == null ? null : execution.getAuthenticator();
         };
-        return lastAt(session.getNote(NOTE), completed(session.getNote(Constants.AUTHENTICATORS_COMPLETED)), authenticatorOf);
+        return lastAt(session.getNote(NOTE), session.getNote(STAFF_NOTE), completed(session.getNote(Constants.AUTHENTICATORS_COMPLETED)), authenticatorOf);
+    }
+
+    /** Без заметки входа сотрудников (проект без провайдера staff). */
+    static long lastAt(String note, Map<String, Integer> completed, Function<String, String> authenticatorOf) {
+        return lastAt(note, null, completed, authenticatorOf);
     }
 
     /**
      * @param note            значение заметки {@link #NOTE} (null, пусто или не число — 0)
+     * @param staffNote       значение заметки {@link #STAFF_NOTE} (время фактора во входе сотрудников; null — входа через staff не было)
      * @param completed       шаг потока (id) → время прохождения, из заметки authenticators-completed
      * @param authenticatorOf id шага → идентификатор аутентификатора (auth-otp-form…); неизвестный шаг — null
      */
-    static long lastAt(String note, Map<String, Integer> completed, Function<String, String> authenticatorOf) {
-        long latest = parse(note);
+    static long lastAt(String note, String staffNote, Map<String, Integer> completed, Function<String, String> authenticatorOf) {
+        long latest = Math.max(parse(note), parse(staffNote));
         for (Map.Entry<String, Integer> step : completed.entrySet()) {
             String authenticator = authenticatorOf.apply(step.getKey());
             if (authenticator != null && FACTORS.contains(authenticator) && step.getValue() != null) {

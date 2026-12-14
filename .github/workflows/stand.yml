@@ -195,6 +195,22 @@ jobs:
       - name: check-step-up
         if: ${{ !cancelled() && steps.up.outcome == 'success' }}
         run: SKIP_SETUP=1 scripts/keycloak/check-step-up.sh 2>&1 | tee -a stand-logs/check-step-up.log
+      # Вход сотрудников (19.2, ADR 0039): два временных realm, вход через staff, блокировка.
+      - name: check-staff-login
+        if: ${{ !cancelled() && steps.up.outcome == 'success' }}
+        run: scripts/keycloak/check-staff-login.sh 2>&1 | tee -a stand-logs/check-staff-login.log
+      # Команда главных админов (19.3, ADR 0039): назначить, снять, передать на временном realm staff.
+      - name: check-main-admin
+        if: ${{ !cancelled() && steps.up.outcome == 'success' }}
+        run: scripts/keycloak/check-main-admin.sh 2>&1 | tee -a stand-logs/check-main-admin.log
+      # Несколько проектов на одной установке (19.8): реестр, файлы экземпляров, секреты, compose; с Keycloak стенда — realm, связь со входом сотрудников, ключ приглашения коллег.
+      - name: check-projects
+        if: ${{ !cancelled() && steps.up.outcome == 'success' }}
+        run: scripts/keycloak/check-projects.sh 2>&1 | tee -a stand-logs/check-projects.log
+      # Переход действующей установки на вход сотрудников (19.9): план, привязка админов, включение режима, откат — на копии установки (два временных realm).
+      - name: check-adopt-staff
+        if: ${{ !cancelled() && steps.up.outcome == 'success' }}
+        run: scripts/keycloak/check-adopt-staff.sh 2>&1 | tee -a stand-logs/check-adopt-staff.log
       - name: check-migration
         if: ${{ !cancelled() && steps.up.outcome == 'success' }}
         run: scripts/keycloak/check-migration.sh 2>&1 | tee -a stand-logs/check-migration.log

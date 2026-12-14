@@ -27,10 +27,16 @@ spec:
   ingressClassName: {{ .Values.ingress.className }}
   tls:
     - hosts:
+        {{- if or .Values.realm (not .Values.projects) }}
         - {{ (urlParse .Values.publicUrls.service).hostname }}
+        {{- end }}
+        {{- range .Values.projects }}
+        - {{ (urlParse .url).hostname }}
+        {{- end }}
         - {{ (urlParse .Values.publicUrls.keycloak).hostname }}
       secretName: {{ .Values.ingress.tlsSecretName }}
   rules:
+    {{- if or .Values.realm (not .Values.projects) }}
     - host: {{ (urlParse (required "нужен publicUrls.service" .Values.publicUrls.service)).hostname }}
       http:
         paths:
@@ -40,6 +46,19 @@ spec:
               service:
                 name: {{ $base }}-service
                 port: { name: http }
+    {{- end }}
+    {{- range .Values.projects }}
+    # Проект «{{ default .code .name }}»: свой адрес — домен или поддомен (пути на общем домене не поддерживаются: общие cookie).
+    - host: {{ (urlParse .url).hostname }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ $base }}-service-{{ .code }}
+                port: { name: http }
+    {{- end }}
     - host: {{ (urlParse (required "нужен publicUrls.keycloak" .Values.publicUrls.keycloak)).hostname }}
       http:
         paths:
@@ -47,12 +66,22 @@ spec:
           # (/realms/master: вход мастер-админа, пароль которого иначе можно перебирать из интернета) снаружи не нужны:
           # техник ходит к ним через kubectl port-forward. Prefix сравнивает по сегментам: /realms/shop не открывает
           # /realms/shop-test и /realms/master.
+          {{- if or .Values.realm (not .Values.projects) }}
           - path: /realms/{{ include "auth.realm" . }}
             pathType: Prefix
             backend:
               service:
                 name: {{ $base }}-keycloak
                 port: { name: http }
+          {{- end }}
+          {{- range .Values.projects }}
+          - path: /realms/{{ .code }}
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ $base }}-keycloak
+                port: { name: http }
+          {{- end }}
           - path: /resources
             pathType: Prefix
             backend:

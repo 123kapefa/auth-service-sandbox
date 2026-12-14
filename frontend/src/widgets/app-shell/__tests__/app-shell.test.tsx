@@ -1,6 +1,8 @@
+import { QueryClient } from "@tanstack/react-query";
 import { screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { type AdminSession } from "@/entities/admin-session";
+import { projectListQueries, type InstallationProjects } from "@/entities/project-list";
 import { renderWithProviders } from "@/test/render";
 import { AppShell } from "../ui/app-shell";
 
@@ -41,5 +43,28 @@ describe("AppShell", () => {
     // Вкладки закрытого приложения не показываются.
     expect(within(nav).queryByRole("link", { name: "Журнал" })).not.toBeInTheDocument();
     expect(screen.getByText("режим: admin")).toBeInTheDocument();
+  });
+
+  it("переключатель проектов: ссылки на админки проектов (вход сотрудников общий)", async () => {
+    const queryClient = new QueryClient();
+    const installation: InstallationProjects = {
+      staff: false,
+      projects: [{ code: "shop", name: "Магазин", url: "https://shop.company.com" }],
+    };
+    queryClient.setQueryData(projectListQueries.list().queryKey, installation);
+    renderWithProviders(<AppShell session={session} />, queryClient);
+
+    expect(await screen.findByRole("link", { name: /Магазин/ })).toHaveAttribute(
+      "href",
+      "https://shop.company.com/admin/",
+    );
+  });
+
+  it("в обычном проекте переключателя нет", async () => {
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(projectListQueries.list().queryKey, null);
+    renderWithProviders(<AppShell session={session} />, queryClient);
+
+    expect(screen.queryByText("Все проекты")).not.toBeInTheDocument();
   });
 });

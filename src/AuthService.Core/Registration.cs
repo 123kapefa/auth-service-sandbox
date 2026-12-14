@@ -86,6 +86,8 @@ public static class Registration
         services.AddScoped<AppCatalog>();
         services.AddScoped<UserAppRoles>();
         services.AddScoped<OwnRights>();
+        services.AddScoped<StaffOnlyRule>();
+        services.AddScoped<Features.Colleagues.ColleagueAccountsHandler>();
         services.AddScoped<UserRolesHandler>();
         services.AddScoped<AppUsersHandler>();
         services.AddScoped<ManagedApps>();
@@ -143,6 +145,9 @@ public static class Registration
         services.AddScoped<RetentionCleaner>();
         services.AddScoped<RetentionPolicyHandler>();
         services.AddHostedService<RetentionWorker>();
+        // Установка и проекты (19.3, ADR 0039): роль экземпляра (проект или вход сотрудников) и список проектов.
+        services.AddOptions<Features.Installation.InstallationOptions>().Bind(configuration.GetSection(Features.Installation.InstallationOptions.SECTION_NAME)).ValidateOnStart();
+        services.AddSingleton<IValidateOptions<Features.Installation.InstallationOptions>, Features.Installation.InstallationOptionsValidator>();
         // Первичная настройка (16.1.1, ADR 0035): пока в проекте нет админа — одноразовый код в журнале сервиса.
         services.AddOptions<Features.FirstSetup.FirstSetupOptions>().Bind(configuration.GetSection(Features.FirstSetup.FirstSetupOptions.SECTION_NAME)).ValidateOnStart();
         services.AddSingleton<IValidateOptions<Features.FirstSetup.FirstSetupOptions>, Features.FirstSetup.FirstSetupOptionsValidator>();

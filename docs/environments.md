@@ -299,6 +299,17 @@ realm (`eventsExpiration`, в шаблоне — 30 дней); сервис ег
 `AUTH_RETENTION_RUN_EVERY_SECONDS` (`Retention__RunEverySeconds`, 5) и `AUTH_RETENTION_RUN_EVERY_MINUTES` (`Retention__RunEveryMinutes`, 60), `AUTH_RATE_LIMIT_ACCOUNT_DELETION` (`RateLimiting__AccountDeletion__PermitLimit`,
 на стенде 100000). Срок удаления на стенде тоже 14 дней: `check-account-deletion.sh` сдвигает его в базе. Сами сроки хранения на стенде — из `appsettings.json`; лимит выгрузки данных стенд не поднимает.
 
+## Несколько проектов и вход для сотрудников
+
+Секции `Installation` и `StaffDirectory` (в Compose — `AUTH_STAFF_*`, по умолчанию выключено; добавление проекта печатает значения, [projects-and-staff.md](projects-and-staff.md)):
+
+| Настройка | Что делает |
+|---|---|
+| `Installation__Role` | `Project` (по умолчанию) или `Staff` — экземпляр входа сотрудников |
+| `Installation__StaffLogin` | админка проекта входит через вход сотрудников; `AUTH_STAFF_LOGIN` |
+| `Installation__Projects__N__Code/Name/Url` | список проектов для переключателя |
+| `StaffDirectory__ServiceUrl`, `TokenUrl`, `ClientId`, `ClientSecret` | узкий ключ «пригласить коллегу» к сервису входа сотрудников |
+
 ## Почему у Development и Docker разные адреса
 
 Внутри контейнера `localhost` — это сам контейнер. Поэтому:

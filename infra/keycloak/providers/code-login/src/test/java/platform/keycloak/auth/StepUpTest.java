@@ -65,4 +65,12 @@ class StepUpTest {
             "a", "auth-recovery-authn-code-form", "b", "webauthn-authenticator", "c", "webauthn-authenticator-passwordless");
         assertEquals(30, SecondFactorAt.lastAt(null, completed, authenticators::get));
     }
+
+    @Test
+    void staffLoginNoteCountsAsSecondFactor() {
+        assertEquals(1700, SecondFactorAt.lastAt(null, "1700", Map.of(), x -> null));
+        assertEquals(1700, SecondFactorAt.lastAt("0", "1700", Map.of(), x -> null));
+        assertEquals(0, SecondFactorAt.lastAt(null, "не число", Map.of(), x -> null));
+        assertEquals(0, SecondFactorAt.lastAt(null, null, Map.of(), x -> null));
+    }
 }

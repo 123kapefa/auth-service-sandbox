@@ -26,3 +26,9 @@ description = "Заведомо неверный секрет в проверк�
 paths = ['''^scripts/keycloak/check-external-login-admin\.sh$''']
 regexTarget = "secret"
 regexes = ['''^wrong-secret-0123456789$''']
+
+[[allowlists]]
+description = "Тестовый секрет второго фактора в проверке входа сотрудников (scripts/keycloak/check_staff_login.py): им одноразовый Keycloak стенда создаёт код для входа, настоящего значения нигде нет"
+paths = ['''^scripts/keycloak/check_staff_login\.py$''']
+regexTarget = "secret"
+regexes = ['''^abcdefghij1234567890$''']

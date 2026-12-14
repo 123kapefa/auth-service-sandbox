@@ -63,8 +63,11 @@ export interface AuthClient {
    * подтверждение. Возвращает функцию отписки.
    */
   subscribeStepUp(listener: (required: StepUpRequired, error: AuthServiceError) => void): () => void;
-  /** Выйти: сессия завершается, cookie удаляются (`POST /auth/logout`). */
-  logout(): Promise<void>;
+  /**
+   * Выйти: сессия завершается, cookie удаляются (`POST /auth/logout`). Если человек вошёл через вход сотрудников (ADR 0039), сервер отдаёт адрес выхода: в браузере клиент
+   * переходит на него сам (иначе вход сотрудников остался бы открытым), вне браузера адрес возвращается результатом.
+   */
+  logout(): Promise<{ redirectTo: string | null }>;
   /** Режимы человека во всех приложениях проекта. */
   modes(): Promise<AppMode[]>;
   /** Переключить активный режим. */
@@ -265,13 +268,21 @@ export function createAuthClient(options: AuthClientOptions): AuthClient {
       };
     },
     logout: async () => {
+      let redirectTo: string | null = null;
       try {
-        await send<unknown>("/auth/logout", { method: "POST" });
+        const result = await send<{ redirectTo?: string | null }>("/auth/logout", { method: "POST" });
+        redirectTo = result?.redirectTo ?? null;
       } catch (error) {
         if (!(error instanceof AuthServiceError) || error.status !== 401) {
           throw error; // 401 — сессии и так нет: выход выполнен
         }
       }
+
+      if (redirectTo && typeof window !== "undefined") {
+        window.location.assign(redirectTo);
+      }
+
+      return { redirectTo };
     },
     modes: () => request<AppMode[]>("/auth/modes"),
     switchMode: async (activeMode, app) => {

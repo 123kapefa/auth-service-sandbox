@@ -11,12 +11,14 @@ public interface IIdentityProvider
     /// forceLogin — войти заново даже при живой SSO-сессии (повторный вход перед опасным действием);
     /// action — после входа показать страницу действия с учётной записью (пароль, почта, 2FA, ключи доступа);
     /// app — приложение, в которое входят (страницы входа и письма — в его оформлении); null — проект.
+    /// idpHint — внешний вход, на который сразу вести человека (kc_idp_hint; вход сотрудников — «staff»); null — обычная страница входа.
     /// </summary>
     Task<Result<AuthorizationRequest, Error>> CreateAuthorizationRequestAsync(
         Uri redirectUri,
         bool forceLogin,
         AccountActionRequest? action,
         string? app,
+        string? idpHint,
         CancellationToken cancellationToken);
 
     /// <summary>Обмен кода из callback на токены.</summary>
@@ -24,6 +26,12 @@ public interface IIdentityProvider
 
     /// <summary>Новые токены по refresh-токену. Старый refresh-токен после этого недействителен (ротация).</summary>
     Task<Result<TokenSet, Error>> RefreshAsync(string refreshToken, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Адрес выхода для браузера (end_session): Keycloak завершает сессию проекта, а за ней — и вход сотрудников, и возвращает браузер на
+    /// <paramref name="postLogoutRedirect"/>. idToken нужен, чтобы Keycloak не спрашивал подтверждения.
+    /// </summary>
+    Task<Result<Uri, Error>> GetBrowserLogoutUrlAsync(string idToken, Uri postLogoutRedirect, CancellationToken cancellationToken);
 
     /// <summary>Завершение сессии на сервере входа: refresh-токен и SSO-сессия больше не работают.</summary>
     Task<UnitResult<Error>> LogoutAsync(string refreshToken, CancellationToken cancellationToken);
@@ -49,4 +57,5 @@ public sealed record TokenSet(
     string AccessToken,
     DateTimeOffset AccessTokenExpiresAt,
     string RefreshToken,
-    DateTimeOffset RefreshTokenExpiresAt);
+    DateTimeOffset RefreshTokenExpiresAt,
+    string? IdToken = null);

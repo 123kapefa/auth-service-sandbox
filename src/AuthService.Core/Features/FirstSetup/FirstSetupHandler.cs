@@ -3,6 +3,7 @@ using System.Text.Json;
 using AuthService.Contracts.Auth;
 using AuthService.Core.Abstractions;
 using AuthService.Core.Features.Admin.UseCases.UserPhone;
+using AuthService.Core.Features.Installation;
 using AuthService.Domain.AuditLog;
 using CSharpFunctionalExtensions;
 using FluentValidation;
@@ -36,6 +37,7 @@ public sealed partial class FirstSetupHandler(
     IAuditLog audit,
     IValidator<FirstSetupRequest> validator,
     IOptions<JwtAuthenticationOptions> authentication,
+    IOptions<InstallationOptions> installation,
     TimeProvider time,
     ILogger<FirstSetupHandler> logger)
 {
@@ -43,6 +45,9 @@ public sealed partial class FirstSetupHandler(
 
     /// <summary>Настройка нужна: открыта в базе и админа ещё нет — страницу можно показывать (создание проверяет всё ещё раз).</summary>
     public Task<bool> IsOpenAsync(CancellationToken cancellationToken) => availability.IsNeededAsync(cancellationToken);
+
+    /// <summary>Экземпляр входа сотрудников: первый админ здесь — главный админ установки (ADR 0039).</summary>
+    public bool IsStaff => installation.Value.IsStaff;
 
     public async Task<Result<FirstSetupResponse, Error>> HandleAsync(FirstSetupRequest request, CancellationToken cancellationToken)
     {
@@ -111,19 +116,29 @@ public sealed partial class FirstSetupHandler(
         }
 
         // Требование второго фактора — до создания админа: не включилось, админа нет, а не админ с одним паролем.
-        Result<AdminSecondFactorSettings, Error> factor = await secondFactor.SetAsync(new AdminSecondFactorSettings(true), cancellationToken);
-        if (factor.IsFailure)
+        // Во входе сотрудников требование держит сам realm (настройка при первом входе — действие по умолчанию, второй фактор обязателен всегда).
+        if (!IsStaff)
         {
-            return (FirstSetupErrors.SecondFactorNotEnabled(factor.Error.Messages.Count > 0 ? factor.Error.Messages[0].Message : factor.Error.Type.ToString()), false);
+            Result<AdminSecondFactorSettings, Error> factor = await secondFactor.SetAsync(new AdminSecondFactorSettings(true), cancellationToken);
+            if (factor.IsFailure)
+            {
+                return (FirstSetupErrors.SecondFactorNotEnabled(factor.Error.Messages.Count > 0 ? factor.Error.Messages[0].Message : factor.Error.Type.ToString()), false);
+            }
         }
 
         string email = request.Email!.Trim().ToLowerInvariant();
         bool hasPhone = PhoneNumbers.TryToLogin(request.Phone, out string phoneLogin);
-        bool protectOwner = request.ProtectOwner ?? true;
+        // Главного админа защищает отметка главного админа (ADR 0039), метка владельца ему не нужна.
+        bool protectOwner = !IsStaff && (request.ProtectOwner ?? true);
         Dictionary<string, string> attributes = new(StringComparer.Ordinal) { ["active_mode"] = "admin" };
         if (hasPhone)
         {
             attributes["phone"] = PhoneNumbers.ToE164(phoneLogin);
+        }
+
+        if (IsStaff)
+        {
+            attributes[UserAttributes.MAIN_ADMIN] = "true";
         }
 
         if (protectOwner)
@@ -192,7 +207,7 @@ public sealed partial class FirstSetupHandler(
             AuditActions.USER_OBJECT,
             userId,
             objectName: null,
-            JsonSerializer.Serialize(new { ownerProtected, secondFactorRequired = true }, _json),
+            JsonSerializer.Serialize(new { ownerProtected, secondFactorRequired = true, mainAdmin = IsStaff }, _json),
             actorId: null,
             actorName: "Первичная настройка",
             actorRole: null,
