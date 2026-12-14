@@ -19,7 +19,7 @@ OUT=$(render) || { bad "helm template не собрался"; exit 1; }
 count() { echo "$OUT" | grep -cE "$1"; }
 [ "$(count '^  name: auth-service-(staff|shop|crm)$')" = 9 ] && ok "по Deployment, Service и PodDisruptionBudget на проект (staff, shop, crm)" || bad "экземпляры проектов"
 [ "$(count '^  name: auth-migrator-(staff|shop|crm)$')" = 3 ] && ok "по мигратору базы на проект" || bad "миграторы проектов"
-echo "$OUT" | grep -q '^  name: auth-service$' && bad "основной экземпляр не нужен, когда realm пуст" || ok "основного экземпляра нет (realm пуст, проекты перечислены)"
+grep -q '^  name: auth-service$' <<<"$OUT" && bad "основной экземпляр не нужен, когда realm пуст" || ok "основного экземпляра нет (realm пуст, проекты перечислены)"
 DBS=$(echo "$OUT" | grep -oE 'Database=auth_service[a-z_]*' | sort -u | tr '\n' ' ')
 [ "$DBS" = "Database=auth_service_crm_custom Database=auth_service_shop Database=auth_service_staff " ] && ok "свои базы данных: $DBS" || bad "базы данных: $DBS"
 REDIS=$(echo "$OUT" | grep -oE 'defaultDatabase=[0-9]+' | sort -u | tr '\n' ' ')
@@ -46,5 +46,5 @@ refused "один номер Redis у двух проектов" --set 'projects
 refused "второй вход сотрудников" --set 'projects[2].role=Staff'
 refused "вход сотрудников с другим кодом" --set 'projects[1].role=Staff'
 
-KIND=$(helm template auth "$CHART" -f scripts/k8s/kind-values.yaml 2>&1) && echo "$KIND" | grep -q 'name: auth-service$' && ! echo "$KIND" | grep -qE '^  name: auth-service-' && ok "установка на один проект (kind) собирается как раньше" || bad "один проект"
+KIND=$(helm template auth "$CHART" -f scripts/k8s/kind-values.yaml 2>&1) && grep -q 'name: auth-service$' <<<"$KIND" && ! grep -qE '^  name: auth-service-' <<<"$KIND" && ok "установка на один проект (kind) собирается как раньше" || bad "один проект"
 exit $FAIL
