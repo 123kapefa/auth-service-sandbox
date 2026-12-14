@@ -169,7 +169,13 @@ phone_count() {
 # require_service — сервис должен отвечать, иначе проверять нечего
 require_service() {
   echo "Сервис: $API"
-  [ "$(curl -s -o /dev/null -w '%{http_code}' "$API/health/live")" = 200 ] || { echo "Сервис не отвечает на $API/health/live"; exit 1; }
+  # Предыдущая проверка могла перезапустить сервис: даём ему до минуты подняться, а не падаем на первом запросе.
+  local _
+  for _ in $(seq 30); do
+    [ "$(curl -s -o /dev/null -w '%{http_code}' "$API/health/live")" = 200 ] && return 0
+    sleep 2
+  done
+  echo "Сервис не отвечает на $API/health/live"; exit 1
 }
 
 # summary — итог и код выхода
