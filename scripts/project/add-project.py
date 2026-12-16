@@ -114,6 +114,7 @@ def add_existing(args, entries):
     projects.write_env(entry, {**projects.read_env(entry), "StaffDirectory__ClientSecret": secret})  # запоминаем: повторная связь не должна менять ключ действующего сервиса
     print("В .env установки (действующий сервис проекта) добавьте и перезапустите его (docker compose up -d auth-service) после adopt-staff.py --apply:")
     print("  AUTH_STAFF_LOGIN=true")
+    print("  AUTH_FIRST_SETUP_ENABLED=false   # первичная настройка в проекте со входом сотрудников не нужна (20.11)")
     print(f"  AUTH_STAFF_SERVICE_URL=http://{projects.service_name(staff)}:8080")
     print(f"  AUTH_STAFF_TOKEN_URL={projects.KEYCLOAK_INTERNAL}/realms/{projects.STAFF}/protocol/openid-connect/token")
     print(f"  AUTH_STAFF_CLIENT_ID={entry['code']}-colleagues")

@@ -233,6 +233,8 @@ services:
       # Вход сотрудников (19.9, ADR 0039; docs/tech/adr/0039-projects-and-staff-login.md, «Реализация 19.9»): включается после перехода scripts/project/adopt-staff.py.
       # По умолчанию выключено — установка работает как раньше. Значения печатает scripts/project/add-project.py --existing.
       Installation__StaffLogin: ${AUTH_STAFF_LOGIN:-false}
+      # Первичная настройка (ADR 0035): у проекта со входом сотрудников выключена (20.11) — первого админа назначают в «Сотрудниках». add-project.py --existing печатает значение.
+      FirstSetup__Enabled: ${AUTH_FIRST_SETUP_ENABLED:-true}
       # Список проектов для переключателя (Installation__Projects__N__*) пишет scripts/project/add-project.py --existing в installation-projects.env рядом с .env: в environment
       # его не задать, число проектов заранее неизвестно (env_file ниже; файла нет — список пуст).
       StaffDirectory__ServiceUrl: ${AUTH_STAFF_SERVICE_URL:-}

@@ -14,8 +14,12 @@ public sealed class FirstSetupGate(IFirstSetupStore store, IOptions<FirstSetupOp
 {
     /// <summary>Ключ памяти «настройка открыта» (тестам нужно сбросить её после выпуска кода в обход шлюза).</summary>
     public const string OPEN_CACHE_KEY = "first-setup:open";
-    /// <summary>Настройка открыта: код выпущен, не закрыт и не просрочен. Всегда по базе — решает доступ к созданию админа.</summary>
-    public Task<bool> IsOpenAsync(CancellationToken cancellationToken) => store.IsOpenAsync(time.GetUtcNow(), cancellationToken);
+    /// <summary>
+    /// Настройка открыта: включена в настройках (<c>FirstSetup:Enabled</c>; выключенная закрыта, даже если код выпущен раньше — 20.11), код выпущен, не закрыт и не просрочен.
+    /// Всегда по базе — решает доступ к созданию админа.
+    /// </summary>
+    public Task<bool> IsOpenAsync(CancellationToken cancellationToken) =>
+        options.Value.Enabled ? store.IsOpenAsync(time.GetUtcNow(), cancellationToken) : Task.FromResult(false);
 
     /// <summary>Сбросить память: настройка только что закрылась, вход не должен вести на её экран.</summary>
     public void ForgetOpenState() => cache.Remove(OPEN_CACHE_KEY);

@@ -49,7 +49,7 @@ PY
   else
     printf '\n%s=%s\n' "$ENV_KEY" "$TOKEN" >> "$ENV_FILE"
   fi
-  "${RESTART[@]}" > /dev/null 2>&1
+  "${RESTART[@]}" > /dev/null 2>&1 || { echo "Разрешение записано в $ENV_FILE ($ENV_KEY), но сервис не перезапустился: перезапустите его вручную (compose-all.sh up -d --force-recreate auth-service)" >&2; exit 1; }
   echo "Разрешение записано в $ENV_FILE ($ENV_KEY), сервис перезапущен (клиентов: ${COUNT:-100})"
 elif [ "${1:-}" = "--store" ]; then
   secret_set "KEYCLOAK_REGISTRATION_TOKEN=$TOKEN"

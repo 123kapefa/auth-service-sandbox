@@ -307,6 +307,7 @@ realm (`eventsExpiration`, в шаблоне — 30 дней); сервис ег
 |---|---|
 | `Installation__Role` | `Project` (по умолчанию) или `Staff` — экземпляр входа сотрудников |
 | `Installation__StaffLogin` | админка проекта входит через вход сотрудников; `AUTH_STAFF_LOGIN` |
+| `FirstSetup__Enabled` (`AUTH_FIRST_SETUP_ENABLED` в `deploy/compose.yaml`) | `true`; у проекта со входом сотрудников `false` (`add-project.py` прописывает сам, для `--existing` печатает значение для `.env`) |
 | `Installation__Projects__N__Code/Name/Url` | список проектов для переключателя; у действующего сервиса его пишет `add-project.py --existing` в `installation-projects.env` (основной `compose.yaml` читает файл сам), у экземпляров проектов — `projects/<код>/compose.yaml` |
 | `StaffDirectory__ServiceUrl`, `TokenUrl`, `ClientId`, `ClientSecret` | узкий ключ «пригласить коллегу» к сервису входа сотрудников |
 

@@ -40,6 +40,15 @@ public sealed class FirstSetupHandlerTests : IDisposable
 
     public void Dispose() => _logs.Dispose();
 
+    [Fact]
+    public async Task Gate_Disabled_IsClosedEvenWithAnOpenCodeInDatabase()
+    {
+        await IssueAsync();
+        FirstSetupGate gate = new(_store, Options.Create(new FirstSetupOptions { Enabled = false }), new FixedTime(s_now), new MemoryCache(new MemoryCacheOptions()));
+
+        Assert.False(await gate.IsOpenAsync(CancellationToken.None));
+    }
+
     [Theory]
     [InlineData(true, true)]
     [InlineData(false, false)]
