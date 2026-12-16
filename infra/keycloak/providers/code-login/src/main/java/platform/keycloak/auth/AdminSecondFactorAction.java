@@ -181,10 +181,11 @@ public final class AdminSecondFactorAction implements RequiredActionProvider {
         boolean sessionPassed = ConsentChannel.SESSION.equals(channel) && ssoSessionPassed(context);
         // Вход через вход сотрудников с отметкой фактора: пароль и второй фактор человек уже подтвердил там (ADR 0039).
         var notes = context.getAuthenticationSession().getUserSessionNotes();
-        boolean viaStaffBroker = StaffOnlyRules.viaStaff(context.getAuthenticationSession().getAuthNote(AuthenticationProcessor.BROKER_USER_ID),
+        boolean staffChannel = ConsentChannel.external(StaffOnlyRules.STAFF_ALIAS).equals(channel);
+        boolean viaStaffBroker = staffChannel && StaffOnlyRules.viaStaff(context.getAuthenticationSession().getAuthNote(AuthenticationProcessor.BROKER_USER_ID),
             AppRolesMapper.staffLinkUserId(context.getSession(), user));
         boolean staffFactor = AdminSecondFactorRules.staffFactor(channel, notes.get(SecondFactorAt.STAFF_NOTE), notes.get(AdminSecondFactorRules.STAFF_FACTOR_NOTE), viaStaffBroker);
-        if (!staffFactor && ConsentChannel.external(StaffOnlyRules.STAFF_ALIAS).equals(channel) && !viaStaffBroker) {
+        if (staffChannel && !viaStaffBroker) {
             LOG.debugf("Канал входа сотрудников без совпадения идентификатора брокера с привязкой: отметка фактора не принимается (пользователь %s)", user.getId());
         }
         return new State(
