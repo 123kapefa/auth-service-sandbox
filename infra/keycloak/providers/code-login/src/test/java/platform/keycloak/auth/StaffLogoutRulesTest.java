@@ -1,12 +1,15 @@
 package platform.keycloak.auth;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 
@@ -79,5 +82,30 @@ class StaffLogoutRulesTest {
     void rejectsWhenProviderIsNotConfigured() {
         assertEquals("провайдер staff настроен не полностью (нет issuer или clientId)", StaffLogoutRules.reject(good(), null, "shop-broker", NOW));
         assertNotNull(StaffLogoutRules.reject(good(), ISSUER, " ", NOW));
+    }
+
+    // 20.2: по состоянию staff после выхода, а не по содержимому сообщения.
+    @Test
+    void scope_noLiveStaffSessionsOrUnknown_isAll() {
+        assertEquals(StaffLogoutRules.Scope.ALL, StaffLogoutRules.scope(true, 0), "блокировка, «выйти везде», единственное устройство");
+        assertEquals(StaffLogoutRules.Scope.ALL, StaffLogoutRules.scope(false, 3), "рабочий аккаунт не найден — не знаем состояние");
+        assertEquals(StaffLogoutRules.Scope.ALL, StaffLogoutRules.scope(false, 0));
+    }
+
+    @Test
+    void scope_otherStaffSessionsAlive_closesOnlyDeadLinks() {
+        assertEquals(StaffLogoutRules.Scope.DEAD_LINKS, StaffLogoutRules.scope(true, 1));
+        assertEquals(StaffLogoutRules.Scope.DEAD_LINKS, StaffLogoutRules.scope(true, 5));
+    }
+
+    @Test
+    void closeWhenDeadLink_closesOnlyLinkedSessionsWhoseStaffSessionIsGone() {
+        Set<String> alive = Set.of("8c85c5ab");
+        assertTrue(StaffLogoutRules.closeWhenDeadLink("staff.25a21100", alive::contains), "связанная сессия staff мертва");
+        assertFalse(StaffLogoutRules.closeWhenDeadLink("staff.8c85c5ab", alive::contains), "другое устройство живо");
+        assertFalse(StaffLogoutRules.closeWhenDeadLink(null, alive::contains), "сессия мимо входа сотрудников");
+        assertFalse(StaffLogoutRules.closeWhenDeadLink("yandex.25a21100", alive::contains), "другой провайдер");
+        assertFalse(StaffLogoutRules.closeWhenDeadLink("staff.", alive::contains), "пустой идентификатор");
+        assertFalse(StaffLogoutRules.closeWhenDeadLink("staff", alive::contains));
     }
 }

@@ -48,6 +48,40 @@ final class StaffLogoutRules {
         return null;
     }
 
+    /** Что закрыть в проекте после выхода из входа сотрудников (20.2). */
+    enum Scope {
+        /** У рабочего аккаунта в staff не осталось живых сессий (блокировка, «выйти везде», единственное устройство) или состояние неизвестно: все сессии проекта и отзыв токенов. */
+        ALL,
+        /** Остались другие сессии в staff (человек вышел на одном устройстве): только сессии проекта, чьей сессии в staff уже нет. */
+        DEAD_LINKS
+    }
+
+    /**
+     * Решение по состоянию staff, а не по содержимому logout_token: Keycloak шлёт сообщение во время закрытия сессий, до конца своей транзакции, и по самому сообщению «выйти везде»
+     * от выхода одной сессии не отличить (на сервере: две сессии — одно сообщение, а поле «токены до этого момента» ещё не видно). Поэтому плагин смотрит на staff позже, когда всё завершено.
+     * Любая неопределённость — {@link Scope#ALL}: лучше закрыть лишнее, чем оставить живую сессию заблокированного.
+     *
+     * @param staffUserFound      рабочий аккаунт найден в staff
+     * @param liveStaffSessions   сколько у него живых сессий в staff (без «выходящих»)
+     */
+    static Scope scope(boolean staffUserFound, long liveStaffSessions) {
+        return staffUserFound && liveStaffSessions > 0 ? Scope.DEAD_LINKS : Scope.ALL;
+    }
+
+    /**
+     * Сессию проекта надо закрыть при {@link Scope#DEAD_LINKS}: она получена из сессии входа сотрудников, и той сессии больше нет. Keycloak пишет у сессии проекта «алиас провайдера.идентификатор
+     * сессии у провайдера». Сессия без такой связи (пароль или код на публичной странице проекта) в этом режиме остаётся.
+     *
+     * @param staffSessionAlive есть ли ещё живая сессия staff с этим идентификатором
+     */
+    static boolean closeWhenDeadLink(String brokerSessionId, java.util.function.Predicate<String> staffSessionAlive) {
+        String prefix = ALIAS + ".";
+        if (brokerSessionId == null || !brokerSessionId.startsWith(prefix) || brokerSessionId.length() == prefix.length()) {
+            return false;
+        }
+        return !staffSessionAlive.test(brokerSessionId.substring(prefix.length()));
+    }
+
     private static boolean hasAudience(Object aud, String clientId) {
         if (aud instanceof String single) {
             return single.equals(clientId);
