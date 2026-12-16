@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import { Outlet } from "react-router";
 import { accountProfileApi, type AccountProfile } from "@/entities/account-profile";
 import { applyBrandingAccent, brandingQueries } from "@/entities/branding";
+import { InvitationResult } from "@/features/invitation-result";
 import { accountApp } from "@/shared/lib/account-app";
 import { setDefaultTheme } from "@/shared/lib/theme";
 import {
@@ -71,6 +72,11 @@ export function AccountShell({ profile }: { profile: AccountProfile }) {
         </Sidebar>
       }
     >
+      <InvitationResult
+        who={profile.phone ?? profile.email}
+        onLogout={() => logout.mutate()}
+        loggingOut={logout.isPending}
+      />
       <Outlet />
     </SidebarLayout>
   );
