@@ -47,6 +47,8 @@ export function accessOf(session: AdminSession) {
       project.has(Permissions.signInManage) ||
       project.has(Permissions.appsManage) ||
       project.has(Permissions.externalLoginManage) ||
+      project.has(Permissions.invitationsManage) ||
+      project.has(Permissions.rolesManage) ||
       session.apps.length > 0,
   };
 }

@@ -10,7 +10,14 @@ import { Button, Card, FieldError } from "@/shared/ui";
  * в новом режиме проверит сервер); «Войти другим пользователем» — выход (сессия Keycloak тоже завершается) и сразу вход
  * с возвратом в админку.
  */
-export function NoAccessPage({ activeMode }: { activeMode: string | null }) {
+export function NoAccessPage({
+  activeMode,
+  staff = false,
+}: {
+  activeMode: string | null;
+  /** Вход сотрудников: прав нет в проекте «Сотрудники», а не в режиме (20.8). */
+  staff?: boolean;
+}) {
   const modes = useQuery(adminSessionQueries.modes());
   const projects = useQuery(projectListQueries.list()).data?.projects;
   const otherModes = (modes.data ?? []).filter((mode) => mode !== activeMode);
@@ -27,12 +34,21 @@ export function NoAccessPage({ activeMode }: { activeMode: string | null }) {
     <div className="mx-auto max-w-lg px-4 py-16">
       <Card>
         <h1 className="mb-3 text-2xl font-bold tracking-tight">Нет доступа к админке</h1>
-        <p className="mb-4 text-sm text-muted-foreground">
-          В режиме «{activeMode ?? "—"}» прав на управление пользователями, ролями или журналом нет.
-          {otherModes.length > 0
-            ? " Переключитесь в рабочий режим или войдите другим пользователем."
-            : " Если вы сотрудник — войдите своей рабочей учётной записью."}
-        </p>
+        {staff ? (
+          <p className="mb-4 text-sm text-muted-foreground">
+            У вашей учётной записи нет прав в проекте «Сотрудники» — это общая админка входа и
+            команды. Управлять своим проектом можно в его админке (список ниже) или войдите другим
+            пользователем.
+          </p>
+        ) : (
+          <p className="mb-4 text-sm text-muted-foreground">
+            В режиме «{activeMode ?? "—"}» прав на управление пользователями, ролями или журналом
+            нет.
+            {otherModes.length > 0
+              ? " Переключитесь в рабочий режим или войдите другим пользователем."
+              : " Если вы сотрудник — войдите своей рабочей учётной записью."}
+          </p>
+        )}
         {otherModes.length > 0 && (
           <div className="mb-3 flex flex-wrap gap-2">
             {otherModes.map((mode) => (

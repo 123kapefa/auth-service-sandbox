@@ -76,4 +76,17 @@ describe("NoAccessPage", () => {
       "https://shop.company.com/admin/",
     );
   });
+
+  it("во входе сотрудников объясняет, что прав нет в проекте «Сотрудники», и не говорит про режим", async () => {
+    vi.spyOn(adminSessionApi, "modes").mockResolvedValue([]);
+    vi.spyOn(projectListApi, "list").mockResolvedValue({
+      staff: true,
+      projects: [{ code: "shop", name: "Магазин", url: "https://shop.company.com/" }],
+    });
+    renderWithProviders(<NoAccessPage activeMode="customer" staff />);
+
+    expect(await screen.findByText(/нет прав в проекте «Сотрудники»/)).toBeInTheDocument();
+    expect(screen.queryByText(/В режиме/)).not.toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "Магазин" })).toBeInTheDocument();
+  });
 });
