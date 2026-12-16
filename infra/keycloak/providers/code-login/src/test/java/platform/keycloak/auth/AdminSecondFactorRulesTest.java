@@ -117,4 +117,72 @@ class AdminSecondFactorRulesTest {
         assertFalse(AdminSecondFactorRules.factorPresented(false, ConsentChannel.PASSWORD));
         assertFalse(AdminSecondFactorRules.factorPresented(true, ConsentChannel.SESSION));
     }
+
+    // Вход через вход сотрудников (19.x): второй фактор там уже предъявлен, в проекте его не спрашиваем и второй раз не заводим.
+    @Test
+    void staffLoginWithFactor_satisfiesTheRequirement_forAnyCredentials() {
+        String staff = ConsentChannel.external("staff");
+        assertTrue(AdminSecondFactorRules.staffFactor(staff, "1797355000", null));
+        for (boolean totp : new boolean[] {false, true}) {
+            for (boolean key : new boolean[] {false, true}) {
+                assertEquals(NONE, AdminSecondFactorRules.evaluate(true, false, true, totp, key, true, staff, false, true), "totp=" + totp + " key=" + key);
+            }
+        }
+    }
+
+    @Test
+    void staffFactor_needsStaffChannelAndPositiveTime() {
+        String staff = ConsentChannel.external("staff");
+        assertTrue(AdminSecondFactorRules.staffFactor(staff, " 1797355000 ", null));
+        assertFalse(AdminSecondFactorRules.staffFactor(staff, null, null));
+        assertFalse(AdminSecondFactorRules.staffFactor(staff, "", null));
+        assertFalse(AdminSecondFactorRules.staffFactor(staff, "0", null));
+        assertFalse(AdminSecondFactorRules.staffFactor(staff, "-5", null));
+        assertFalse(AdminSecondFactorRules.staffFactor(staff, "abc", null));
+        // другой провайдер, пароль, код и открытая сессия — не вход сотрудников, даже с чужой отметкой
+        for (String channel : new String[] {ConsentChannel.external("yandex"), ConsentChannel.PASSWORD, ConsentChannel.PHONE_CODE,
+                ConsentChannel.EMAIL_CODE, ConsentChannel.PASSKEY, ConsentChannel.SESSION}) {
+            assertFalse(AdminSecondFactorRules.staffFactor(channel, "1797355000", "true"), channel);
+        }
+    }
+
+    @Test
+    void staffLoginWithoutFactorMark_isTreatedLikeAnyExternalLogin() {
+        String staff = ConsentChannel.external("staff");
+        assertEquals(SETUP, AdminSecondFactorRules.evaluate(true, false, true, false, false, true, staff, false, AdminSecondFactorRules.staffFactor(staff, null, null)));
+        assertEquals(SIGN_IN_WITH_KEY, AdminSecondFactorRules.evaluate(true, false, true, false, true, true, staff, false, AdminSecondFactorRules.staffFactor(staff, "0", null)));
+    }
+
+    @Test
+    void passwordLoginOfTheSameAdmin_stillNeedsTheProjectFactor() {
+        // защита от входа в обход входа сотрудников не ослаблена
+        assertEquals(SETUP, eval(false, false, ConsentChannel.PASSWORD));
+        assertEquals(SIGN_IN_WITH_KEY, eval(false, true, ConsentChannel.PASSWORD));
+    }
+
+    // Первый вход нового админа: приложение настраивается в входе сотрудников, mfa_at там ещё нет, но отметка «фактор есть» пришла.
+    @Test
+    void staffFactorNote_satisfiesWithoutMfaAt_onlyInStaffChannel() {
+        String staff = ConsentChannel.external("staff");
+        assertTrue(AdminSecondFactorRules.staffFactor(staff, null, "true"));
+        assertTrue(AdminSecondFactorRules.staffFactor(staff, "0", " true "));
+        assertFalse(AdminSecondFactorRules.staffFactor(staff, null, "false"));
+        assertFalse(AdminSecondFactorRules.staffFactor(staff, null, ""));
+        assertFalse(AdminSecondFactorRules.staffFactor(staff, null, "yes"));
+        for (String channel : new String[] {ConsentChannel.external("yandex"), ConsentChannel.external("esia"), ConsentChannel.PASSWORD,
+                ConsentChannel.PHONE_CODE, ConsentChannel.EMAIL_CODE, ConsentChannel.SESSION}) {
+            assertFalse(AdminSecondFactorRules.staffFactor(channel, null, "true"), channel);
+        }
+        assertEquals(NONE, AdminSecondFactorRules.evaluate(true, false, true, false, false, true, staff, false, AdminSecondFactorRules.staffFactor(staff, null, "true")));
+    }
+
+    @Test
+    void secondFactorCredential_isAppOrKey_notPasswordOrCodes() {
+        assertTrue(AdminSecondFactorRules.hasSecondFactorCredential(List.of("password", "otp")));
+        assertTrue(AdminSecondFactorRules.hasSecondFactorCredential(List.of("webauthn-passwordless")));
+        assertTrue(AdminSecondFactorRules.hasSecondFactorCredential(List.of("webauthn")));
+        assertFalse(AdminSecondFactorRules.hasSecondFactorCredential(List.of("password")));
+        assertFalse(AdminSecondFactorRules.hasSecondFactorCredential(List.of()));
+        assertFalse(AdminSecondFactorRules.hasSecondFactorCredential(List.of("recovery-authn-codes")));
+    }
 }

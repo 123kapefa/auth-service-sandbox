@@ -72,6 +72,9 @@ public final class AdminSecondFactorAction implements RequiredActionProvider {
         State state = state(context);
         if (state.requirement() != AdminSecondFactorRules.Requirement.NONE) {
             auth.addRequiredAction(AdminSecondFactorActionFactory.PROVIDER_ID);
+        } else if (state.applies() && state.staffFactor()) {
+            // Фактор предъявлен во входе сотрудников: запомнить в сессии для входов по SSO. Время для step-up (mfa_at) даёт заметка mfa_at из staff, не здесь.
+            markPassed(context, auth, false);
         } else if (state.applies() && AdminSecondFactorRules.factorPresented(state.hasTotp(), state.channel())) {
             markPassed(context, auth, true); // фактор предъявлен (ключ или код из приложения): запомнить в сессии для входов по SSO
         }
@@ -161,7 +164,7 @@ public final class AdminSecondFactorAction implements RequiredActionProvider {
     }
 
     /** Всё, что нужно правилам, за один раз. applies — требование включено и касается человека. */
-    private record State(AdminSecondFactorRules.Requirement requirement, boolean applies, boolean hasTotp, String channel) {
+    private record State(AdminSecondFactorRules.Requirement requirement, boolean applies, boolean hasTotp, String channel, boolean staffFactor) {
     }
 
     private static State state(RequiredActionContext context) {
@@ -171,13 +174,16 @@ public final class AdminSecondFactorAction implements RequiredActionProvider {
         boolean enabled = AdminSecondFactorRules.enabled(realm::getAttribute);
         boolean service = user.getServiceAccountClientLink() != null;
         if (!enabled || service || !privileged(realm, user)) {
-            return new State(AdminSecondFactorRules.Requirement.NONE, false, false, channel);
+            return new State(AdminSecondFactorRules.Requirement.NONE, false, false, channel, false);
         }
         boolean totp = hasTotp(user);
         boolean sessionPassed = ConsentChannel.SESSION.equals(channel) && ssoSessionPassed(context);
+        // Вход через вход сотрудников с отметкой фактора: пароль и второй фактор человек уже подтвердил там (ADR 0039).
+        var notes = context.getAuthenticationSession().getUserSessionNotes();
+        boolean staffFactor = AdminSecondFactorRules.staffFactor(channel, notes.get(SecondFactorAt.STAFF_NOTE), notes.get(AdminSecondFactorRules.STAFF_FACTOR_NOTE));
         return new State(
-            AdminSecondFactorRules.evaluate(true, false, true, totp, hasPasskey(user), passkeysSignInEnabled(realm), channel, sessionPassed),
-            true, totp, channel);
+            AdminSecondFactorRules.evaluate(true, false, true, totp, hasPasskey(user), passkeysSignInEnabled(realm), channel, sessionPassed, staffFactor),
+            true, totp, channel, staffFactor);
     }
 
     // Открытая SSO-сессия этого человека (по cookie запроса), если она есть.

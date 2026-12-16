@@ -44,7 +44,10 @@ def staff_client(staff, project, public, internal):
         "protocolMappers": [
             # Время второго фактора (mfa_at): маппер плагина кладёт его в access-токен и userinfo; клиент ролей — auth-api realm staff (ролей в нём не нужно).
             {"name": "mfa_at", "protocol": "openid-connect", "protocolMapper": "platform-app-roles",
-             "config": {"roles.client": "auth-api", "access.token.claim": "true", "userinfo.token.claim": "true", "introspection.token.claim": "true"}},
+             "config": {"roles.client": "auth-api", "access.token.claim": "true", "userinfo.token.claim": "true", "introspection.token.claim": "true",
+                        # Отметка «у рабочего аккаунта есть второй фактор» (claim second_factor): проект считает её выполненным требованием второго фактора для админов,
+                        # в том числе на первом входе, когда приложение только настраивается (mfa_at при настройке не ставится, иначе украденная сессия получила бы подтверждение).
+                        "second.factor.claim": "true"}},
             # Отметка главного админа: атрибут рабочего аккаунта (назначается только на сервере).
             {"name": "main_admin", "protocol": "openid-connect", "protocolMapper": "oidc-usermodel-attribute-mapper",
              "config": {"user.attribute": "main_admin", "claim.name": "main_admin", "jsonType.label": "String", "id.token.claim": "true",
@@ -106,6 +109,9 @@ def project_provider(project, staff_realm, public, internal, client_id, secret):
         # Второй фактор из входа сотрудников → заметка сессии mfa_at (плагин учитывает её в mfa_at проекта; значения claim — регулярное выражение «любое число»).
         {"name": "mfa_at", "identityProviderMapper": "oidc-user-session-note-idp-mapper",
          "config": {"claims": json.dumps([{"key": "mfa_at", "value": "[0-9]+"}]), "are.claim.values.regex": "true", "syncMode": "FORCE"}},
+        # Отметка «у рабочего аккаунта есть второй фактор» → заметка сессии second_factor (плагин принимает её только во входе через staff).
+        {"name": "second-factor", "identityProviderMapper": "oidc-user-session-note-idp-mapper",
+         "config": {"claims": json.dumps([{"key": "second_factor", "value": "true"}]), "are.claim.values.regex": "false", "syncMode": "FORCE"}},
         # Главный админ → роль admin проекта; снята отметка — при следующем входе роли нет. Маппер плагина, а не стандартный «Claim to Role»: стандартный при FORCE снимает роль
         # у каждого, у кого claim не совпал, то есть у любого обычного админа проекта, вошедшего через staff. Этот отбирает только роль, выданную им самим (ревью 19.9).
         {"name": "main-admin", "identityProviderMapper": "platform-main-admin-role",

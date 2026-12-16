@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import org.keycloak.credential.CredentialModel;
 import org.keycloak.models.ClientModel;
 import org.keycloak.models.ClientSessionContext;
 import org.keycloak.models.KeycloakSession;
@@ -48,6 +49,10 @@ public final class AppRolesMapper extends AbstractOIDCProtocolMapper
     static final String APP_PERMISSIONS = "app_permissions";
     static final String STEP_UP = "step_up";
     static final String MFA_AT = "mfa_at";
+    /** Claim «у человека есть второй фактор» (только в токене входа сотрудников, см. {@link #SECOND_FACTOR_FLAG}). */
+    static final String SECOND_FACTOR = AdminSecondFactorRules.STAFF_FACTOR_NOTE;
+    /** Настройка маппера: класть claim {@link #SECOND_FACTOR}. Её ставит link-staff.py только на клиенте проекта в realm staff. */
+    public static final String SECOND_FACTOR_FLAG = "second.factor.claim";
 
     private static final List<ProviderConfigProperty> CONFIG = new ArrayList<>();
 
@@ -65,6 +70,13 @@ public final class AppRolesMapper extends AbstractOIDCProtocolMapper
         mode.setType(ProviderConfigProperty.STRING_TYPE);
         mode.setDefaultValue(DEFAULT_MODE_ATTRIBUTE);
         CONFIG.add(mode);
+        ProviderConfigProperty secondFactor = new ProviderConfigProperty();
+        secondFactor.setName(SECOND_FACTOR_FLAG);
+        secondFactor.setLabel("Отметка второго фактора");
+        secondFactor.setHelpText("Класть claim second_factor, если у человека есть приложение-аутентификатор или ключ доступа. Включается только на клиенте проекта в realm входа сотрудников.");
+        secondFactor.setType(ProviderConfigProperty.BOOLEAN_TYPE);
+        secondFactor.setDefaultValue("false");
+        CONFIG.add(secondFactor);
         OIDCAttributeMapperHelper.addIncludeInTokensConfig(CONFIG, AppRolesMapper.class);
     }
 
@@ -144,6 +156,12 @@ public final class AppRolesMapper extends AbstractOIDCProtocolMapper
         long mfaAt = SecondFactorAt.lastAt(session.getContext().getRealm(), userSession);
         if (mfaAt > 0) {
             token.getOtherClaims().put(MFA_AT, mfaAt);
+        }
+        // Вход сотрудников (20.1): второй фактор там обязателен, и вход без него не завершается (код из приложения или первая настройка в этом же входе). Проекту нужна не метка времени
+        // (первая настройка её не ставит, иначе украденная сессия без фактора получила бы подтверждение), а факт «фактор есть».
+        if (Boolean.parseBoolean(mapping.getConfig().get(SECOND_FACTOR_FLAG))
+            && AdminSecondFactorRules.hasSecondFactorCredential(user.credentialManager().getStoredCredentialsStream().map(CredentialModel::getType).toList())) {
+            token.getOtherClaims().put(SECOND_FACTOR, "true");
         }
         putVersion(token, ACCESS_VERSION, user.getFirstAttribute(ACCESS_VERSION));
         putVersion(token, MODE_VERSION, AppRoles.versionOf(client, user, activeMode));

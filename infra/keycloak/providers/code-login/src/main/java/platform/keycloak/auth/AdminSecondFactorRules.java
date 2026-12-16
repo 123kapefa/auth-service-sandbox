@@ -1,6 +1,8 @@
 package platform.keycloak.auth;
 
+import java.util.Collection;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Function;
 
 /**
@@ -28,6 +30,10 @@ import java.util.function.Function;
  *       «фактора нет» и ему предлагается настроить приложение).</li>
  *   <li>Внешний вход (Яндекс ID, Госуслуги): фактор у провайдера мы не проверяем и не считаем — требование то же, что
  *       везде; приложение-аутентификатор после внешнего входа спрашивается штатным шагом.</li>
+ *   <li>Вход через вход сотрудников (канал external:staff) с отметкой фактора — временем {@code mfa_at} (код из приложения или ключ в этом входе) или признаком
+ *       {@code second_factor} (у рабочего аккаунта есть приложение или ключ, в том числе настроенные на первом входе): пароль и обязательный второй фактор человек
+ *       уже подтвердил там (ADR 0039), в проекте второй фактор не спрашивается и заводить его второй раз не нужно. Нет отметки
+ *       (вход сотрудников её не передал) — требование то же, что для любого внешнего входа.</li>
  *   <li>Вход по уже открытой SSO-сессии (канал session): способ входа неизвестен. Консервативно: сессия считается
  *       выполнившей требование, только если в ней стоит заметка пользовательской сессии
  *       ({@link #SESSION_NOTE}), которую ставит успешное прохождение фактора (вход ключом, код из приложения, настройка
@@ -91,7 +97,15 @@ final class AdminSecondFactorRules {
      */
     static Requirement evaluate(boolean enabled, boolean serviceAccount, boolean privileged, boolean hasTotp, boolean hasPasskey,
                                 boolean passkeysUsable, String channel, boolean sessionPassed) {
-        if (!enabled || serviceAccount || !privileged || ConsentChannel.PASSKEY.equals(channel)) {
+        return evaluate(enabled, serviceAccount, privileged, hasTotp, hasPasskey, passkeysUsable, channel, sessionPassed, false);
+    }
+
+    /**
+     * То же, но {@code staffFactor} — во входе через вход сотрудников предъявлен второй фактор ({@link #staffFactor}): тогда требование выполнено.
+     */
+    static Requirement evaluate(boolean enabled, boolean serviceAccount, boolean privileged, boolean hasTotp, boolean hasPasskey,
+                                boolean passkeysUsable, String channel, boolean sessionPassed, boolean staffFactor) {
+        if (staffFactor || !enabled || serviceAccount || !privileged || ConsentChannel.PASSKEY.equals(channel)) {
             return Requirement.NONE; // вошли ключом — это и есть второй фактор
         }
         boolean key = hasPasskey && passkeysUsable;
@@ -108,6 +122,41 @@ final class AdminSecondFactorRules {
             return Requirement.NONE; // код из приложения спросил штатный шаг потока
         }
         return key ? Requirement.SIGN_IN_WITH_KEY : Requirement.SETUP;
+    }
+
+    /** Заметка сессии проекта и claim токена входа сотрудников: у человека есть второй фактор (приложение или ключ доступа). Значение — «true». */
+    static final String STAFF_FACTOR_NOTE = "second_factor";
+
+    private static final Set<String> FACTOR_CREDENTIALS = Set.of("otp", "webauthn", "webauthn-passwordless");
+
+    /** Есть ли среди учётных данных человека второй фактор: приложение-аутентификатор или ключ доступа. Пароль и коды фактором не считаются. */
+    static boolean hasSecondFactorCredential(Collection<String> credentialTypes) {
+        return credentialTypes.stream().anyMatch(FACTOR_CREDENTIALS::contains);
+    }
+
+    /**
+     * Во входе через вход сотрудников (провайдер {@link StaffOnlyRules#STAFF_ALIAS}) второй фактор есть: канал external:staff и либо время {@code mfa_at} больше нуля
+     * (код из приложения или ключ в этом входе; заметка {@link SecondFactorAt#STAFF_NOTE}), либо отметка {@link #STAFF_FACTOR_NOTE}={@code true} (фактор есть у рабочего аккаунта:
+     * его уже спросили или только что настроили, без чего вход сотрудников не завершается). Нет ни того ни другого — не предъявлен.
+     * <p>
+     * Безопасность: канал берётся из заметки identity_provider, а её можно поставить и задним числом (привязка провайдера к открытой сессии), но отметку ставит только маппер
+     * провайдера staff при самом входе через него, а вне этого канала она не учитывается.
+     */
+    static boolean staffFactor(String channel, String staffMfaAt, String staffFactorNote) {
+        if (!ConsentChannel.external(StaffOnlyRules.STAFF_ALIAS).equals(channel)) {
+            return false;
+        }
+        if (staffFactorNote != null && "true".equals(staffFactorNote.trim())) {
+            return true;
+        }
+        if (staffMfaAt == null || staffMfaAt.isBlank()) {
+            return false;
+        }
+        try {
+            return Long.parseLong(staffMfaAt.trim()) > 0;
+        } catch (NumberFormatException e) {
+            return false;
+        }
     }
 
     /**

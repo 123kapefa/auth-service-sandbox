@@ -238,12 +238,20 @@ def run(master):
     check("второй фактор обязателен новым аккаунтам", (totp_action["enabled"], totp_action["defaultAction"]), (True, True))
     mappers = {m["name"] for m in shop.call("GET", "/identity-provider/instances/staff/mappers")}
     check("маппера: второй фактор и главный админ", {"mfa_at", "main-admin"} <= mappers, True)
+    # Отметка «у рабочего аккаунта есть второй фактор» (20.1): claim second_factor из staff → заметка сессии проекта; её принимает требование второго фактора админов проекта.
+    check("маппер отметки «второй фактор есть»", "second-factor" in mappers, True)
+    broker = staff.client(f"{SHOP}-broker")
+    broker_mappers = staff.call("GET", f"/clients/{broker['id']}/protocol-mappers/models") if broker else []
+    check("клиент проекта в staff кладёт отметку second_factor", any((m.get("config") or {}).get("second.factor.claim") == "true" for m in broker_mappers), True)
 
     print("2. Вход через staff")
     # Клиент проекта для проверки: токен с claim mfa_at и ролями — теми же маппером плагина, что у приложений проекта.
     shop.call("POST", "/clients", {"clientId": "check-web", "publicClient": True, "standardFlowEnabled": True, "redirectUris": [CB], "directAccessGrantsEnabled": True, "attributes": {"post.logout.redirect.uris": "+"}, "protocolMappers": [
         {"name": "roles", "protocol": "openid-connect", "protocolMapper": "platform-app-roles",
-         "config": {"roles.client": "auth-api", "access.token.claim": "true", "userinfo.token.claim": "true"}}]})
+         "config": {"roles.client": "auth-api", "access.token.claim": "true", "userinfo.token.claim": "true"}},
+        # Заметка сессии second_factor (её ставит маппер провайдера staff) — в токен, чтобы проверить сквозной путь «staff → проект».
+        {"name": "second-factor-note", "protocol": "openid-connect", "protocolMapper": "oidc-usersessionmodel-note-mapper",
+         "config": {"user.session.note": "second_factor", "claim.name": "second_factor", "jsonType.label": "String", "access.token.claim": "true"}}]})
     alice = add_staff_user(staff, "alice")
     add_staff_user(staff, "bob", otp=False)
     _, q = browser_login("bob")
@@ -255,6 +263,7 @@ def run(master):
     check("alice вошла через вход сотрудников (пароль и код)", t is not None, True)
     at = claims(t["access_token"]) if t else {}
     check("mfa_at проекта = время второго фактора во входе сотрудников", at.get("mfa_at") is not None and abs(at["mfa_at"] - at["auth_time"]) <= 5, True)
+    check("в сессии проекта отметка «у рабочего аккаунта есть второй фактор»", at.get("second_factor"), "true")
     check("обычному сотруднику роль admin не выдана", "admin" in (at.get("role") or []), False)
 
     jar2, q = browser_login("carol")
