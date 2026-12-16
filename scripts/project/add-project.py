@@ -118,9 +118,7 @@ def add_existing(args, entries):
     print(f"  AUTH_STAFF_TOKEN_URL={projects.KEYCLOAK_INTERNAL}/realms/{projects.STAFF}/protocol/openid-connect/token")
     print(f"  AUTH_STAFF_CLIENT_ID={entry['code']}-colleagues")
     print(f"  AUTH_STAFF_CLIENT_SECRET={secret}")
-    others = [other for other in entries if other["code"] not in (projects.STAFF, entry["code"])]
-    for index, other in enumerate([entry] + others):
-        print(f"  Installation__Projects__{index}__Code={other['code']}  Installation__Projects__{index}__Name={other['name']}  Installation__Projects__{index}__Url=https://{other['domain']}  # переключатель проектов")
+    print(f"Список проектов для переключателя записан в {projects.install_dir() / 'installation-projects.env'} (его читает основной compose.yaml); в .env его переписывать не нужно.")
 
 
 def main():

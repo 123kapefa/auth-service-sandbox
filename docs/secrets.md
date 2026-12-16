@@ -12,7 +12,7 @@
 | Секрет | Имя в хранилище (стенд / проект) | Кто читает | Владелец | Смена |
 |---|---|---|---|---|
 | Секрет клиента BFF (`sandbox-bff` / `auth-bff`) | `SANDBOX_BFF_CLIENT_SECRET` / `AUTH_BFF_CLIENT_SECRET` | сервис входа (`Keycloak__ClientSecret`), Keycloak (секрет клиента) | техник платформы | [скрипт, без потери сессий](#секрет-bff) |
-| Разрешение на ключи сервисов (initial access token) | `KEYCLOAK_REGISTRATION_TOKEN` / `AUTH_REGISTRATION_TOKEN` | сервис входа (`Keycloak__RegistrationToken`) | техник платформы | [скрипт](#разрешение-на-ключи-сервисов) |
+| Разрешение на ключи сервисов (initial access token) | `KEYCLOAK_REGISTRATION_TOKEN` (песочница) / `AUTH_REGISTRATION_TOKEN` (установка; `AUTH_DIR=… registration-token.sh --write-env` пишет именно его) | сервис входа (`Keycloak__RegistrationToken`) | техник платформы | [скрипт](#разрешение-на-ключи-сервисов) |
 | Сертификат ключей DataProtection (PFX в base64) и его пароль | `AUTH_DATA_PROTECTION_CERT`, `AUTH_DATA_PROTECTION_CERT_PASSWORD` | сервис входа (`DataProtection__Certificate`) | техник платформы | [скрипт, с перекрытием](#сертификат-dataprotection) |
 | Пароль базы сервиса входа | `POSTGRES_PASSWORD` / `AUTH_DB_PASSWORD` | Postgres, мигратор, сервис входа | техник платформы | [скрипт](#пароли-баз) |
 | Пароль базы Keycloak | `KEYCLOAK_DB_PASSWORD` / `AUTH_KEYCLOAK_DB_PASSWORD` | Postgres Keycloak, Keycloak | техник платформы | [скрипт](#пароли-баз) |

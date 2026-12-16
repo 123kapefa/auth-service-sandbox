@@ -3,7 +3,9 @@
 # сервисам («Сервисы и ключи»). Выдаёт техник мастер-админкой Keycloak; живёт в Keycloak — после пересоздания стенда
 # выдать заново. Запуск:
 #   scripts/keycloak/registration-token.sh                 — напечатать токен
-#   scripts/keycloak/registration-token.sh --write-env     — записать в .env (KEYCLOAK_REGISTRATION_TOKEN) и перезапустить сервис
+#   scripts/keycloak/registration-token.sh --write-env     — записать в .env (KEYCLOAK_REGISTRATION_TOKEN) и перезапустить сервис;
+#                                                            для установки (AUTH_DIR=/путь/к/deploy) — в AUTH_DIR/.env как AUTH_REGISTRATION_TOKEN,
+#                                                            сервис перезапускает scripts/project/compose-all.sh (20.10)
 #   scripts/keycloak/registration-token.sh --store         — записать в хранилище секретов (docs/secrets.md), перезапустить
 #                                                            сервис и отозвать прежние разрешения — это и есть смена
 # COUNT — сколько клиентов можно зарегистрировать (по умолчанию 100), EXPIRATION — срок в секундах (0 — бессрочно).
@@ -27,18 +29,28 @@ ISSUED=$(curl -sf -X POST -H "Authorization: Bearer $MASTER" -H 'Content-Type: a
 TOKEN=$(echo "$ISSUED" | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])')
 
 if [ "${1:-}" = "--write-env" ]; then
-  if grep -q '^KEYCLOAK_REGISTRATION_TOKEN=' "$ROOT/.env"; then
-    python3 - "$ROOT/.env" "$TOKEN" <<'PY'
+  # Песочница: .env в корне и KEYCLOAK_REGISTRATION_TOKEN (compose.yaml). Установка (deploy/compose.yaml): AUTH_DIR/.env и AUTH_REGISTRATION_TOKEN — другое имя, чем в песочнице.
+  ENV_FILE="$ROOT/.env"
+  ENV_KEY=KEYCLOAK_REGISTRATION_TOKEN
+  RESTART=(docker compose --project-directory "$ROOT" up -d --force-recreate --wait auth-service)
+  if [ -n "${AUTH_DIR:-}" ]; then
+    ENV_FILE="$AUTH_DIR/.env"
+    ENV_KEY=AUTH_REGISTRATION_TOKEN
+    RESTART=("$ROOT/scripts/project/compose-all.sh" up -d --force-recreate --wait auth-service)
+  fi
+  [ -f "$ENV_FILE" ] || { echo "Нет файла $ENV_FILE" >&2; exit 1; }
+  if grep -q "^$ENV_KEY=" "$ENV_FILE"; then
+    python3 - "$ENV_FILE" "$ENV_KEY" "$TOKEN" <<'PY'
 import re, sys
-path, token = sys.argv[1], sys.argv[2]
+path, key, token = sys.argv[1], sys.argv[2], sys.argv[3]
 text = open(path).read()
-open(path, "w").write(re.sub(r"(?m)^KEYCLOAK_REGISTRATION_TOKEN=.*$", "KEYCLOAK_REGISTRATION_TOKEN=" + token, text))
+open(path, "w").write(re.sub(r"(?m)^" + re.escape(key) + r"=.*$", lambda _: key + "=" + token, text))
 PY
   else
-    printf '\nKEYCLOAK_REGISTRATION_TOKEN=%s\n' "$TOKEN" >> "$ROOT/.env"
+    printf '\n%s=%s\n' "$ENV_KEY" "$TOKEN" >> "$ENV_FILE"
   fi
-  docker compose --project-directory "$ROOT" up -d --force-recreate --wait auth-service > /dev/null 2>&1
-  echo "Разрешение записано в .env, сервис перезапущен (клиентов: ${COUNT:-100})"
+  "${RESTART[@]}" > /dev/null 2>&1
+  echo "Разрешение записано в $ENV_FILE ($ENV_KEY), сервис перезапущен (клиентов: ${COUNT:-100})"
 elif [ "${1:-}" = "--store" ]; then
   secret_set "KEYCLOAK_REGISTRATION_TOKEN=$TOKEN"
   restart auth-service

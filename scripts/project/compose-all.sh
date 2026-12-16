@@ -10,6 +10,8 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 DIR="${AUTH_DIR:-$ROOT/deploy}"
 ARGS=(--project-directory "$DIR" -f "$DIR/compose.yaml")
 [ -f "$DIR/.env" ] && ARGS+=(--env-file "$DIR/.env")
+# Прокси установки (Caddy перед сервисами), если он описан рядом: compose.proxy.yaml (20.10; раньше его нужно было указывать руками).
+[ -f "$DIR/compose.proxy.yaml" ] && ARGS+=(-f "$DIR/compose.proxy.yaml")
 if [ -d "$DIR/projects" ]; then
   for FILE in "$DIR"/projects/*/compose.yaml; do
     [ -f "$FILE" ] && ARGS+=(-f "$FILE")

@@ -307,7 +307,7 @@ realm (`eventsExpiration`, в шаблоне — 30 дней); сервис ег
 |---|---|
 | `Installation__Role` | `Project` (по умолчанию) или `Staff` — экземпляр входа сотрудников |
 | `Installation__StaffLogin` | админка проекта входит через вход сотрудников; `AUTH_STAFF_LOGIN` |
-| `Installation__Projects__N__Code/Name/Url` | список проектов для переключателя |
+| `Installation__Projects__N__Code/Name/Url` | список проектов для переключателя; у действующего сервиса его пишет `add-project.py --existing` в `installation-projects.env` (основной `compose.yaml` читает файл сам), у экземпляров проектов — `projects/<код>/compose.yaml` |
 | `StaffDirectory__ServiceUrl`, `TokenUrl`, `ClientId`, `ClientSecret` | узкий ключ «пригласить коллегу» к сервису входа сотрудников |
 
 ## Почему у Development и Docker разные адреса

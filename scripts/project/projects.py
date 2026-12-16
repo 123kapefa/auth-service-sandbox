@@ -7,7 +7,8 @@
   compose.yaml — экземпляр сервиса входа и его мигратор (имена auth-service-<код>, auth-migrator-<код>); подключается ключом -f рядом с основным compose.yaml
                  (scripts/project/compose-all.sh делает это сам: docker compose с основным файлом и файлами всех проектов);
   env          — секреты экземпляра (секрет клиента проекта, ключ проекта во входе сотрудников); права 600, в git не кладётся;
-  nginx.conf   — серверный блок для адреса проекта (https, прокси на порт экземпляра);
+  nginx.conf   — серверный блок для адреса проекта (https, прокси на порт экземпляра); Caddyfile — то же для Caddy (блок адреса проекта);
+  (рядом) keycloak-realms.conf и keycloak-realms.caddy — realm всех проектов для блока Keycloak; AUTH_DIR/installation-projects.env — список проектов для действующего сервиса;
 реестр — единственный источник правды: render пересобирает все файлы, повторный запуск ничего не меняет.
 
 Что у каждого проекта своё: realm Keycloak (клиенты auth-api и auth-bff), экземпляр сервиса (тот же образ), база данных на общем сервере Postgres (auth_service_<код>),
@@ -226,6 +227,38 @@ server {{
 """
 
 
+def render_caddy(entry):
+    """Блок Caddy для адреса проекта: https и сертификат Caddy берёт сам, запросы идут на экземпляр по имени в сети compose (20.10)."""
+    return f"""# Сгенерировано scripts/project/projects.py. Сервис входа проекта «{entry['name']}»: добавьте в Caddyfile установки (вместо nginx.conf, если прокси — Caddy).
+{entry['domain']} {{
+	reverse_proxy {service_name(entry)}:8080
+}}
+"""
+
+
+def render_caddy_realms(entries):
+    """Что добавить в блок Keycloak в Caddyfile (deploy/proxy/Caddyfile.example): realm всех проектов вместо одного кода (20.10)."""
+    paths = " ".join(f"/realms/{entry['code']} /realms/{entry['code']}/*" for entry in entries)
+    return f"""# Сгенерировано scripts/project/projects.py. В блоке Keycloak (id.…) замените строку «@project path …» этой:
+@project path {paths} /resources/*
+"""
+
+
+def render_installation_projects(entries):
+    """Список проектов для действующего сервиса основного compose.yaml (env_file installation-projects.env): переключатель проектов; пусто — если действующего проекта
+    со входом сотрудников нет."""
+    if not staff_entry(entries) or not any(entry.get("external") for entry in entries):
+        return ""
+    lines = ["# Сгенерировано scripts/project/projects.py (add-project.py --existing). Не править руками: список проектов для переключателя действующего сервиса."]
+    for index, other in enumerate(entry for entry in entries if entry["code"] != STAFF):
+        lines += [
+            f"Installation__Projects__{index}__Code={other['code']}",
+            f"Installation__Projects__{index}__Name={other['name'].replace('$', '$$')}",
+            f"Installation__Projects__{index}__Url=https://{other['domain']}",
+        ]
+    return "\n".join(lines) + "\n"
+
+
 def render_keycloak_realms(entries):
     """Что добавить в серверный блок Keycloak (deploy/proxy/nginx.conf.example): по два location на realm каждого проекта."""
     out = ["# Сгенерировано scripts/project/projects.py. Добавьте в серверный блок Keycloak (id.…) вместо location с кодом проекта из deploy/proxy/nginx.conf.example:"]
@@ -250,7 +283,15 @@ def render(entries):
         directory.mkdir(parents=True, exist_ok=True)
         (directory / "compose.yaml").write_text(render_compose(entry, entries), encoding="utf-8")
         (directory / "nginx.conf").write_text(render_nginx(entry), encoding="utf-8")
+        (directory / "Caddyfile").write_text(render_caddy(entry), encoding="utf-8")
     (base / "keycloak-realms.conf").write_text(render_keycloak_realms(entries), encoding="utf-8")
+    (base / "keycloak-realms.caddy").write_text(render_caddy_realms(entries), encoding="utf-8")
+    existing = render_installation_projects(entries)
+    target = install_dir() / "installation-projects.env"
+    if existing:
+        target.write_text(existing, encoding="utf-8")
+    elif target.exists():
+        target.unlink()
     (base / ".gitignore").write_text("*/env\n", encoding="utf-8")
 
 

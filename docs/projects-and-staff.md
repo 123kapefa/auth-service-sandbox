@@ -53,7 +53,7 @@ scripts/project/compose-all.sh up -d
 ```
 
 `add-project.py` проверяет код и домен, создаёт realm из шаблона, связывает проект со входом сотрудников, записывает проект в реестр
-(`AUTH_DIR/projects/registry.json`, по умолчанию `deploy/`) и собирает файлы: `projects/<код>/compose.yaml`, `nginx.conf`, общий `keycloak-realms.conf`.
+(`AUTH_DIR/projects/registry.json`, по умолчанию `deploy/`) и собирает файлы: `projects/<код>/compose.yaml`, `nginx.conf` и `Caddyfile` (блок адреса проекта для того прокси, который у вас), общие `keycloak-realms.conf` и `keycloak-realms.caddy` (realm всех проектов в блок Keycloak). Для действующего проекта (`--existing`) список проектов для переключателя пишется в `installation-projects.env` рядом с `.env`, переписывать его в `.env` не нужно. Реестр `registry.json` — список записей, не словарь. `scripts/project/compose-all.sh` сам подключает `compose.proxy.yaml`, если он лежит рядом с `compose.yaml`.
 Порядок добавления любой: если `staff` добавили позже, уже добавленные проекты связываются с ним тогда же (или `--connect`). Файлы — производные от реестра,
 руками их не правят; секреты (`projects/<код>/env`, права 600) не затираются и в git не попадают.
 

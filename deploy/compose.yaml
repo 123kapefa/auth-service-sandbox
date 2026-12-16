@@ -186,6 +186,9 @@ services:
   auth-service:
     image: ${AUTH_REGISTRY:-}platform-auth-service:${AUTH_VERSION:?нужен AUTH_VERSION}
     init: true
+    env_file:
+      - path: ./installation-projects.env
+        required: false
     ports:
       - "${AUTH_BIND:-127.0.0.1}:${AUTH_SERVICE_PORT:-8080}:8080"
     environment:
@@ -230,6 +233,8 @@ services:
       # Вход сотрудников (19.9, ADR 0039; docs/tech/adr/0039-projects-and-staff-login.md, «Реализация 19.9»): включается после перехода scripts/project/adopt-staff.py.
       # По умолчанию выключено — установка работает как раньше. Значения печатает scripts/project/add-project.py --existing.
       Installation__StaffLogin: ${AUTH_STAFF_LOGIN:-false}
+      # Список проектов для переключателя (Installation__Projects__N__*) пишет scripts/project/add-project.py --existing в installation-projects.env рядом с .env: в environment
+      # его не задать, число проектов заранее неизвестно (env_file ниже; файла нет — список пуст).
       StaffDirectory__ServiceUrl: ${AUTH_STAFF_SERVICE_URL:-}
       StaffDirectory__TokenUrl: ${AUTH_STAFF_TOKEN_URL:-}
       StaffDirectory__ClientId: ${AUTH_STAFF_CLIENT_ID:-}

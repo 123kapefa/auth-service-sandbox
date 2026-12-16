@@ -69,6 +69,21 @@ def part_files():
         realms = (work / "projects/keycloak-realms.conf").read_text(encoding="utf-8")
         check("в блок Keycloak попадают realm всех проектов (по сегментам, без префикса-обхода)", all(f"location = /realms/{c} " in realms for c in ("staff", "shop", "crm")), True)
 
+        caddy = (work / "projects/shop/Caddyfile").read_text(encoding="utf-8")
+        check("Caddy: блок домена проекта и экземпляр по имени в сети compose (20.10)", ("shop.company.com {" in caddy, "reverse_proxy auth-service-shop:8080" in caddy), (True, True))
+        caddy_realms = (work / "projects/keycloak-realms.caddy").read_text(encoding="utf-8")
+        check("Caddy: realm всех проектов в одном матчере, без префикса-обхода", all(f"/realms/{c} /realms/{c}/*" in caddy_realms for c in ("staff", "shop", "crm")) and "/realms/shop*" not in caddy_realms, True)
+        import projects as projects_module
+        sample = [
+            {"code": "staff", "name": "Сотрудники", "domain": "admin.company.com", "role": "Staff"},
+            {"code": "old", "name": "Старый $ проект", "domain": "old.company.com", "role": "Project", "external": True},
+            {"code": "shop", "name": "Магазин", "domain": "shop.company.com", "role": "Project"},
+        ]
+        listing = projects_module.render_installation_projects(sample)
+        check("список проектов для действующего сервиса: без staff, $ экранирован (env_file), домены https (20.10)",
+              ("Installation__Projects__0__Code=old" in listing, "Installation__Projects__1__Code=shop" in listing, "Installation__Projects__0__Name=Старый $$ проект" in listing, "staff" in listing.split("# ", 1)[-1].split("\n", 1)[-1]), (True, True, True, False))
+        check("нет действующего проекта — списка нет", projects_module.render_installation_projects([sample[0], sample[2]]), "")
+
         compose = subprocess.run([str(ROOT / "scripts/project/compose-all.sh"), "config", "--services"], capture_output=True, text=True, env={**os.environ, "AUTH_DIR": str(work)}, check=False)
         services = set(compose.stdout.split())
         check("docker compose собирает основной файл и файлы проектов", {"auth-service-staff", "auth-service-shop", "auth-service-crm", "auth-migrator-shop", "auth-keycloak"} <= services, True)
