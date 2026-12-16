@@ -221,7 +221,7 @@ def run(master):
     check("подпись токенов входа сотрудников проверяется по JWKS", (cfg.get("validateSignature"), cfg.get("useJwksUrl")), ("true", "true"))
     check("синхронизация FORCE", cfg.get("syncMode"), "FORCE")
     check("кнопки на публичной странице входа проекта нет", idp.get("hideOnLogin") or cfg.get("hideOnLogin") == "true", True)
-    check("почте staff не доверяем", idp.get("trustEmail"), False)
+    check("подтверждённость почты берётся из токена staff (trustEmail)", idp.get("trustEmail"), True)
     client = staff.client(f"{SHOP}-broker")
     check("back-channel logout клиента проекта → плагин проекта", client["attributes"].get("backchannel.logout.url"),
           f"{KC_INTERNAL}/realms/{SHOP}/platform-staff-logout")
@@ -404,11 +404,12 @@ def run(master):
     check("адрес, его подтверждение и номер рабочего аккаунта записаны в аккаунт проекта",
           (attributes.get("staff_email"), attributes.get("staff_email_verified"), attributes.get("staff_phone")),
           (["gina@staff-check.test"], ["true"], ["+79990000123"]))
-    check("почта самого аккаунта проекта не доверена (trustEmail=false): не подтверждена", (mine or {}).get("emailVerified"), False)
+    check("почта аккаунта проекта подтверждена, как в staff (trustEmail, 20.4)", (mine or {}).get("emailVerified"), True)
     hank = add_staff_user(staff, "hank", email_verified=False)
     _, q = browser_login("hank")
     attributes = (shop_user_of(hank) or {}).get("attributes") or {}
     check("неподтверждённая почта staff передаётся как неподтверждённая", attributes.get("staff_email_verified"), ["false"])
+    check("неподтверждённая почта staff не становится подтверждённой в проекте (20.4)", (shop_user_of(hank) or {}).get("emailVerified"), False)
     check("номера нет — атрибута нет", "staff_phone" in attributes, False)
     # Атрибуты ставит только вход сотрудников: человек не может их выставить сам (политика неуправляемых атрибутов).
     check("политика неуправляемых атрибутов проекта — только админ", shop.call("GET", "/users/profile").get("unmanagedAttributePolicy"), "ADMIN_EDIT")

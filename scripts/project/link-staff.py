@@ -97,8 +97,10 @@ def project_provider(project, staff_realm, public, internal, client_id, secret):
     }
     existing = admin.call("GET", f"/identity-provider/instances/{ALIAS}", ok=(404,))
     provider = {"alias": ALIAS, "displayName": "Вход сотрудников", "providerId": "oidc", "enabled": True, "hideOnLogin": True,
-                # Почте staff не доверяем: аккаунт проекта с той же почтой не получит рабочий аккаунт «молча» (первый вход проверяет, что человек владеет и им).
-                "trustEmail": False, "storeToken": False, "linkOnly": False, "config": config}
+                # trustEmail=true в Keycloak 26.4.7: подтверждённость почты берётся из claim `email_verified` подписанного токена staff (claim есть всегда:
+                # его кладёт клиент проекта в staff), при каждом входе (FORCE). Привязку к существующему аккаунту проекта по почте это не меняет — её по-прежнему
+                # подтверждает первый вход (ADR 0039, «Реализация 20.4»).
+                "trustEmail": True, "storeToken": False, "linkOnly": False, "config": config}
     if existing is None:
         admin.call("POST", "/identity-provider/instances", provider)
     else:
