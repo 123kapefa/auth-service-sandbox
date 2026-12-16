@@ -6,6 +6,7 @@ import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.UriInfo;
 
 import org.jboss.logging.Logger;
+import org.keycloak.authentication.AuthenticationProcessor;
 import org.keycloak.authentication.RequiredActionContext;
 import org.keycloak.authentication.RequiredActionProvider;
 import org.keycloak.common.ClientConnection;
@@ -180,7 +181,12 @@ public final class AdminSecondFactorAction implements RequiredActionProvider {
         boolean sessionPassed = ConsentChannel.SESSION.equals(channel) && ssoSessionPassed(context);
         // Вход через вход сотрудников с отметкой фактора: пароль и второй фактор человек уже подтвердил там (ADR 0039).
         var notes = context.getAuthenticationSession().getUserSessionNotes();
-        boolean staffFactor = AdminSecondFactorRules.staffFactor(channel, notes.get(SecondFactorAt.STAFF_NOTE), notes.get(AdminSecondFactorRules.STAFF_FACTOR_NOTE));
+        boolean viaStaffBroker = StaffOnlyRules.viaStaff(context.getAuthenticationSession().getAuthNote(AuthenticationProcessor.BROKER_USER_ID),
+            AppRolesMapper.staffLinkUserId(context.getSession(), user));
+        boolean staffFactor = AdminSecondFactorRules.staffFactor(channel, notes.get(SecondFactorAt.STAFF_NOTE), notes.get(AdminSecondFactorRules.STAFF_FACTOR_NOTE), viaStaffBroker);
+        if (!staffFactor && ConsentChannel.external(StaffOnlyRules.STAFF_ALIAS).equals(channel) && !viaStaffBroker) {
+            LOG.debugf("Канал входа сотрудников без совпадения идентификатора брокера с привязкой: отметка фактора не принимается (пользователь %s)", user.getId());
+        }
         return new State(
             AdminSecondFactorRules.evaluate(true, false, true, totp, hasPasskey(user), passkeysSignInEnabled(realm), channel, sessionPassed, staffFactor),
             true, totp, channel, staffFactor);

@@ -122,7 +122,7 @@ class AdminSecondFactorRulesTest {
     @Test
     void staffLoginWithFactor_satisfiesTheRequirement_forAnyCredentials() {
         String staff = ConsentChannel.external("staff");
-        assertTrue(AdminSecondFactorRules.staffFactor(staff, "1797355000", null));
+        assertTrue(AdminSecondFactorRules.staffFactor(staff, "1797355000", null, true));
         for (boolean totp : new boolean[] {false, true}) {
             for (boolean key : new boolean[] {false, true}) {
                 assertEquals(NONE, AdminSecondFactorRules.evaluate(true, false, true, totp, key, true, staff, false, true), "totp=" + totp + " key=" + key);
@@ -131,26 +131,36 @@ class AdminSecondFactorRulesTest {
     }
 
     @Test
+    void staffFactor_notAcceptedWhenLoginBrokerDoesNotMatchTheStaffLink() {
+        String staff = ConsentChannel.external(StaffOnlyRules.STAFF_ALIAS);
+        // Привязка staff к открытой сессии (idp_link) ставит заметку канала и отметки, но заметку брокера входа — нет (20.15).
+        assertFalse(AdminSecondFactorRules.staffFactor(staff, "1797355000", null, false));
+        assertFalse(AdminSecondFactorRules.staffFactor(staff, null, "true", false));
+        assertTrue(AdminSecondFactorRules.staffFactor(staff, "1797355000", null, true));
+        assertTrue(AdminSecondFactorRules.staffFactor(staff, null, "true", true));
+    }
+
+    @Test
     void staffFactor_needsStaffChannelAndPositiveTime() {
         String staff = ConsentChannel.external("staff");
-        assertTrue(AdminSecondFactorRules.staffFactor(staff, " 1797355000 ", null));
-        assertFalse(AdminSecondFactorRules.staffFactor(staff, null, null));
-        assertFalse(AdminSecondFactorRules.staffFactor(staff, "", null));
-        assertFalse(AdminSecondFactorRules.staffFactor(staff, "0", null));
-        assertFalse(AdminSecondFactorRules.staffFactor(staff, "-5", null));
-        assertFalse(AdminSecondFactorRules.staffFactor(staff, "abc", null));
+        assertTrue(AdminSecondFactorRules.staffFactor(staff, " 1797355000 ", null, true));
+        assertFalse(AdminSecondFactorRules.staffFactor(staff, null, null, true));
+        assertFalse(AdminSecondFactorRules.staffFactor(staff, "", null, true));
+        assertFalse(AdminSecondFactorRules.staffFactor(staff, "0", null, true));
+        assertFalse(AdminSecondFactorRules.staffFactor(staff, "-5", null, true));
+        assertFalse(AdminSecondFactorRules.staffFactor(staff, "abc", null, true));
         // другой провайдер, пароль, код и открытая сессия — не вход сотрудников, даже с чужой отметкой
         for (String channel : new String[] {ConsentChannel.external("yandex"), ConsentChannel.PASSWORD, ConsentChannel.PHONE_CODE,
                 ConsentChannel.EMAIL_CODE, ConsentChannel.PASSKEY, ConsentChannel.SESSION}) {
-            assertFalse(AdminSecondFactorRules.staffFactor(channel, "1797355000", "true"), channel);
+            assertFalse(AdminSecondFactorRules.staffFactor(channel, "1797355000", "true", true), channel);
         }
     }
 
     @Test
     void staffLoginWithoutFactorMark_isTreatedLikeAnyExternalLogin() {
         String staff = ConsentChannel.external("staff");
-        assertEquals(SETUP, AdminSecondFactorRules.evaluate(true, false, true, false, false, true, staff, false, AdminSecondFactorRules.staffFactor(staff, null, null)));
-        assertEquals(SIGN_IN_WITH_KEY, AdminSecondFactorRules.evaluate(true, false, true, false, true, true, staff, false, AdminSecondFactorRules.staffFactor(staff, "0", null)));
+        assertEquals(SETUP, AdminSecondFactorRules.evaluate(true, false, true, false, false, true, staff, false, AdminSecondFactorRules.staffFactor(staff, null, null, true)));
+        assertEquals(SIGN_IN_WITH_KEY, AdminSecondFactorRules.evaluate(true, false, true, false, true, true, staff, false, AdminSecondFactorRules.staffFactor(staff, "0", null, true)));
     }
 
     @Test
@@ -164,16 +174,16 @@ class AdminSecondFactorRulesTest {
     @Test
     void staffFactorNote_satisfiesWithoutMfaAt_onlyInStaffChannel() {
         String staff = ConsentChannel.external("staff");
-        assertTrue(AdminSecondFactorRules.staffFactor(staff, null, "true"));
-        assertTrue(AdminSecondFactorRules.staffFactor(staff, "0", " true "));
-        assertFalse(AdminSecondFactorRules.staffFactor(staff, null, "false"));
-        assertFalse(AdminSecondFactorRules.staffFactor(staff, null, ""));
-        assertFalse(AdminSecondFactorRules.staffFactor(staff, null, "yes"));
+        assertTrue(AdminSecondFactorRules.staffFactor(staff, null, "true", true));
+        assertTrue(AdminSecondFactorRules.staffFactor(staff, "0", " true ", true));
+        assertFalse(AdminSecondFactorRules.staffFactor(staff, null, "false", true));
+        assertFalse(AdminSecondFactorRules.staffFactor(staff, null, "", true));
+        assertFalse(AdminSecondFactorRules.staffFactor(staff, null, "yes", true));
         for (String channel : new String[] {ConsentChannel.external("yandex"), ConsentChannel.external("esia"), ConsentChannel.PASSWORD,
                 ConsentChannel.PHONE_CODE, ConsentChannel.EMAIL_CODE, ConsentChannel.SESSION}) {
-            assertFalse(AdminSecondFactorRules.staffFactor(channel, null, "true"), channel);
+            assertFalse(AdminSecondFactorRules.staffFactor(channel, null, "true", true), channel);
         }
-        assertEquals(NONE, AdminSecondFactorRules.evaluate(true, false, true, false, false, true, staff, false, AdminSecondFactorRules.staffFactor(staff, null, "true")));
+        assertEquals(NONE, AdminSecondFactorRules.evaluate(true, false, true, false, false, true, staff, false, AdminSecondFactorRules.staffFactor(staff, null, "true", true)));
     }
 
     @Test

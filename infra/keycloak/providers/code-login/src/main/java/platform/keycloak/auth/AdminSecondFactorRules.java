@@ -139,11 +139,15 @@ final class AdminSecondFactorRules {
      * (код из приложения или ключ в этом входе; заметка {@link SecondFactorAt#STAFF_NOTE}), либо отметка {@link #STAFF_FACTOR_NOTE}={@code true} (фактор есть у рабочего аккаунта:
      * его уже спросили или только что настроили, без чего вход сотрудников не завершается). Нет ни того ни другого — не предъявлен.
      * <p>
-     * Безопасность: канал берётся из заметки identity_provider, а её можно поставить и задним числом (привязка провайдера к открытой сессии), но отметку ставит только маппер
-     * провайдера staff при самом входе через него, а вне этого канала она не учитывается.
+     * Безопасность (20.15): канал берётся из заметки identity_provider, а её можно поставить и задним числом (привязка провайдера к открытой сессии, {@code kc_action=idp_link}),
+     * и отметки при привязке пишут те же мапперы. Поэтому кроме канала нужно, чтобы вход сам шёл через вход сотрудников по привязке этого аккаунта: идентификатор брокера входа
+     * равен {@code staff.<пользователь у провайдера из привязки>} ({@link StaffOnlyRules#viaStaff}, как для прав управления). Заметку брокера Keycloak ставит при завершении входа
+     * через провайдера, а привязка к открытой сессии — нет.
+     *
+     * @param viaStaffBroker идентификатор брокера входа совпал с привязкой рабочего аккаунта ({@link StaffOnlyRules#viaStaff})
      */
-    static boolean staffFactor(String channel, String staffMfaAt, String staffFactorNote) {
-        if (!ConsentChannel.external(StaffOnlyRules.STAFF_ALIAS).equals(channel)) {
+    static boolean staffFactor(String channel, String staffMfaAt, String staffFactorNote, boolean viaStaffBroker) {
+        if (!viaStaffBroker || !ConsentChannel.external(StaffOnlyRules.STAFF_ALIAS).equals(channel)) {
             return false;
         }
         if (staffFactorNote != null && "true".equals(staffFactorNote.trim())) {

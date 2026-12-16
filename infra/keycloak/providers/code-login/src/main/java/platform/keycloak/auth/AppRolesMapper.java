@@ -176,7 +176,7 @@ public final class AppRolesMapper extends AbstractOIDCProtocolMapper
         claims.putIfAbsent("role", List.of());
     }
 
-    private static String staffLinkUserId(KeycloakSession session, UserModel user) {
+    static String staffLinkUserId(KeycloakSession session, UserModel user) {
         org.keycloak.models.FederatedIdentityModel link = session.users().getFederatedIdentity(session.getContext().getRealm(), user, StaffOnlyRules.STAFF_ALIAS);
         return link == null ? null : link.getUserId();
     }
