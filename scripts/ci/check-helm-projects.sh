@@ -31,6 +31,7 @@ HOSTS=$(echo "$OUT" | grep -E '^    - host: ' | sed -E 's/^    - host: //' | sor
 [ "$HOSTS" = "admin.company.com crm.company.com id.company.com shop.company.com " ] && ok "адреса: по домену на проект и Keycloak" || bad "адреса: $HOSTS"
 grep -q 'name: StaffDirectory__ClientSecret' <<<"$OUT" && grep -q 'key: STAFFDIR_CLIENT_SECRET_SHOP' <<<"$OUT" && grep -q 'key: AUTH_BFF_CLIENT_SECRET_CRM' <<<"$OUT" && ok "секреты проектов — ключи с кодом проекта" || bad "секреты проектов"
 grep -q 'value: Staff' <<<"$OUT" && grep -q 'name: Installation__StaffLogin' <<<"$OUT" && ok "роль Staff у входа сотрудников, StaffLogin у проектов" || bad "роли экземпляров"
+grep -q 'name: FirstSetup__Enabled' <<<"$OUT" && ok "у проектов со входом сотрудников первичная настройка выключена (20.11)" || bad "FirstSetup__Enabled у проектов"
 
 refused() {
   local name=$1; shift

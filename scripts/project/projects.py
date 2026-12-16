@@ -119,6 +119,8 @@ def _env_lines(entry, entries):
         lines.append("Installation__Role: Staff")
     elif staff:
         lines.append('Installation__StaffLogin: "true"')
+        # Админов проекта со входом сотрудников назначают в «Сотрудниках»: первичная настройка (код в журнале) здесь не нужна и не должна уводить вход на /setup/ (20.11).
+        lines.append('FirstSetup__Enabled: "false"')
         lines += [
             f"StaffDirectory__ServiceUrl: http://{service_name(staff)}:8080",
             f"StaffDirectory__TokenUrl: {KEYCLOAK_INTERNAL}/realms/{STAFF}/protocol/openid-connect/token",

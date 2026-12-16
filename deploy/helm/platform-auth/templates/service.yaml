@@ -34,6 +34,7 @@
 {{- $env = append $env "- name: Installation__Role\n  value: Staff" }}
 {{- else if $staffEntry }}
 {{- $env = append $env "- name: Installation__StaffLogin\n  value: \"true\"" }}
+{{- $env = append $env "- name: FirstSetup__Enabled\n  value: \"false\"" }}
 {{- $env = append $env (printf "- name: StaffDirectory__ServiceUrl\n  value: %s" (printf "http://%s-service-staff:8080" $base | quote)) }}
 {{- $env = append $env (printf "- name: StaffDirectory__TokenUrl\n  value: %s" (printf "%s/realms/staff/protocol/openid-connect/token" (include "auth.keycloakInternalUrl" $root) | quote)) }}
 {{- $env = append $env (printf "- name: StaffDirectory__ClientId\n  value: %s" (printf "%s-colleagues" $code | quote)) }}

@@ -222,8 +222,9 @@ public sealed class AuthServiceWebFactory : WebApplicationFactory<Program>
         // Фоновая очистка по срокам хранения в обычных тестах выключена (иначе она бы чистила данные посреди теста); её проверяет RetentionTests, вызывая круг напрямую.
         builder.UseSetting("Retention:RunEveryMinutes", "0");
         builder.UseSetting("Retention:RunEverySeconds", "0");
-        // Первичная настройка (16.1.1): фоновый выпуск кода при старте мешал бы тестам; его проверяют отдельные тесты, а в тестах экрана код выпускает сам тест.
-        builder.UseSetting("FirstSetup:Enabled", "false");
+        // Первичная настройка (16.1.1): сама настройка включена (с 20.11 выключенная настройка не открывается, даже если код выпущен), а фоновый выпуск кода при старте
+        // мешал бы тестам и убран ниже; его проверяют отдельные тесты, а в тестах экрана код выпускает сам тест.
+        builder.UseSetting("FirstSetup:Enabled", "true");
         // Ссылка «Устройства» в письме о новом устройстве строится от настроенного адреса сервиса, а не от заголовка Host запроса.
         builder.UseSetting("Notifications:PublicBaseUrl", "https://id.example.test");
         builder.ConfigureLogging(logging => logging.AddProvider(Logs));
@@ -236,6 +237,7 @@ public sealed class AuthServiceWebFactory : WebApplicationFactory<Program>
                 options.ConfigurationManager = new StaticConfigurationManager<OpenIdConnectConfiguration>(configuration);
             });
             services.AddTransient<Framework.Endpoints.IEndpoint, AccessProbeEndpoints>();
+            services.Remove(services.Single(d => d.ImplementationType == typeof(AuthService.Core.Features.FirstSetup.FirstSetupInitializer)));
             services.RemoveAll<IIdentityProvider>();
             services.AddSingleton<IIdentityProvider>(IdentityProvider);
             services.RemoveAll<IAuditLog>();

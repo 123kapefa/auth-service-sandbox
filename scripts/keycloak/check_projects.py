@@ -57,6 +57,7 @@ def part_files():
         check("экземпляр shop смотрит на свою базу и свой realm", ("Database=auth_service_shop" in shop, "/realms/shop" in shop, "defaultDatabase=2" in shop), (True, True, True))
         check("в экземпляре shop нет базы, realm и секретов соседа", ("auth_service_crm" in shop, "/realms/crm" in shop, "crm-colleagues" in shop), (False, False, False))
         check("shop знает, что вход через staff, и список проектов для переключателя", ("Installation__StaffLogin" in shop, "Installation__Projects__1__Code: crm" in shop), (True, True))
+        check("в проекте со входом сотрудников первичная настройка выключена, у staff — нет (20.11)", ('FirstSetup__Enabled: "false"' in shop, "FirstSetup__Enabled" in (work / "projects/staff/compose.yaml").read_text(encoding="utf-8")), (True, False))
         staff = (work / "projects/staff/compose.yaml").read_text(encoding="utf-8")
         check("экземпляр staff: роль Staff, возврат в админку, свой хост для запросов проектов", ("Installation__Role: Staff" in staff, "ReturnUrls__Default: ${AUTH_RETURN_DEFAULT_STAFF:-/admin/}" in staff, "auth-service-staff" in staff.split("AllowedHosts")[1].splitlines()[0]), (True, True, True))
         secrets = {code: (work / f"projects/{code}/env").read_text(encoding="utf-8") for code in ("staff", "shop", "crm")}

@@ -40,6 +40,20 @@ public sealed class FirstSetupHandlerTests : IDisposable
 
     public void Dispose() => _logs.Dispose();
 
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    public async Task IsNeeded_OpenCodeInDatabase_DependsOnEnabledSetting(bool enabled, bool expected)
+    {
+        await IssueAsync(); // код выпущен и открыт в базе (как остаётся после выключения настройки, 20.11)
+        FirstSetupGate gate = new(_store, Options.Create(new FirstSetupOptions { Enabled = enabled }), new FixedTime(s_now), new MemoryCache(new MemoryCacheOptions()));
+        FirstSetupAvailability availability = new(
+            gate, _keycloak, Options.Create(new JwtAuthenticationOptions { Audience = AUDIENCE }), new MemoryCache(new MemoryCacheOptions()),
+            Options.Create(new FirstSetupOptions { Enabled = enabled }));
+
+        Assert.Equal(expected, await availability.IsNeededAsync(CancellationToken.None));
+    }
+
     [Fact]
     public async Task RightCode_CreatesOneAdmin_WithRolePasswordOwnerMarkAndSecondFactor()
     {
@@ -325,7 +339,7 @@ public sealed class FirstSetupHandlerTests : IDisposable
         FirstSetupGate gate = new(_store, Options.Create(new FirstSetupOptions()), new FixedTime(s_now), new MemoryCache(new MemoryCacheOptions()));
         FirstSetupHandler handler = new(
             gate,
-            new FirstSetupAvailability(gate, _keycloak, Options.Create(new JwtAuthenticationOptions { Audience = AUDIENCE }), new MemoryCache(new MemoryCacheOptions())),
+            new FirstSetupAvailability(gate, _keycloak, Options.Create(new JwtAuthenticationOptions { Audience = AUDIENCE }), new MemoryCache(new MemoryCacheOptions()), Options.Create(new FirstSetupOptions())),
             _keycloak,
             _factor,
             _audit,
