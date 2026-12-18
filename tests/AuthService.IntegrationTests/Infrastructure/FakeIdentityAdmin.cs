@@ -107,6 +107,13 @@ public sealed class FakeIdentityAdmin : IIdentityAdmin
         _accounts[user.Id] = _accounts[user.Id] with { User = _accounts[user.Id].User with { CreatedAt = createdAt } };
     }
 
+    /// <summary>Режим ещё не выбирали: в «Keycloak» нет атрибута active_mode (так выглядит приглашённый админ после первого входа).</summary>
+    public void ForgetActiveMode(TestUser user)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+        _accounts[user.Id] = _accounts[user.Id] with { User = _accounts[user.Id].User with { ActiveMode = null } };
+    }
+
     /// <summary>Учётка сервиса проекта (клиент с ключом доступа) — как service-account-… в Keycloak.</summary>
     public void AddServiceAccount(Guid id, string clientId) =>
         _accounts[id] = new Account(

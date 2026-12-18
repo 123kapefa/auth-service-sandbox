@@ -520,6 +520,102 @@ public sealed class LoginFlowTests
         Assert.DoesNotContain(labels, label => label is not null && (label.Contains("secret", StringComparison.Ordinal) || label.Contains("access", StringComparison.Ordinal)));
     }
 
+    // 20.7: вход в /admin включает режим админа сам, если режим ещё не выбирали.
+    [Theory]
+    [InlineData("/admin/", true)]
+    [InlineData("/admin", true)]
+    [InlineData("/admin/users?tab=1", true)]
+    [InlineData("/account/", false)]
+    [InlineData("/administrator/", false)]
+    public async Task Callback_AdminReturn_EnablesAdminModeOnlyWhenNotChosenBefore(string returnTo, bool enabled)
+    {
+        TestUser user = TestUser.AdminInCustomerMode;
+        PrepareAdmin(user, [AuthModes.ADMIN], forgetMode: true);
+        (HttpClient browser, string loginCookie) = await StartLoginAsync(returnTo);
+
+        HttpResponseMessage response = await Callback(browser, loginCookie, $"code=c&state={_keycloak.LastAuthorization!.State}");
+
+        Assert.Equal(returnTo, response.Headers.Location!.ToString());
+        Assert.Equal(enabled ? [(user.Id, "active_mode", "admin")] : [], _factory.IdentityAdmin.AttributeChanges.ToArray());
+        Assert.Equal(enabled ? ["refresh-1"] : [], _keycloak.Refreshes.ToArray());
+    }
+
+    [Fact]
+    public async Task Callback_AdminReturn_ModeAlreadyChosen_NotTouched()
+    {
+        TestUser user = TestUser.AdminInCustomerMode; // сознательно выбрал customer
+        PrepareAdmin(user, [AuthModes.ADMIN], forgetMode: false);
+        (HttpClient browser, string loginCookie) = await StartLoginAsync("/admin/");
+
+        await Callback(browser, loginCookie, $"code=c&state={_keycloak.LastAuthorization!.State}");
+
+        Assert.Empty(_factory.IdentityAdmin.AttributeChanges);
+        Assert.Empty(_keycloak.Refreshes);
+    }
+
+    [Fact]
+    public async Task Callback_AdminReturn_ManagerOnly_EnablesManager()
+    {
+        TestUser user = TestUser.ManagerInCustomerMode;
+        PrepareAdmin(user, [AuthModes.MANAGER], forgetMode: true);
+        (HttpClient browser, string loginCookie) = await StartLoginAsync("/admin/");
+
+        await Callback(browser, loginCookie, $"code=c&state={_keycloak.LastAuthorization!.State}");
+
+        Assert.Equal((user.Id, "active_mode", "manager"), Assert.Single(_factory.IdentityAdmin.AttributeChanges));
+    }
+
+    [Fact]
+    public async Task Callback_AdminReturn_NoAdminRoles_ModeUntouched()
+    {
+        TestUser user = TestUser.Customer;
+        PrepareAdmin(user, [], forgetMode: true);
+        (HttpClient browser, string loginCookie) = await StartLoginAsync("/admin/");
+
+        HttpResponseMessage response = await Callback(browser, loginCookie, $"code=c&state={_keycloak.LastAuthorization!.State}");
+
+        Assert.Equal("/admin/", response.Headers.Location!.ToString());
+        Assert.Empty(_factory.IdentityAdmin.AttributeChanges);
+    }
+
+    [Fact]
+    public async Task Callback_AdminReturn_NarrowCustomRoleBesideAdmin_StillEnablesAdmin()
+    {
+        TestUser user = TestUser.AdminInCustomerMode;
+        PrepareAdmin(user, [AuthModes.ADMIN, "auditor"], forgetMode: true);
+        _factory.IdentityAdmin.AddAppRole("sandbox-api", "auditor", "profile.view", "audit.view");
+        (HttpClient browser, string loginCookie) = await StartLoginAsync("/admin/");
+
+        await Callback(browser, loginCookie, $"code=c&state={_keycloak.LastAuthorization!.State}");
+
+        Assert.Equal((user.Id, "active_mode", "admin"), Assert.Single(_factory.IdentityAdmin.AttributeChanges));
+    }
+
+    [Fact]
+    public async Task Callback_AdminReturn_OnlyNarrowCustomRole_EnablesItsPart()
+    {
+        TestUser user = TestUser.Customer;
+        PrepareAdmin(user, ["auditor"], forgetMode: true);
+        _factory.IdentityAdmin.AddAppRole("sandbox-api", "auditor", "profile.view", "audit.view");
+        (HttpClient browser, string loginCookie) = await StartLoginAsync("/admin/");
+
+        await Callback(browser, loginCookie, $"code=c&state={_keycloak.LastAuthorization!.State}");
+
+        Assert.Equal((user.Id, "active_mode", "auditor"), Assert.Single(_factory.IdentityAdmin.AttributeChanges));
+    }
+
+    private void PrepareAdmin(TestUser user, string[] roles, bool forgetMode)
+    {
+        _factory.IdentityAdmin.Reset();
+        _factory.IdentityAdmin.Add(user, roles);
+        if (forgetMode)
+        {
+            _factory.IdentityAdmin.ForgetActiveMode(user);
+        }
+
+        _keycloak.TokenResult = FakeIdentityProvider.Tokens(_factory.CreateToken(user), "refresh-1");
+    }
+
     private async Task<(HttpClient Browser, string LoginCookie)> StartLoginAsync(string returnTo)
     {
         HttpClient browser = _factory.CreateBrowserClient();

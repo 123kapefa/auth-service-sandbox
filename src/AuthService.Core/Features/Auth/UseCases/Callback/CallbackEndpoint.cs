@@ -1,6 +1,8 @@
 using AuthService.Contracts.Auth;
+using AuthService.Core.Abstractions;
 using AuthService.Core.Features.Auth.Cookies;
 using AuthService.Core.Features.Auth.ReturnUrls;
+using AuthService.Core.Features.Auth.UseCases.SwitchMode;
 using AuthService.Core.Features.Invitations;
 using AuthService.Core.Features.NewDeviceNotices;
 using AuthService.Core.Features.Phone;
@@ -75,6 +77,7 @@ public sealed class CallbackEndpoint : IEndpoint
         [FromServices] SignInMethodsHandler signInMethods,
         [FromServices] ReturnUrlValidator returnUrls,
         [FromServices] InvitationAcceptance invitations,
+        [FromServices] AdminModeOnLogin adminMode,
         CancellationToken cancellationToken)
     {
         LoginState? saved = loginState.Take(httpContext.Request, httpContext.Response);
@@ -125,7 +128,9 @@ public sealed class CallbackEndpoint : IEndpoint
                 : ReturnQuery.With(returnTo, "invitation_error", accepted.Error.Messages.Count > 0 ? accepted.Error.Messages[0].Code : "invitation.failed");
         }
 
-        cookies.SetTokens(httpContext.Response, completed.Value.Tokens, httpContext.Request, viaStaff: saved?.ViaStaff == true);
+        // Вход в админку включает режим админа сам, если режим ещё не выбирали (20.7).
+        TokenSet tokens = await adminMode.ApplyAsync(completed.Value.Tokens, returnUrls.Resolve(returnTo), cancellationToken);
+        cookies.SetTokens(httpContext.Response, tokens, httpContext.Request, viaStaff: saved?.ViaStaff == true);
         // Адрес возврата проверяется ещё раз: он лежит в cookie, выданной до обновления правил проверки (cookie живёт 10 минут).
         return Results.Redirect(ReturnUrlValidator.ToLocation(returnUrls.Resolve(returnTo)));
     }

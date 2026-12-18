@@ -71,6 +71,7 @@ public static class Registration
         services.AddScoped<LogoutHandler>();
         services.AddScoped<BackchannelLogoutHandler>();
         services.AddScoped<SwitchModeHandler>();
+        services.AddScoped<AdminModeOnLogin>();
         services.AddScoped<GetUsersHandler>();
         services.AddScoped<GetUserHandler>();
         services.AddScoped<SetRestrictionHandler>();
