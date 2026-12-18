@@ -3,6 +3,7 @@
 Realm входа для сотрудников (19.2, ADR 0039): рабочие аккаунты тех, кто работает в админках проектов. Realm создаётся тем же скриптом, что и проект
 (scripts/project/create-project.sh staff "Сотрудники" <адрес сервиса входа сотрудников>), а этот скрипт делает из него вход сотрудников:
   - регистрации нет: рабочий аккаунт создаётся только по приглашению коллеги (registrationAllowed=false; повторно проверяется на каждом запуске);
+  - realm помечен platform.staff-realm=true: знакомому рабочему аккаунту без пароля страница входа предлагает код, а не поле пароля (20.5);
   - аккаунт по коду не создаётся (platform.sign-up-by-code=false): вход по коду нужен приглашённому (докажет, что адрес его), а незнакомый адрес рабочий аккаунт не получает;
   - сотрудник сам не удаляет второй фактор и не правит почту и профиль (действия delete_credential, UPDATE_EMAIL, UPDATE_PROFILE выключены, почту правит только админ);
   - второй фактор обязателен: «Настроить приложение-аутентификатор» — действие по умолчанию, оно назначается каждому новому аккаунту и не даёт войти без фактора.
@@ -16,6 +17,7 @@ from keycloak_admin import Admin
 TOTP = "CONFIGURE_TOTP"
 LOCKED_ACTIONS = ("delete_credential", "UPDATE_EMAIL", "UPDATE_PROFILE")
 SIGN_UP_BY_CODE = "platform.sign-up-by-code"
+STAFF_REALM = "platform.staff-realm"
 
 
 def apply(admin):
@@ -26,10 +28,16 @@ def apply(admin):
         admin.call("PUT", "", {"registrationAllowed": False})
         done.append("регистрация выключена")
     attributes = dict(realm.get("attributes") or {})
-    if attributes.get(SIGN_UP_BY_CODE) != "false":
+    wanted = {
         # Вход по коду нужен приглашённому (докажет адрес), но незнакомый адрес аккаунта не получает (плагин, ProjectSignInRealm.signUpByCode).
-        admin.call("PUT", "", {"attributes": {**attributes, SIGN_UP_BY_CODE: "false"}})
-        done.append("аккаунт по коду не создаётся")
+        SIGN_UP_BY_CODE: ("false", "аккаунт по коду не создаётся"),
+        # Страница входа знакомому рабочему аккаунту без пароля сразу предлагает код, без поля пароля (20.5, плагин LoginSteps.viewForStaff).
+        STAFF_REALM: ("true", "realm помечен как вход сотрудников"),
+    }
+    changed = {key: value for key, (value, _) in wanted.items() if attributes.get(key) != value}
+    if changed:
+        admin.call("PUT", "", {"attributes": {**attributes, **changed}})
+        done.extend(wanted[key][1] for key in changed)
     action = admin.call("GET", f"/authentication/required-actions/{TOTP}")
     if not action.get("enabled") or not action.get("defaultAction"):
         admin.call("PUT", f"/authentication/required-actions/{TOTP}", {**action, "enabled": True, "defaultAction": True})

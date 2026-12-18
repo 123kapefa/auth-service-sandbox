@@ -129,6 +129,17 @@ final class ProjectSignInRealm {
         return !"false".equals(realmAttribute.apply(SIGN_UP_BY_CODE));
     }
 
+    /**
+     * Атрибут realm: «true» — это realm входа сотрудников (ставит setup-staff.py, ADR 0039). Рабочие аккаунты там заводятся без пароля (приглашение, 19.6):
+     * знакомому аккаунту без пароля страница входа сразу предлагает код вместо поля пароля (20.5). В обычных проектах не используется: там страница входа
+     * одинакова для знакомого и незнакомого логина, чтобы нельзя было узнать, есть ли аккаунт.
+     */
+    static final String STAFF_REALM = "platform.staff-realm";
+
+    static boolean staffRealm(java.util.function.Function<String, String> realmAttribute) {
+        return "true".equals(realmAttribute.apply(STAFF_REALM));
+    }
+
     static ProjectSignIn.Method method(CodeTarget.Channel channel) {
         return channel == CodeTarget.Channel.SMS ? ProjectSignIn.Method.PHONE : ProjectSignIn.Method.EMAIL;
     }

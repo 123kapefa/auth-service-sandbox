@@ -119,4 +119,49 @@ class LoginStepsTest {
         assertTrue(view.account());
         assertEquals(List.of(PASSKEY, EMAIL_CODE, PHONE_CODE), view.methods());
     }
+
+    // 20.5: рабочий аккаунт входа сотрудников без пароля видит «Как войти?», а не поле пароля.
+    // Логин — почта (не номер): код только на почту.
+    private static LoginSteps.Account emailOnly(boolean passkey, String... disabled) {
+        return new LoginSteps.Account(true, Set.of(disabled), passkey, true, false);
+    }
+
+    private static LoginSteps.View staff(boolean staffRealm, boolean hasPassword, LoginSteps.Account account, boolean passkeys) {
+        return LoginSteps.viewForStaff(staffRealm, hasPassword, EMAIL, account, passkeys, true);
+    }
+
+    @Test
+    void staffAccountWithoutPassword_seesMethodsInsteadOfPasswordField() {
+        assertEquals(new LoginSteps.View(false, List.of(EMAIL_CODE), true), staff(true, false, emailOnly(false), false));
+    }
+
+    @Test
+    void staffAccountWithPassword_keepsPasswordField() {
+        assertEquals(LoginSteps.view(EMAIL, emailOnly(false), false), staff(true, true, emailOnly(false), false));
+    }
+
+    @Test
+    void ordinaryProject_accountWithoutPassword_isNotRevealed() {
+        // Вне входа сотрудников страница одинакова для знакомого и незнакомого логина: аккаунт без пароля поле пароля не теряет.
+        assertEquals(LoginSteps.view(EMAIL, null, false), staff(false, false, emailOnly(false), false));
+    }
+
+    @Test
+    void staffAccountWithoutPassword_andNoWayToSignInByCode_keepsPasswordField() {
+        // Код на почту выключен, ключа доступа нет: без поля пароля остался бы пустой экран.
+        assertEquals(LoginSteps.view(EMAIL, emailOnly(false, EMAIL_CODE), false), staff(true, false, emailOnly(false, EMAIL_CODE), false));
+        assertTrue(staff(true, false, emailOnly(false, EMAIL_CODE), false).password());
+    }
+
+    @Test
+    void staffAccountWithoutPassword_withPasskeyOnly_seesPasskey() {
+        assertEquals(new LoginSteps.View(false, List.of(PASSKEY), true), staff(true, false, emailOnly(true, EMAIL_CODE), true));
+    }
+
+    @Test
+    void staffRealm_attributeMustBeExactlyTrue() {
+        assertTrue(ProjectSignInRealm.staffRealm(name -> "true"));
+        assertFalse(ProjectSignInRealm.staffRealm(name -> "TRUE"));
+        assertFalse(ProjectSignInRealm.staffRealm(name -> null));
+    }
 }

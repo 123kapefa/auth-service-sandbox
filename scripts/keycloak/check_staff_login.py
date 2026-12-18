@@ -228,6 +228,7 @@ def run(master):
     check("выход из проекта вернётся из staff по адресу провайдера (19.4)", client["attributes"].get("post.logout.redirect.uris"),
           f"{KC}/realms/{SHOP}/broker/staff/endpoint/logout_response")
     check("права управления — только рабочим аккаунтам (режим realm включён)", shop.call("GET", "").get("attributes", {}).get("platform.staff-only-admin"), "true")
+    check("realm staff помечен как вход сотрудников (знакомому аккаунту без пароля — «Как войти?», 20.5)", staff.call("GET", "").get("attributes", {}).get("platform.staff-realm"), "true")
     check("аккаунт по коду в staff не создаётся (приглашённому заводит его проект узким ключом)", staff.call("GET", "").get("attributes", {}).get("platform.sign-up-by-code"), "false")
     locked = {a: (staff.call("GET", f"/authentication/required-actions/{a}", ok=(404,)) or {}).get("enabled") for a in ("delete_credential", "UPDATE_EMAIL", "UPDATE_PROFILE")}
     check("сотрудник сам не удаляет второй фактор и не правит почту и профиль (действия выключены)", locked, {"delete_credential": False, "UPDATE_EMAIL": False, "UPDATE_PROFILE": False})

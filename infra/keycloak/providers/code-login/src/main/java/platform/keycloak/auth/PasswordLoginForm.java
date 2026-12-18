@@ -236,6 +236,7 @@ public final class PasswordLoginForm extends UsernamePasswordForm {
         UserModel user = preset ? context.getUser() : findUser(context, login);
         Optional<CodeTarget.Channel> typed = preset ? Optional.empty() : CodeTarget.parse(login).map(CodeTarget::channel);
         LoginSteps.Account account = null;
+        boolean hasPassword = true;
         if (user != null) {
             SignInMethods.Facts facts = SignInMethods.facts(context.getSession(), context.getRealm(), user);
             Set<String> disabled = new HashSet<>(SignInMethods.effectiveDisabled(facts));
@@ -251,11 +252,13 @@ public final class PasswordLoginForm extends UsernamePasswordForm {
                     }
                 }
             }
+            hasPassword = facts.hasPassword();
             account = new LoginSteps.Account(user.isEnabled(), disabled, facts.hasPasskey(),
                 facts.hasEmail(), user.getUsername().matches(PHONE_LOGIN), passwordOff);
         }
         boolean passwordOn = ProjectSignInRealm.on(context.getSession(), context.getRealm(), ProjectSignIn.Method.PASSWORD);
-        return new Step(user, LoginSteps.view(typed, account, webauthnAuth != null && webauthnAuth.isPasskeysEnabled(), passwordOn));
+        return new Step(user, LoginSteps.viewForStaff(ProjectSignInRealm.staffRealm(context.getRealm()::getAttribute), hasPassword, typed, account,
+            webauthnAuth != null && webauthnAuth.isPasskeysEnabled(), passwordOn));
     }
 
     private static UserModel findUser(AuthenticationFlowContext context, String login) {

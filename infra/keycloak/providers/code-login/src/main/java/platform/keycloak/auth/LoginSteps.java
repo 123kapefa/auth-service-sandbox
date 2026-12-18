@@ -103,6 +103,27 @@ final class LoginSteps {
         return new View(false, List.copyOf(methods), true);
     }
 
+    /**
+     * Шаг 2 с учётом входа сотрудников (20.5): у рабочего аккаунта без пароля поле пароля бессмысленно (ввод даёт общее «неверный пароль»), поэтому в realm
+     * входа сотрудников пароль считается выключенным и страница показывает «Как войти?». Только если так остаётся хотя бы один способ: иначе человеку
+     * достался бы пустой экран (код выключен им или проектом, ключа доступа нет), и остаётся прежнее поле пароля.
+     */
+    static View viewForStaff(boolean staffRealm, boolean hasPassword, Optional<CodeTarget.Channel> typed, Account account,
+                             boolean passkeysEnabled, boolean passwordOn) {
+        if (staffRealm && !hasPassword && account != null && account.enabled() && !account.disabled().contains(SignInMethods.PASSWORD)) {
+            Set<String> disabled = new java.util.LinkedHashSet<>(account.disabled());
+            disabled.add(SignInMethods.PASSWORD);
+            View withoutPassword = view(typed,
+                new Account(true, disabled, account.hasPasskey(), account.hasEmail(), account.phoneLogin(), account.passwordOffInProject()),
+                passkeysEnabled, passwordOn);
+            if (!withoutPassword.methods().isEmpty()) {
+                return withoutPassword;
+            }
+        }
+
+        return view(typed, account, passkeysEnabled, passwordOn);
+    }
+
     static String codeMethod(CodeTarget.Channel channel) {
         return channel == CodeTarget.Channel.SMS ? SignInMethods.PHONE_CODE : SignInMethods.EMAIL_CODE;
     }
