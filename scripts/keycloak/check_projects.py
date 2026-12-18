@@ -7,6 +7,7 @@
 Часть 2 (CHECK_PROJECTS_KEYCLOAK=1, Keycloak по KC; создаёт и удаляет realm staff, check-shop, check-crm): add-project.py по-настоящему — realm, связь со входом сотрудников, ключ
 «создать приглашение коллеги» (токен ключа несёт ровно это право и адресат auth-api), проект не видит людей соседа.
 """
+import importlib.util
 import json
 import os
 import shutil
@@ -98,6 +99,50 @@ def part_files():
         check("служебный код master отказан", add(work, "master", "Другой", "m.company.com", "--no-keycloak").returncode != 0, True)
         check("кириллица и верхний регистр в коде отказаны", add(work, "Магазин", "Другой", "m2.company.com", "--no-keycloak").returncode != 0, True)
         check("после отказов реестр прежний", len(json.loads((work / "projects/registry.json").read_text(encoding="utf-8"))), 3)
+
+        # Смена домена (20.9): сначала план (ничего не пишет), потом изменение, старого домена нигде не остаётся.
+        def change(*args):
+            return subprocess.run([sys.executable, str(ROOT / "scripts/project/change-domain.py"), *args], capture_output=True, text=True,
+                                  env={**os.environ, "AUTH_DIR": str(work)}, check=False)
+
+        before_plan = tree_hash(work)
+        plan = change("shop", "shop.new-company.com", "--no-keycloak")
+        check("смена домена: без --apply ничего не пишется", (plan.returncode, tree_hash(work)), (0, before_plan))
+        check("смена домена: домен занят другим проектом отказан", change("shop", "crm.company.com", "--no-keycloak").returncode != 0, True)
+        check("смена домена: домен с путём отказан", change("shop", "company.com/shop", "--no-keycloak").returncode != 0, True)
+        check("смена домена: неизвестный проект отказан", change("nope", "x.company.com", "--no-keycloak").returncode != 0, True)
+        changed = change("shop", "shop.new-company.com", "--no-keycloak", "--apply")
+        check("смена домена: применено, старого домена не осталось", (changed.returncode, "нигде не найден" in changed.stdout), (0, True))
+        registry = {entry["code"]: entry["domain"] for entry in json.loads((work / "projects/registry.json").read_text(encoding="utf-8"))}
+        check("смена домена: в реестре новый домен, у соседей прежние", registry, {"staff": "admin.company.com", "shop": "shop.new-company.com", "crm": "crm.company.com"})
+        shop_files = {name: (work / "projects/shop" / name).read_text(encoding="utf-8") for name in ("compose.yaml", "nginx.conf", "Caddyfile")}
+        check("смена домена: compose, nginx и Caddyfile экземпляра — на новом домене",
+              ["shop.new-company.com" in text and "shop.company.com" not in text for text in shop_files.values()], [True, True, True])
+        staff_compose = (work / "projects/staff/compose.yaml").read_text(encoding="utf-8")
+        check("смена домена: переключатель проектов у staff показывает новый адрес", ("https://shop.new-company.com" in staff_compose, "https://shop.company.com" in staff_compose), (True, False))
+        check("смена домена: соседний проект и его файлы не тронуты", "crm.company.com" in (work / "projects/crm/nginx.conf").read_text(encoding="utf-8"), True)
+        check("смена домена: повторная проверка «старого не осталось»", change("shop", "shop.new-company.com", "--verify-only", "--old", "shop.company.com", "--no-keycloak").returncode, 0)
+        leftover = change("shop", "shop.new-company.com", "--verify-only", "--old", "crm.company.com", "--no-keycloak")
+        check("смена домена: остатки домена находятся и печатаются без содержимого строк", (leftover.returncode, "осталось: projects/crm/nginx.conf" in leftover.stdout), (1, True))
+        env_before = (work / ".env").read_text(encoding="utf-8")
+        (work / ".env").write_text(env_before + "AUTH_SOMETHING=https://shop.company.com\n", encoding="utf-8")
+        stale = change("shop", "shop.new-company.com", "--verify-only", "--old", "shop.company.com", "--no-keycloak")
+        check("смена домена: остаток в .env находится по номеру строки, без содержимого", (stale.returncode, "осталось: .env:" in stale.stdout, "https://shop" in stale.stdout), (1, True, False))
+        (work / ".env").write_text(env_before, encoding="utf-8")
+
+        spec = importlib.util.spec_from_file_location("change_domain", ROOT / "scripts/project/change-domain.py")
+        change_module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(change_module)
+        old, new = "shop.company.com", "shop.new.com"
+        check("граница домена: целиком, с портом, в адресе и в списке — меняется",
+              [change_module.replace_domain(text, old, new) for text in ("https://shop.company.com/*", "shop.company.com;localhost", "https://shop.company.com:8443/x", "SHOP.COMPANY.COM")],
+              ["https://shop.new.com/*", "shop.new.com;localhost", "https://shop.new.com:8443/x", "shop.new.com"])
+        check("граница домена: поддомен, продолжение имени и более длинный адрес — не трогаются",
+              [change_module.replace_domain(text, old, new) for text in ("https://api.shop.company.com/", "https://shop.company.com.evil.com/", "myshop.company.com", "shop.company.com-x")],
+              ["https://api.shop.company.com/", "https://shop.company.com.evil.com/", "myshop.company.com", "shop.company.com-x"])
+        replaced, count = change_module.replace_in({"redirectUris": ["https://shop.company.com/auth/callback"], "attributes": {"post.logout.redirect.uris": "https://shop.company.com/*##https://other.com/*"}, "n": 1}, old, new)
+        check("замена в клиенте Keycloak: во вложенных значениях, структура сохранена", (count, replaced["attributes"]["post.logout.redirect.uris"], replaced["n"]),
+              (2, "https://shop.new.com/*##https://other.com/*", 1))
     finally:
         shutil.rmtree(work, ignore_errors=True)
 

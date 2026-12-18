@@ -119,6 +119,33 @@ Job-мигратор и правила Ingress. Для установки из �
 
 Сообщите админам заранее, что вход в админку меняется: пароль рабочего аккаунта создаётся человеком при первом входе.
 
+## Сменить адрес проекта
+
+Домен проекта записан в нескольких местах: реестр, настройки экземпляра (`AllowedHosts`, `ReturnUrls__AllowedOrigins`, `Notifications__PublicBaseUrl`), прокси, список проектов у соседей,
+`.env` (для действующего проекта) и клиенты Keycloak (`redirectUris`, `post.logout.redirect.uris` и другие). Одну запись забыть легко: пропущенный `post.logout.redirect.uris` ломает выход
+(`invalid_redirect_uri`, сессии остаются). Поэтому меняют одной командой:
+
+```bash
+scripts/project/change-domain.py shop shop.new-company.com            # план: что и где изменится, ничего не пишет
+scripts/project/change-domain.py shop shop.new-company.com --apply    # изменить и проверить, что старого домена не осталось
+```
+
+| Что | Кто делает |
+|---|---|
+| Реестр, `compose.yaml`, `nginx.conf`, `Caddyfile` экземпляра, список проектов у соседей | команда |
+| `.env` установки (только действующий проект, копия `.env.bak-domain`) | команда |
+| Адреса клиентов (`redirectUris`, `webOrigins`, `rootUrl`, `baseUrl`, `adminUrl`, атрибуты, в том числе `post.logout.redirect.uris`) и атрибуты realm — во всех realm Keycloak (`--no-keycloak` — пропустить) | команда |
+| Проверка «старый домен нигде не остался» (файлы установки и Keycloak; код возврата 1, если остался) | команда |
+| DNS нового домена, сертификат (`certbot certonly --nginx -d <домен>`; Caddy берёт сам) | вручную |
+| Серверный блок прокси на хосте (`projects/<код>/nginx.conf`), `nginx -t && systemctl reload nginx` | вручную |
+| Перезапуск `scripts/project/compose-all.sh up -d` | вручную |
+| Приложения проекта на старом домене: перенастроить сами приложения (адреса клиентов в Keycloak команда заменила) | вручную |
+| Ключи доступа: `webAuthnPolicyRpId` realm привязан к домену; другие поля realm (адрес отправителя почты) | вручную, команда только сообщает |
+| Helm (`values.yaml`: `publicUrls`, `projects[].url`, `returnOrigins`, `allowedHosts`) | вручную |
+
+Меняется домен целиком: поддомен чужого хоста (`api.shop.company.com`) и более длинные адреса не трогаются. Проверку отдельно, после смены:
+`change-domain.py shop shop.new-company.com --verify-only --old shop.company.com`.
+
 ## Важно знать
 
 - Между шагами 2 и 4 вход в `/admin` проекта со `StaffLogin` ведёт во вход сотрудников: админ без рабочего аккаунта в админку не попадёт, хотя права ещё не сняты.
