@@ -18,6 +18,18 @@ public sealed class DemoPageTests(AuthServiceWebFactory factory) : IClassFixture
         Assert.Equal(new Uri("/account/", UriKind.Relative), response.Headers.Location);
     }
 
+    // 20.3: при возврате на корень итог приглашения и статус действия должны дойти до кабинета.
+    [Fact]
+    public async Task Root_KeepsQueryOnRedirectToAccount()
+    {
+        using HttpClient browser = factory.CreateBrowserClient();
+
+        HttpResponseMessage response = await browser.GetAsync(new Uri("/?invitation_error=invitation.address_mismatch&x=1", UriKind.Relative));
+
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.Equal(new Uri("/account/?invitation_error=invitation.address_mismatch&x=1", UriKind.Relative), response.Headers.Location);
+    }
+
     [Fact]
     public async Task Dev_ServesDemoPage_WithoutLogin()
     {
