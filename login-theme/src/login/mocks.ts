@@ -9,7 +9,7 @@ export const { getKcContextMock } = createGetKcContextMock({
     properties: { ...kcEnvDefaults },
   } satisfies KcContextExtension,
   kcContextExtensionPerPage: {
-    "login.ftl": {} as { loginStep?: "login" | "password" | "methods"; loginKinds?: string },
+    "login.ftl": {} as { loginStep?: "login" | "password" | "methods"; loginKinds?: string; staffLoginUrl?: string },
     "platform-update-phone.ftl": { phoneStep: "phone" as "phone" | "code" },
     "platform-consent.ftl": {
       consentUrl: "https://example.com/privacy",

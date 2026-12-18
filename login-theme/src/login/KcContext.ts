@@ -61,6 +61,8 @@ export type KcContextExtensionPerPage = {
     loginAutoStart?: string;
     /** Чем входят в проекте (10.7): «phone,email», «phone» или «email» — подпись поля логина. */
     loginKinds?: string;
+    /** Ссылка на вход сотрудников: человек шёл через него, но вход перезапустился на публичную страницу (20.6). */
+    staffLoginUrl?: string;
   };
   "platform-code-login.ftl": CodeScreen;
   /** Согласие на обработку персональных данных (действие platform-consent, 15.1). */

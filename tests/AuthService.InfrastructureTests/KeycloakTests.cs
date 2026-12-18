@@ -85,6 +85,19 @@ public sealed class KeycloakIdentityProviderTests(InfrastructureFixture fixture)
     }
 
     [Fact]
+    public async Task AuthorizationRequest_StaffHint_AddsRestartMarker()
+    {
+        AuthorizationRequest staff = Success(await IdentityProvider.CreateAuthorizationRequestAsync(
+            s_callback, forceLogin: false, action: null, app: null, idpHint: "staff", CancellationToken.None));
+        AuthorizationRequest other = Success(await IdentityProvider.CreateAuthorizationRequestAsync(
+            s_callback, forceLogin: false, action: null, app: null, idpHint: "yandex", CancellationToken.None));
+
+        Assert.Equal("staff", KeycloakBrowser.Query(staff.Url, "kc_idp_hint"));
+        Assert.Equal("1", KeycloakBrowser.Query(staff.Url, "platform_staff"));
+        Assert.Null(KeycloakBrowser.Query(other.Url, "platform_staff"));
+    }
+
+    [Fact]
     public async Task AuthorizationRequest_PkceS256AndState()
     {
         AuthorizationRequest request = Success(await IdentityProvider.CreateAuthorizationRequestAsync(
