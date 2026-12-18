@@ -248,10 +248,16 @@ public sealed class UserRolesHandler(
             return roles;
         }
 
-        // Режима нет или он больше недоступен — роль по умолчанию, а без неё (в приложении нет ролей для всех) — первая роль.
+        // Режим выбран, но больше недоступен (роль сняли) — роль по умолчанию, а без неё (в приложении нет ролей для всех) — первая роль.
+        // Режима нет вовсе: если у приложения есть роль по умолчанию, не пишем — маппер токена и так берёт её, а пустой атрибут остаётся признаком «режим ещё не выбирали»
+        // (по нему вход в /admin сам включает режим админа, 20.7; раньше запись «customer» при выдаче роли делала приглашённого админа «выбравшим customer», и
+        // автовключение не срабатывало). Нет роли по умолчанию — режим некому подставить, пишем первую роль.
         string? mode = ActiveMode(clientId, user);
         string? fallback = defaults.Count > 0 ? defaults[0] : modes.Count > 0 ? modes[0] : null;
-        if (!string.Equals(mode, fallback, StringComparison.Ordinal) && (mode is null || !modes.Contains(mode, StringComparer.Ordinal)))
+        bool unavailable = mode is null
+            ? defaults.Count == 0 && fallback is not null
+            : !string.Equals(mode, fallback, StringComparison.Ordinal) && !modes.Contains(mode, StringComparer.Ordinal);
+        if (unavailable)
         {
             UnitResult<Error> reset = await identityAdmin.UpdateUserAsync(
                 user.Id,

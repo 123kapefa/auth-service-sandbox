@@ -187,6 +187,19 @@ public sealed class AppAdminTests : IClassFixture<AuthServiceWebFactory>
         Assert.Equal(["accountant"], [.. Assert.Single(_keycloak.RoleChanges).Grant]);
     }
 
+    // 20.7: выдача роли в сервисе входа человеку, у которого режим не выбирался, режим не записывает: пустой атрибут — признак «не выбирал», по нему вход в /admin включает админа.
+    [Fact]
+    public async Task GrantingRoleInServiceApp_NoModeChosen_LeavesModeEmpty()
+    {
+        _keycloak.ForgetActiveMode(TestUser.Customer);
+
+        JsonElement roles = await ResultAsync(
+            await SendAsync(TestUser.AdminInAdminMode, HttpMethod.Put, $"/auth/admin/apps/sandbox-api/users/{TestUser.Customer.Id}/roles", new { roles = new[] { "manager" } }));
+
+        Assert.Contains("manager", Strings(roles, "roles"));
+        Assert.DoesNotContain(_keycloak.AttributeChanges, change => change.Name == "active_mode");
+    }
+
     [Fact]
     public async Task FirstRoleInApp_BecomesMode()
     {
