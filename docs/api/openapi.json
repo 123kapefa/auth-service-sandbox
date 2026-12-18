@@ -8518,6 +8518,15 @@
           "Вход и сессия"
         ],
         "summary": "Выйти: завершить сессию и очистить cookie",
+        "parameters": [
+          {
+            "name": "return_to",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Успех: данные в result.",

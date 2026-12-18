@@ -21,8 +21,9 @@ import { navItems } from "../model/nav";
 export function AppShell({ session }: { session: AdminSession }) {
   const logout = useMutation({
     mutationFn: adminSessionApi.logout,
-    // Адрес выхода на сервере входа (вход сотрудников) завершает и вход сотрудников; иначе — на главную.
-    onSettled: (redirectTo) => window.location.assign(redirectTo ?? "/"),
+    // Адрес выхода на сервере входа (вход сотрудников) завершает и вход сотрудников и возвращает в админку; иначе — сразу в админку: следующий вход
+    // пойдёт тем же путём, что и этот (в проекте со входом сотрудников — через него), а не через публичную страницу кабинета (8а репетиции 20.12).
+    onSettled: (redirectTo) => window.location.assign(redirectTo ?? `${ADMIN_BASE}/`),
   });
   const installation = useQuery(projectListQueries.list()).data;
   const projects = installation?.projects;

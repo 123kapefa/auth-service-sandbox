@@ -120,6 +120,24 @@ public sealed class StaffLoginFlowTests
         Assert.Contains(Cookies(response), cookie => cookie.Name == AuthCookies.REFRESH_TOKEN && cookie.Expires < DateTimeOffset.UtcNow);
     }
 
+    // 8а репетиции 20.12: выход из админки возвращает в админку, а она — во вход сотрудников; чужой или абсолютный адрес — на корень.
+    [Theory]
+    [InlineData("/admin/", "http://localhost/admin/")]
+    [InlineData("https://evil.example.com/admin/", "http://localhost/")]
+    [InlineData("//evil.example.com/", "http://localhost/")]
+    [InlineData("/", "http://localhost/")]
+    [InlineData("/\\evil.example.com", "http://localhost/")]
+    [InlineData("/admin/\r\nX: y", "http://localhost/")]
+    public async Task Logout_ReturnTo_OnlyOwnRelativePath(string returnTo, string expected)
+    {
+        using HttpClient browser = StaffBrowser();
+
+        HttpResponseMessage response = await LogoutAsync(browser, refresh: "refresh-1", idToken: "id-1", returnTo: returnTo);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(expected, Assert.Single(_keycloak.BrowserLogouts).PostLogoutRedirect.ToString());
+    }
+
     [Fact]
     public async Task Logout_WithIdToken_RefreshesFirst_SoTheHintIsNotExpired()
     {
@@ -177,9 +195,10 @@ public sealed class StaffLoginFlowTests
         return await browser.SendAsync(request);
     }
 
-    private static async Task<HttpResponseMessage> LogoutAsync(HttpClient browser, string refresh, string? idToken)
+    private static async Task<HttpResponseMessage> LogoutAsync(HttpClient browser, string refresh, string? idToken, string? returnTo = null)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri("/auth/logout", UriKind.Relative));
+        string query = returnTo is null ? string.Empty : $"?return_to={Uri.EscapeDataString(returnTo)}";
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri("/auth/logout" + query, UriKind.Relative));
         request.Headers.Add("Cookie", $"{AuthCookies.REFRESH_TOKEN}={refresh}" + (idToken is null ? string.Empty : $"; {AuthCookies.ID_TOKEN}={idToken}"));
         request.Headers.Add(CsrfHeaderMiddleware.HEADER_NAME, "XMLHttpRequest");
         return await browser.SendAsync(request);
