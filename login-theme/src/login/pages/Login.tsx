@@ -45,6 +45,7 @@ export default function Login(props: PageProps<Extract<KcContext, { pageId: "log
     loginPhoneHint,
     loginAutoStart,
     loginKinds,
+    staffLoginUrl,
   } = kcContext;
   const { msg, msgStr } = i18n;
   const { submitting, markSubmitting } = useSubmitting();
@@ -177,6 +178,19 @@ export default function Login(props: PageProps<Extract<KcContext, { pageId: "log
   if (loginStep === "login") {
     body = (
       <>
+        {staffLoginUrl && (
+          // Вход через «Сотрудников» перезапустился на публичную страницу (страница была открыта слишком долго): ведём обратно (20.6).
+          <div id="platform-staff-restart" className="mb-4 grid gap-2 border p-3 text-sm">
+            <p>{msg("platformStaffRestartText")}</p>
+            <a
+              id="platform-staff-restart-link"
+              href={staffLoginUrl}
+              className={kcClsx("kcButtonClass", "kcButtonPrimaryClass")}
+            >
+              {msgStr("platformStaffRestartButton")}
+            </a>
+          </div>
+        )}
         <form
           id="kc-form-login"
           className={kcClsx("kcFormClass")}

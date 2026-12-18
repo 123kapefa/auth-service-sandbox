@@ -313,6 +313,7 @@ public final class PasswordLoginForm extends UsernamePasswordForm {
         form.setAttribute("loginKinds", loginKinds(context));
         if (!preset && login == null) {
             form.setAttribute("loginStep", STEP_LOGIN);
+            StaffRestart.link(context).ifPresent(url -> form.setAttribute("staffLoginUrl", url));
             return;
         }
         Step step = step(context);

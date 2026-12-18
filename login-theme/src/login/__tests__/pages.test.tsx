@@ -121,6 +121,18 @@ describe("вход в два шага", () => {
     expect(screen.queryByRole("button", { name: "Звонок" })).not.toBeInTheDocument();
   });
 
+  it("вход сотрудников перезапустился на публичную страницу — ссылка обратно (20.6)", async () => {
+    render(page({ loginStep: "login", staffLoginUrl: "https://kc.example/realms/shop/broker/staff/login?x=1" }));
+    const link = await screen.findByRole("link", { name: "Войти как сотрудник" });
+    expect(link).toHaveAttribute("href", "https://kc.example/realms/shop/broker/staff/login?x=1");
+  });
+
+  it("обычный вход — ссылки на вход сотрудников нет", async () => {
+    render(page({ loginStep: "login" }));
+    await screen.findByLabelText(/Телефон|Почта|Номер/);
+    expect(screen.queryByRole("link", { name: "Войти как сотрудник" })).not.toBeInTheDocument();
+  });
+
   it("в проекте только телефон или только почта — подпись поля", async () => {
     const { unmount } = render(page({ loginStep: "login", loginKinds: "phone" }));
     expect(await screen.findByLabelText("Номер телефона")).toBeInTheDocument();

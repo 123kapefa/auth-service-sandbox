@@ -86,6 +86,12 @@ internal sealed partial class KeycloakIdentityProvider(
         {
             // Сразу во внешний вход (вход сотрудников): страницу входа проекта человек не видит.
             parameters["kc_idp_hint"] = idpHint;
+            if (string.Equals(idpHint, "staff", StringComparison.Ordinal))
+            {
+                // Keycloak после «страница входа открыта слишком долго» (expired_code) перезапускает вход без kc_idp_hint и показывает публичную страницу проекта.
+                // Свой параметр хранится в сессии входа и переживает перезапуск: плагин по нему предлагает вернуться во вход сотрудников (20.6).
+                parameters["platform_staff"] = "1";
+            }
         }
 
         if (!string.IsNullOrEmpty(app))
